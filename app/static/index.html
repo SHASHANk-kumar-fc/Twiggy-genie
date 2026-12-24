@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header id="top">
+    <strong class="brand">Twiggy <span>Genie</span></strong>
+    <nav id="nav" hidden>
+      <button type="button" id="open-profile" class="quiet">Profile</button>
+      <button type="button" id="open-connect" class="quiet">Connect your AI</button>
+      <button type="button" id="logout" class="quiet">Log out</button>
+    </nav>
+  </header>
+
+  <main id="welcome" hidden>
+    <section class="card account">
+      <h1 id="account-title">Log in</h1>
+      <form id="account-form">
+        <label>Email <input name="email" type="email" autocomplete="email" required></label>
+        <label>Password
+          <input name="password" type="password" minlength="8" autocomplete="current-password" required>
+        </label>
+        <div id="signup-fields" hidden></div>
+        <p class="error" role="alert"></p>
+        <button class="main">Log in</button>
+      </form>
+      <button type="button" id="switch-form" class="link">New here? Create an account</button>
+    </section>
+  </main>
+
+  <main id="app" hidden>
+    <section class="chat" aria-label="Chat with Genie">
+      <div id="messages" aria-live="polite"></div>
+      <form id="chat-form">
+        <label class="hidden" for="chat-input">Message</label>
+        <input id="chat-input" maxlength="1000" autocomplete="off"
+               placeholder="Something spicy under ₹300, no peanuts">
+        <button class="main">Send</button>
+      </form>
+    </section>
+    <aside class="card" aria-label="Your cart">
+      <h2>Your cart</h2>
+      <div id="cart"></div>
+      <div id="orders"></div>
+    </aside>
+  </main>
+
+  <dialog id="profile-dialog">
+    <h2>Your profile</h2>
+    <form id="profile-form">
+      <div id="profile-fields"></div>
+      <p class="error" role="alert"></p>
+      <div class="row">
+        <button class="main">Save</button>
+        <button type="button" class="quiet close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="connect-dialog">
+    <h2>Use Twiggy from Claude, Cursor or MCP Inspector</h2>
+    <p>Server address</p>
+    <code id="mcp-url"></code>
+    <p>Send this as a bearer token. It works for 45 days. Keep it private, because it can order as you.</p>
+    <code id="mcp-token">Not created yet</code>
+    <div class="row">
+      <button type="button" id="make-token" class="main">Create a token</button>
+      <button type="button" class="quiet close">Close</button>
+    </div>
+  </dialog>
+
+  <template id="profile-template">
+    <label>Name <input name="name" maxlength="80" required></label>
+    <label>Address <input name="address" minlength="3" maxlength="200" autocomplete="street-address" required></label>
+    <label>City
+      <select name="city">
+        <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+        <option>Hyderabad</option><option>Pune</option><option>Chennai</option>
+      </select>
+    </label>
+    <label>Diet
+      <select name="diet">
+        <option value="nonveg">Everything</option><option value="eggetarian">Vegetarian and egg</option>
+        <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+      </select>
+    </label>
+    <label>Allergies <input name="allergens" placeholder="peanut, milk"></label>
+    <label>Usual budget for one order, in ₹ <input name="budget" type="number" min="1" max="100000"></label>
+    <button type="button" class="link locate">Use my exact location for delivery times</button>
+  </template>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

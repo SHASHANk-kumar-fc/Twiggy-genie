@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Mac folder files
+.DS_Store
+
+# Local database
+twiggy.db*

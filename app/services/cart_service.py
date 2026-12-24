@@ -1,0 +1,120 @@
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import TwiggyError
+from app.models import Cart, CartItem, Dish, User, now
+from app.schemas.commerce import CartLine, CartOut
+from app.services import rules
+from app.services.catalog_service import eta
+
+MAX_QUANTITY = 20
+LIMITS_LAST = timedelta(hours=3)
+
+
+def lock_cart(db: Session, user: User) -> Cart:
+    """Two requests for the same user now take turns instead of clashing."""
+    cart = db.scalar(select(Cart).where(Cart.user_id == user.id).with_for_update())
+    if cart.limits_set_at and cart.limits_set_at < now() - LIMITS_LAST:
+        forget_limits(cart)
+    return cart
+
+
+def forget_limits(cart: Cart) -> None:
+    cart.allergens, cart.diets = [], []
+    cart.max_total = cart.limits_set_at = None
+
+
+def remember_limits(
+    cart: Cart, extra_allergens: list[str], diet: str = "", max_total: int = 0
+) -> None:
+    """Saves limits said in chat, so they still apply if the AI forgets them."""
+    allergens = sorted({*cart.allergens, *rules.clean_allergens(extra_allergens)})
+    diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
+    new_max = max_total or cart.max_total
+    if (allergens, diets, new_max) != (cart.allergens, cart.diets, cart.max_total):
+        cart.allergens, cart.diets, cart.max_total = allergens, diets, new_max
+        cart.limits_set_at = now()
+
+
+def cart_out(cart: Cart, user: User) -> CartOut:
+    """The only place where a cart total is calculated."""
+    limits = rules.limits_for(user, cart)
+    items = [
+        CartLine(
+            dish_id=i.dish_id, name=i.dish.name, price=i.dish.price, quantity=i.quantity,
+            line_total=i.dish.price * i.quantity,
+            blocked_because=rules.why_blocked(i.dish, limits),
+        )
+        for i in cart.items
+    ]
+    restaurant = cart.items[0].dish.restaurant if cart.items else None
+    return CartOut(
+        restaurant_id=restaurant.id if restaurant else None,
+        restaurant_name=restaurant.name if restaurant else None,
+        items=items,
+        total=sum(i.line_total for i in items),
+        eta_minutes=max((eta(i.dish, user) for i in cart.items), default=None),
+        max_total=cart.max_total,
+        extra_allergens=cart.allergens,
+        extra_diets=cart.diets,
+        cannot_check=limits.untracked,
+    )
+
+
+def set_item(
+    db: Session, user: User, cart: Cart, dish_id: str, quantity: int, replace_cart: bool = False
+) -> CartOut:
+    """Quantity is the final amount, so sending the same call twice is harmless."""
+    dish_id = dish_id.strip().upper()
+    if not 0 <= quantity <= MAX_QUANTITY:
+        raise TwiggyError(
+            "BAD_QUANTITY", f"Quantity must be 0 to {MAX_QUANTITY}. 0 removes the dish.", 422
+        )
+    line = next((i for i in cart.items if i.dish_id == dish_id), None)
+    if quantity == 0:
+        if line:
+            cart.items.remove(line)
+            db.flush()
+        return cart_out(cart, user)
+
+    dish = db.get(Dish, dish_id)
+    if dish is None:
+        raise TwiggyError(
+            "DISH_NOT_FOUND", "No dish has this id. Use search_restaurants or get_menu.", 404
+        )
+    if not dish.restaurant.is_open:
+        raise TwiggyError(
+            "RESTAURANT_CLOSED", f"{dish.restaurant.name} is closed. Suggest another restaurant."
+        )
+    reasons = rules.why_blocked(dish, rules.limits_for(user, cart))
+    if reasons:
+        raise TwiggyError(
+            "DISH_BLOCKED",
+            f"{dish.name} {' and '.join(reasons)}. It can't be added. Offer another dish.",
+        )
+    if cart.items and cart.items[0].dish.restaurant_id != dish.restaurant_id:
+        if not replace_cart:
+            raise TwiggyError(
+                "DIFFERENT_RESTAURANT",
+                f"The cart has food from {cart.items[0].dish.restaurant.name}. One order is from "
+                "one restaurant. Ask the user, then send replace_cart=true to start again.",
+            )
+        cart.items.clear()
+        db.flush()
+        line = None
+    if line:
+        line.quantity = quantity
+    else:
+        cart.items.append(CartItem(dish_id=dish.id, dish=dish, quantity=quantity))
+    db.flush()
+    return cart_out(cart, user)
+
+
+def start_over(db: Session, user: User) -> CartOut:
+    cart = lock_cart(db, user)
+    cart.items.clear()
+    forget_limits(cart)
+    db.flush()
+    return cart_out(cart, user)

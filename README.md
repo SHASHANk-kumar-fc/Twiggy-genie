@@ -1,18 +1,47 @@
 # Twiggy Genie
 
-Order food from any AI assistant, over MCP. Built for India AI Open, Round 2.
+A food ordering app that people and AI assistants can both use. Chat with Genie on the website, or
+connect Claude, Cursor or MCP Inspector to the same backend. Built for India AI Open, Round 2.
 
-## Status
+- Website: https://YOUR-APP.onrender.com
+- MCP server: https://YOUR-APP.onrender.com/mcp
+- How it works and why: [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Test logins
+
+| Email | Password | Profile |
+| --- | --- | --- |
+| meera@example.com | twiggy-demo | Bengaluru, vegetarian, peanut allergy, ₹600 budget |
+| ravi@example.com | twiggy-demo | Chennai, eats everything, shellfish allergy |
+
+These are shared, so someone else's food may be in the cart. Sign up for a private account.
+
+## Get a test token
+
+Each call makes a new user with the profile you send. The token works for 3 days.
+
+```bash
+curl -X POST https://YOUR-APP.onrender.com/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 600}'
+```
+
+Send it to `/mcp` as `Authorization: Bearer <token>`. For your own account, log in on the website
+and choose **Connect your AI**. That token works for 45 days.
+
+## Feature status
 
 | Feature | State |
 | --- | --- |
-| MCP server online with `search_restaurants` | Working |
-| Login, profiles and `/api/eval/token` | Not started |
-| Menus and cart | Not started |
-| Preview, order and tracking | Not started |
-| Safety rules (allergy, diet, budget) | Not started |
-| Genie web chat | Not started |
-| Evals | Not started |
+| Accounts, profiles and `/api/eval/token` | Done |
+| Restaurants, menus, cart and orders API | Done |
+| MCP server with 8 tools | Done |
+| Allergy, diet and spending rules, checked in code | Done |
+| Order only after a preview and a yes, never twice | Done |
+| Genie web chat, with streaming and visible tool steps | Done |
+| Reordering from past orders | Done |
+| Live order status in the chat (simulated deliveries) | Done |
+| Evals script | Done, first full run pending |
 
 ## Run it on your computer
 
@@ -22,14 +51,36 @@ Needs Python 3.12 or newer.
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-cp .env.example .env             # then change DEMO_TOKEN in .env
+cp .env.example .env             # then add your OpenAI or Gemini key
 uvicorn app.main:app --reload --env-file .env
 ```
 
-- Health check: http://localhost:8000/health
-- MCP endpoint: http://localhost:8000/mcp (send `Authorization: Bearer <your DEMO_TOKEN>`)
+Open http://localhost:8000. The MCP server is at http://localhost:8000/mcp and the API
+documentation is at http://localhost:8000/docs.
 
-Run the tests with `python -m pytest`.
+Run the tests with `python -m pytest`. They need no key, because the AI is replaced by a script.
+
+To use Gemini's free tier, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` in `.env`.
+
+## Deploy
+
+1. Create a Postgres database on [Neon](https://neon.tech).
+2. On [Render](https://render.com), create a Blueprint from this repo. It reads `render.yaml`.
+3. Enter `DATABASE_URL` and `OPENAI_API_KEY` when Render asks. Tables and data are added on first start.
+
+## Evals
+
+```bash
+python -m evals.run                                         # with the app running locally
+python -m evals.run --url https://YOUR-APP.onrender.com
+```
+
+The script talks to Genie as a customer for all 40 sample intents and 8 longer chats of our own. It
+then reads the real cart and orders, and checks them against the dataset without using the app's
+own rules. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
+`PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
+
+**Results:** not run yet.
 
 ## AI usage log
 
@@ -37,3 +88,4 @@ Run the tests with `python -m pytest`.
 | --- | --- | --- |
 | 22-23 Dec | Claude, ChatGPT, Perplexity | Research and reviewing the problem checklist |
 | 23 Dec | Claude | Wrote the first MCP server and its tests |
+| 24 Dec | Claude | Wrote the database, rules, ordering, Genie, website, tests and evals |

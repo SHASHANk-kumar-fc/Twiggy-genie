@@ -10,5 +10,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.5
-      - key: DEMO_TOKEN
-        generateValue: true
+      # sync: false means Render asks for the value, so it is never in this file.
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
