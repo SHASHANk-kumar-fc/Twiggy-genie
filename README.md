@@ -85,16 +85,19 @@ own rules. Ten sample intents ask for food that isn't sold in that city, such as
 There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
 `PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
-**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`, before the 9 newest chats were added. 40 of 40 sample intents and 18 of 20 of our
-own chats passed, and no rule was broken. A reply took 6.6 seconds (median) and a chat cost about $0.007.
-The full table is in `evals/results.md`.
+**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`. 40 of 40 sample intents and 27 of 29 of our
+own chats passed. A reply took 5.2 seconds (median) and a chat cost about $0.007. No allergen was offered.
+The full table is in `evals/results.md`. The two failures cost the customer an extra step:
 
-| Failed | What Genie said | What changed |
+| Failed | What happened | What changed since |
 | --- | --- | --- |
-| `cancel-no` | A new order was "on its way", without looking up its status | `truth.py` drops a status that no tool returned |
-| `late-confirm` | Spice "2 out of 4", but the scale goes to 5 | `truth.py` checks the scale, and the prompt names it |
+| `cancel` | The AI asked "are you sure?" itself, and then the code asked again | For a plain "cancel my order", code asks right away |
+| `not-too-spicy` | "You choose", but the AI only showed options | Code reminds the AI once to pick |
 
-An earlier run failed `yes-but`: the customer said "one masala dosa under 400", then "make it two", and
+Earlier runs found bigger mistakes. Genie said a new order was "on its way", and `truth.py` now drops a
+status that no tool returned: in this run it did so once.
+
+Another earlier run failed `yes-but`: the customer said "one masala dosa under 400", then "make it two", and
 Genie offered ₹544. The AI had put 400 in the price of one dish instead of the limit for the order. Now
 `app/agent/arguments.py` reads the limit from the customer's own message, and this chat passes.
 

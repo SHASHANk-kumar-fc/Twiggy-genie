@@ -84,6 +84,18 @@ def is_yes_to_cancel(text: str) -> bool:
     return is_clear_yes(text) and bool(words & (YES - WEAK)) and not words & {"order", "ऑर्डर", "place"}
 
 
+CANCEL_WORDS = YES | HARMLESS | {
+    "cancel", "i", "want", "to", "wanna", "need", "a", "last", "latest", "current", "hi", "hey", "sorry",
+    "mera", "meri", "ko", "do", "dijiye", "genie", "wait", "actually",
+}
+
+
+def asks_to_cancel_order(text: str) -> bool:
+    """"Cancel my order" and nothing else. "Cancel the dosa" or a question goes to the AI."""
+    words = _words(text)
+    return {"cancel", "order"} <= set(words) and "?" not in text and all(w in CANCEL_WORDS for w in words)
+
+
 def only_polite(text: str) -> bool:
     """"Ok thanks", "great": no wish of its own, so it changes nothing."""
     words = _words(text)

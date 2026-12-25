@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.agent import arguments, choice, language, llm, prompt, truth
 from app.agent.consent import (
+    asks_to_cancel_order,
     is_clear_yes,
     is_explicit,
     is_yes_to_cancel,
@@ -54,6 +55,11 @@ SEARCH_FIRST = {
     "error": "SEARCH_FIRST",
     "message": "Nothing was added. The user has not seen this dish. Search for it first.",
 }
+PICK_NOW = (
+    "[From the app, not from the customer] The customer asked you to choose, so don't stop at the "
+    "options. Add the best match with add_to_cart, then call preview_order. Say in one sentence what "
+    "you picked."
+)
 NEEDS_NEW_PREVIEW = {"CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_INVALID"}
 
 
@@ -136,6 +142,14 @@ def _limits(user_id: str, put_back: dict | None = None) -> dict:
         for name, value in (put_back or {}).items():
             setattr(cart, name, value)
         return {name: getattr(cart, name) for name in LIMITS}
+
+
+def _only_order_to_cancel(user_id: str) -> str | None:
+    """With two orders on their way, the AI has to find out which one the user means."""
+    with transaction() as db:
+        orders = order_service.recent_orders(db, db.get(User, user_id))
+        ids = [o.id for o in orders if order_service.order_out(o).can_cancel]
+        return ids[0] if len(ids) == 1 else None
 
 
 def _dish_names() -> set[str]:
@@ -223,6 +237,11 @@ async def chat(
             if not awaiting_yes and not may_confirm_later(text, last_reply):
                 turn.shown = None  # so it shows the order again and asks, instead of placing it
             steps = turn.place()
+        elif (
+            asks_to_cancel_order(text) and not cart and not awaiting_yes
+            and (only := await run_in_threadpool(_only_order_to_cancel, user_id))
+        ):
+            steps = turn.start_cancelling(only)
         else:
             steps = turn.think(facts)
         async for event in steps:
@@ -349,6 +368,20 @@ class Turn:
         self.to_cancel = order
         return False, ASK_BEFORE_CANCEL
 
+    async def start_cancelling(self, order_id: str) -> AsyncIterator[dict]:
+        """In a live run the AI once asked "are you sure?" in its own words, and then we asked again."""
+        _, result = await self.ask_to_cancel(order_id)
+        yield self.cancel_question() if self.to_cancel else self.say(result["message"])
+
+    def cancel_question(self) -> dict:
+        order = self.to_cancel
+        self.awaiting_yes, self.shown = True, {"cancel": order["order_id"]}
+        food = ", ".join(f"{i['quantity']} x {i['name']}" for i in order["items"])
+        return self.say(
+            f"\n\nCancel your order from {order['restaurant_name']} ({food})? There is no "
+            f"refund: you still pay the full ₹{order['total']}. Say **yes** to cancel it."
+        )
+
     async def cancel(self, order_id: str) -> AsyncIterator[dict]:
         """The user said a clear yes to our question about cancelling this order."""
         event, worked, result = await self.run_tool("cancel_order", {"order_id": order_id})
@@ -399,6 +432,7 @@ class Turn:
         dish_names = await run_in_threadpool(_dish_names)
         preview = None
         retried = False
+        searches, pick_now, told_to_pick, refused = 0, False, False, False
         shown, correction = "", ""  # set after the AI made something up
         facts = f"{facts}\nReply in {language.of(self.typed)}."
         # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
@@ -424,6 +458,10 @@ class Turn:
             if correction:
                 request += [{"role": "assistant", "content": shown}] if shown else []
                 request.append({"role": "user", "content": correction})
+            elif pick_now:
+                request += [{"role": "assistant", "content": shown}] if shown else []
+                request.append({"role": "user", "content": PICK_NOW})
+            pick_now = False
             known = "\n".join([facts, *(m["content"] or "" for m in self.messages)])
             waiting, said, invented = "", "", None
             results = "".join(
@@ -468,6 +506,18 @@ class Turn:
                     break
                 retried = True
                 continue
+            # "You choose", but the AI only showed options. After a second search or a refused dish it
+            # is different: the wish wasn't possible, and the customer should pick something else.
+            if (
+                not reply.tool_calls and not told_to_pick and not correction and not refused
+                and searches == 1 and self.found
+                and not self.cart_changed and not preview and step < MAX_STEPS - 2
+                and choice.asks_us_to_pick(self.user_text)
+            ):
+                pick_now = told_to_pick = True
+                shown += "\n\n"
+                yield {"type": "text", "text": "\n\n"}
+                continue
             self.messages.append(reply.as_message() | {"content": shown or None})
             shown = ""
             if not reply.tool_calls:
@@ -501,6 +551,8 @@ class Turn:
                         if for_this_chat and args.get("extra_allergens"):
                             await run_in_threadpool(_allergens, self.user_id, for_this_chat)
                         yield event
+                searches += name == "search_restaurants"
+                refused |= not worked
                 if worked and name == "search_restaurants" and result["restaurants"]:
                     self.based_on = result["based_on"]
                     # A search for restaurants is answered with restaurants, not dish cards.
@@ -520,13 +572,8 @@ class Turn:
                         "content": json.dumps(result, ensure_ascii=False, separators=(",", ":")),
                     }
                 )
-            if order := self.to_cancel:
-                self.awaiting_yes, self.shown = True, {"cancel": order["order_id"]}
-                food = ", ".join(f"{i['quantity']} x {i['name']}" for i in order["items"])
-                yield self.say(
-                    f"\n\nCancel your order from {order['restaurant_name']} ({food})? There is no "
-                    f"refund: you still pay the full ₹{order['total']}. Say **yes** to cancel it."
-                )
+            if self.to_cancel:
+                yield self.cancel_question()
                 return
         else:
             yield self.say("This is taking me too long. Could you say it in a simpler way?")

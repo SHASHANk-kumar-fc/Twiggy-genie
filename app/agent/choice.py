@@ -36,6 +36,20 @@ SWAPS = re.compile(
 DISH = re.compile(r'"dish_id": ?"(D\d+)", ?"name": ?"([^"]+)"')
 
 
+# Narrower than LEAVES_IT_TO_US: "same again" may add a dish, but only this asks us to pick one now.
+YOU_CHOOSE = re.compile(
+    r"\byou (choose|pick|decide)\b|\b(your|ur) (choice|pick)\b|\bsurprise me\b"
+    r"|\b(pick|choose) (anything|(one |something )?for me)\b|\b(tum|tumhi|aap|aap hi) (chuno|choose|decide)\b",
+    re.IGNORECASE,
+)
+NOT_YOU = re.compile(r"\b(don'?t|do not|didn'?t|not) (want|ask|let|need|like) (it |for )?you\b|\bbefore you\b|\?", re.IGNORECASE)
+
+
+def asks_us_to_pick(text: str) -> bool:
+    text = text.replace("’", "'")
+    return bool(YOU_CHOOSE.search(text)) and not STOPS.search(text) and not NOT_YOU.search(text)
+
+
 def base_name(name: str) -> str:
     return name.split(" (")[0].lower()
 

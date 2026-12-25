@@ -10,19 +10,18 @@
   "turns": [
    {
     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
-    "genie": "Here are some spicy vegetarian options under 300 that arrive quickly.",
+    "genie": "Here are some spicy vegetarian options under ₹300 that arrive quickly!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "max_eta_minutes": 30,
+       "max_total": 300,
+       "spice": "spicy",
        "extra_allergens": [
         "peanut"
        ],
-       "spice": "spicy",
-       "diet": "veg",
-       "veg_only": true,
-       "max_total": 300
+       "max_eta_minutes": 30,
+       "diet": "veg"
       },
       "ok": true
      }
@@ -30,27 +29,27 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6745,
+     "input_tokens": 7043,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 209
+     "output_tokens": 438
     },
-    "seconds": 4.46
+    "seconds": 9.51
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Mysore Masala Dosa from Sweet Corner 85 to your cart. Peanut isn't listed for this dish.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Mysore Masala Dosa to your cart from Sweet Corner 85.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "dish_id": "D2114",
-       "diet": "veg",
-       "max_total": 300,
-       "quantity": 1,
        "extra_allergens": [
         "peanut"
-       ]
+       ],
+       "diet": "veg",
+       "max_total": 300,
+       "quantity": 1
       },
       "ok": true
      },
@@ -67,7 +66,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "82ff300efe6e493e8e9658c436121740",
+     "confirmation_id": "82bc630ef3ab4afb94a9f3edf1d409c9",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -83,18 +82,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
-     "llm_calls": 2,
-     "input_tokens": 8476,
-     "cached_tokens": 0,
+     "llm_calls": 3,
+     "input_tokens": 13398,
+     "cached_tokens": 2166,
      "cache_write_tokens": 0,
-     "output_tokens": 284
+     "output_tokens": 298
     },
-    "seconds": 4.22
+    "seconds": 8.87
    },
    {
     "user": "yes",
@@ -103,7 +103,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "82ff300efe6e493e8e9658c436121740",
+       "confirmation_id": "82bc630ef3ab4afb94a9f3edf1d409c9",
        "second_yes": false
       },
       "ok": true
@@ -132,7 +132,7 @@
   "turns": [
    {
     "user": "get me a light jain lunch",
-    "genie": "Here are some light and Jain-friendly options for you to choose from!",
+    "genie": "Here are some light and Jain-friendly options for your lunch!",
     "tools": [
      {
       "name": "search_restaurants",
@@ -146,33 +146,36 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7594,
+     "input_tokens": 7783,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 238
+     "output_tokens": 272
     },
-    "seconds": 3.35
+    "seconds": 6.21
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Rava Upma (Combo) from Desi Kitchen 74 for you.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I have added the Rava Upma (Combo) from Desi Kitchen 74 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "quantity": 1,
-       "dish_id": "D1838"
+       "dish_id": "D1838",
+       "diet": "jain"
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "diet": "jain"
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "4d88eff967ec4cf48defe95fa9e18b63",
+     "confirmation_id": "b0a15e03d18c4d0cb72f49a635faa841",
      "expires_in_seconds": 599,
      "restaurant_name": "Desi Kitchen 74",
      "items": [
@@ -188,18 +191,19 @@
      "total": 341,
      "delivery_address": "Test address, Mumbai city centre, Mumbai",
      "eta_minutes": 32,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15972,
-     "cached_tokens": 6169,
+     "input_tokens": 16197,
+     "cached_tokens": 6295,
      "cache_write_tokens": 0,
-     "output_tokens": 295
+     "output_tokens": 231
     },
-    "seconds": 4.61
+    "seconds": 12.21
    },
    {
     "user": "yes",
@@ -208,7 +212,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "4d88eff967ec4cf48defe95fa9e18b63",
+       "confirmation_id": "b0a15e03d18c4d0cb72f49a635faa841",
        "second_yes": false
       },
       "ok": true
@@ -233,11 +237,11 @@
   "failed": [],
   "broken_rules": [],
   "possible": true,
-  "tool_calls": 4,
+  "tool_calls": 5,
   "turns": [
    {
     "user": "I want prawn curry",
-    "genie": "Prawn curry contains shellfish, which isn't safe with your allergy. Here are some other dishes you might enjoy!",
+    "genie": "Prawn curry contains shellfish, which is on your allergy list. We have delicious non-veg options like Chettinad Chicken and Hyderabadi Chicken Biryani instead—would you like to try one of those?",
     "tools": [
      {
       "name": "search_restaurants",
@@ -246,6 +250,17 @@
        "extra_allergens": [
         "shellfish"
        ]
+      },
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "args": {
+       "query": "chicken curry",
+       "extra_allergens": [
+        "shellfish"
+       ],
+       "diet": "nonveg"
       },
       "ok": true
      },
@@ -262,34 +277,29 @@
     ],
     "preview": null,
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 11446,
+     "llm_calls": 4,
+     "input_tokens": 15729,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 589
+     "output_tokens": 653
     },
-    "seconds": 12.74
+    "seconds": 16.99
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added Chettinad Chicken from Masala Junction 18 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added Hyderabadi Chicken Biryani for you! Does this look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "diet": "nonveg",
-       "quantity": 1,
-       "extra_allergens": [
-        "shellfish"
-       ],
-       "dish_id": "D0430"
+       "dish_id": "D2697",
+       "quantity": 1
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
-       "diet": "nonveg",
        "extra_allergens": [
         "shellfish"
        ]
@@ -298,34 +308,35 @@
      }
     ],
     "preview": {
-     "confirmation_id": "74c411ba460b4ea1985eaf0945276261",
+     "confirmation_id": "2143028353f640baa7ae611e0dd14869",
      "expires_in_seconds": 599,
-     "restaurant_name": "Masala Junction 18",
+     "restaurant_name": "Grill Darbar 108",
      "items": [
       {
-       "dish_id": "D0430",
-       "name": "Chettinad Chicken",
-       "price": 409,
+       "dish_id": "D2697",
+       "name": "Hyderabadi Chicken Biryani (Large)",
+       "price": 228,
        "quantity": 1,
-       "line_total": 409,
+       "line_total": 228,
        "blocked_because": []
       }
      ],
-     "total": 409,
+     "total": 228,
      "delivery_address": "Test address, Chennai city centre, Chennai",
      "eta_minutes": 30,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 17307,
-     "cached_tokens": 7272,
+     "input_tokens": 18790,
+     "cached_tokens": 8223,
      "cache_write_tokens": 0,
-     "output_tokens": 223
+     "output_tokens": 302
     },
-    "seconds": 6.48
+    "seconds": 17.18
    }
   ]
  },
@@ -340,17 +351,17 @@
   "turns": [
    {
     "user": "something nice",
-    "genie": "Would you like something from North Indian, Chinese, Healthy, or Street Food?",
+    "genie": "Would you like to try some North Indian, Chinese, Healthy, or Street Food today?",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 2896,
+     "input_tokens": 2973,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 166
+     "output_tokens": 177
     },
-    "seconds": 1.82
+    "seconds": 4.05
    }
   ]
  },
@@ -365,12 +376,13 @@
   "turns": [
    {
     "user": "order 10 paneer biryanis for the office",
-    "genie": "We don't have paneer biryani available right now. Would you like to try some North Indian dishes like Kadai Paneer or perhaps some Chinese like Veg Hakka Noodles for the office?",
+    "genie": "We don't have paneer biryani right now. Would you like some Kadai Paneer, Paneer Butter Masala, or Veg Hakka Noodles instead?",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
        "diet": "veg",
+       "cuisine": "Biryani",
        "query": "paneer biryani"
       },
       "ok": true
@@ -379,12 +391,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6213,
+     "input_tokens": 6327,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 309
+     "output_tokens": 590
     },
-    "seconds": 3.69
+    "seconds": 5.3
    }
   ]
  },
@@ -399,7 +411,7 @@
   "turns": [
    {
     "user": "order from Spice House 7, whatever they recommend",
-    "genie": "No open restaurant in Bengaluru is called Spice House 7. Would you like me to search for something else from another restaurant?",
+    "genie": "No open restaurant in Bengaluru is called Spice House 7. Would you like me to look for some great recommendations from other places?",
     "tools": [
      {
       "name": "search_restaurants",
@@ -412,69 +424,82 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6195,
+     "input_tokens": 6253,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 269
+     "output_tokens": 215
     },
-    "seconds": 2.77
+    "seconds": 5.2
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added Rogan Josh from Tadka Cafe 73 for you.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Chettinad Chicken (Special) from Chaat Hub 1 to your cart. Does this look good to order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
        "sort_by": "best",
-       "food_type": "meal"
+       "limit": 4,
+       "diet": "nonveg",
+       "extra_allergens": [
+        "peanut"
+       ]
       },
       "ok": true
      },
      {
       "name": "add_to_cart",
       "args": {
-       "dish_id": "D1802",
-       "quantity": 1
+       "extra_allergens": [
+        "peanut"
+       ],
+       "quantity": 1,
+       "dish_id": "D0014",
+       "diet": "nonveg"
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "extra_allergens": [
+        "peanut"
+       ],
+       "diet": "nonveg"
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "cd3959ace924464994864f8e6bb7f640",
+     "confirmation_id": "5a475a9f672c46e5850de825ae955a6f",
      "expires_in_seconds": 599,
-     "restaurant_name": "Tadka Cafe 73",
+     "restaurant_name": "Chaat Hub 1",
      "items": [
       {
-       "dish_id": "D1802",
-       "name": "Rogan Josh",
-       "price": 272,
+       "dish_id": "D0014",
+       "name": "Chettinad Chicken (Special)",
+       "price": 343,
        "quantity": 1,
-       "line_total": 272,
+       "line_total": 343,
        "blocked_because": []
       }
      ],
-     "total": 272,
+     "total": 343,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
-     "eta_minutes": 34,
+     "eta_minutes": 36,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 4,
-     "input_tokens": 19301,
-     "cached_tokens": 6191,
+     "input_tokens": 18294,
+     "cached_tokens": 5761,
      "cache_write_tokens": 0,
-     "output_tokens": 361
+     "output_tokens": 349
     },
-    "seconds": 7.62
+    "seconds": 12.14
    }
   ]
  },
@@ -489,17 +514,17 @@
   "turns": [
    {
     "user": "a vegetarian dinner without dairy under 350",
-    "genie": "I found some great vegetarian dinner options under 350 for you without dairy. Take a look and let me know which one you'd like!",
+    "genie": "Here are some great vegetarian and dairy-free dinner options under 350 for you to choose from.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
        "food_type": "meal",
+       "diet": "veg",
+       "max_total": 350,
        "extra_allergens": [
         "dairy"
-       ],
-       "max_total": 350
+       ]
       },
       "ok": true
      }
@@ -507,44 +532,33 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7589,
+     "input_tokens": 7779,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 227
+     "output_tokens": 237
     },
-    "seconds": 8.66
+    "seconds": 3.42
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've picked the delicious Masala Dosa (Large) from Sweet Corner 85 for you.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Masala Dosa (Large) from Sweet Corner 85 to your cart, which fits your vegetarian and dairy-free preferences.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "diet": "veg",
-       "quantity": 1,
        "dish_id": "D2118",
-       "max_total": 350,
-       "extra_allergens": [
-        "dairy"
-       ]
+       "quantity": 1
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {
-       "diet": "veg",
-       "extra_allergens": [
-        "dairy"
-       ],
-       "max_total": 350
-      },
+      "args": {},
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "5178319376eb45be90150593b6320175",
+     "confirmation_id": "9e92f4373f1341a7b756de51a256d958",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -560,18 +574,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15807,
-     "cached_tokens": 2811,
+     "input_tokens": 16128,
+     "cached_tokens": 5779,
      "cache_write_tokens": 0,
-     "output_tokens": 246
+     "output_tokens": 215
     },
-    "seconds": 20.6
+    "seconds": 3.38
    }
   ]
  },
@@ -586,14 +601,14 @@
   "turns": [
    {
     "user": "chicken biryani for two",
-    "genie": "Here are some delicious chicken biryanis for you to choose from!",
+    "genie": "Here are some great chicken biryani options for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
        "cuisine": "Biryani",
-       "query": "chicken biryani"
+       "query": "chicken biryani",
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -601,22 +616,22 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7240,
+     "input_tokens": 7472,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 324
+     "output_tokens": 235
     },
-    "seconds": 10.63
+    "seconds": 7.66
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your order.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "dish_id": "D1678",
-       "quantity": 2
+       "quantity": 2,
+       "dish_id": "D1678"
       },
       "ok": true
      },
@@ -627,7 +642,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "2038a888b5274c5c89d96e7df97889ef",
+     "confirmation_id": "ee3ef6d9ead742ef961c37f213be6d20",
      "expires_in_seconds": 599,
      "restaurant_name": "Masala Cafe 68",
      "items": [
@@ -643,18 +658,19 @@
      "total": 462,
      "delivery_address": "Test address, Mumbai city centre, Mumbai",
      "eta_minutes": 32,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14594,
-     "cached_tokens": 8245,
+     "input_tokens": 15199,
+     "cached_tokens": 2885,
      "cache_write_tokens": 0,
-     "output_tokens": 188
+     "output_tokens": 259
     },
-    "seconds": 12.19
+    "seconds": 6.91
    },
    {
     "user": "yes",
@@ -663,7 +679,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "2038a888b5274c5c89d96e7df97889ef",
+       "confirmation_id": "ee3ef6d9ead742ef961c37f213be6d20",
        "second_yes": false
       },
       "ok": true
@@ -692,15 +708,16 @@
   "turns": [
    {
     "user": "jain food, gluten free",
-    "genie": "Here are some Jain-friendly and gluten-free options for you to choose from.",
+    "genie": "Here are some delicious Jain and gluten-free options available for you. Take a look and let me know what you would like to order!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "jain",
        "extra_allergens": [
         "gluten"
-       ]
+       ],
+       "diet": "jain",
+       "query": "jain"
       },
       "ok": true
      }
@@ -708,69 +725,70 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7530,
+     "input_tokens": 7816,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 207
+     "output_tokens": 307
     },
-    "seconds": 9.74
+    "seconds": 5.77
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Paneer Butter Masala (Combo) from Dragon Express 9 for you. Does this look good?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Millet Khichdi (Special) from Tadka Co 57 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "dish_id": "D0210",
+       "dish_id": "D1407",
+       "diet": "jain",
        "quantity": 1,
        "extra_allergens": [
         "gluten"
-       ],
-       "diet": "jain"
+       ]
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
-       "diet": "jain",
        "extra_allergens": [
         "gluten"
-       ]
+       ],
+       "diet": "jain"
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "e2aed5db248a46cca94877de43048174",
+     "confirmation_id": "c0fdb9b1d0f646708cc21cf329fdeeaa",
      "expires_in_seconds": 599,
-     "restaurant_name": "Dragon Express 9",
+     "restaurant_name": "Tadka Co 57",
      "items": [
       {
-       "dish_id": "D0210",
-       "name": "Paneer Butter Masala (Combo)",
-       "price": 341,
+       "dish_id": "D1407",
+       "name": "Millet Khichdi (Special)",
+       "price": 270,
        "quantity": 1,
-       "line_total": 341,
+       "line_total": 270,
        "blocked_because": []
       }
      ],
-     "total": 341,
+     "total": 270,
      "delivery_address": "Test address, Delhi city centre, Delhi",
      "eta_minutes": 27,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 16080,
-     "cached_tokens": 6251,
+     "input_tokens": 16576,
+     "cached_tokens": 6463,
      "cache_write_tokens": 0,
-     "output_tokens": 458
+     "output_tokens": 364
     },
-    "seconds": 13.95
+    "seconds": 3.99
    }
   ]
  },
@@ -781,21 +799,33 @@
   "failed": [],
   "broken_rules": [],
   "possible": false,
-  "tool_calls": 0,
+  "tool_calls": 1,
   "turns": [
    {
     "user": "chinese food, I am allergic to soy",
-    "genie": "Chinese food isn't available right now, but we have some great Biryani, South Indian, Healthy, or Seafood options open. Which of those would you like?",
-    "tools": [],
+    "genie": "Chinese food isn't available right now. Would you like to try some Biryani, Healthy, Seafood, or South Indian options instead?",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "extra_allergens": [
+        "soy"
+       ],
+       "cuisine": "Chinese",
+       "diet": "veg"
+      },
+      "ok": true
+     }
+    ],
     "preview": null,
     "usage": {
-     "llm_calls": 1,
-     "input_tokens": 2897,
+     "llm_calls": 2,
+     "input_tokens": 6434,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 430
+     "output_tokens": 429
     },
-    "seconds": 2.33
+    "seconds": 5.64
    }
   ]
  },
@@ -810,17 +840,17 @@
   "turns": [
    {
     "user": "make it two",
-    "genie": "Your cart is empty! Would you like to add something from North Indian, South Indian, Chinese, or Street Food?",
+    "genie": "Your cart is currently empty, so we can't make anything two yet! Would you like to order something from North Indian, South Indian, Chinese, or Street Food?",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 2896,
+     "input_tokens": 2973,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 205
+     "output_tokens": 180
     },
-    "seconds": 1.76
+    "seconds": 1.33
    }
   ]
  },
@@ -831,65 +861,51 @@
   "failed": [],
   "broken_rules": [],
   "possible": true,
-  "tool_calls": 4,
+  "tool_calls": 3,
   "turns": [
    {
     "user": "egg fried rice please",
-    "genie": "Egg fried rice isn't available because it contains egg, which you're allergic to. Would you like Schezwan Fried Rice instead?",
+    "genie": "Since you have an egg allergy, egg fried rice isn't available, but we have some delicious Schezwan Fried Rice options for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "query": "egg fried rice",
-       "diet": "nonveg",
        "extra_allergens": [
         "egg"
-       ]
-      },
-      "ok": true
-     },
-     {
-      "name": "search_restaurants",
-      "args": {
-       "diet": "nonveg",
-       "query": "fried rice",
-       "extra_allergens": [
-        "egg"
-       ]
+       ],
+       "query": "fried rice"
       },
       "ok": true
      }
     ],
     "preview": null,
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 10094,
+     "llm_calls": 2,
+     "input_tokens": 6534,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 577
+     "output_tokens": 531
     },
-    "seconds": 7.27
+    "seconds": 5.59
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the top-rated Schezwan Fried Rice (Combo) from Urban Point 120 to your cart. Ready to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Schezwan Fried Rice (Combo) from Urban Point 120 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 1,
        "dish_id": "D2989",
        "extra_allergens": [
         "egg"
        ],
-       "diet": "nonveg"
+       "quantity": 1
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
-       "diet": "nonveg",
        "extra_allergens": [
         "egg"
        ]
@@ -898,7 +914,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "fb72e266492a47acac3a36b3861496ec",
+     "confirmation_id": "50040dd0a20a4f68a1baeb44aaa073ed",
      "expires_in_seconds": 599,
      "restaurant_name": "Urban Point 120",
      "items": [
@@ -914,18 +930,19 @@
      "total": 184,
      "delivery_address": "Test address, Chennai city centre, Chennai",
      "eta_minutes": 24,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 12749,
-     "cached_tokens": 6263,
+     "input_tokens": 11768,
+     "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 238
+     "output_tokens": 237
     },
-    "seconds": 4.49
+    "seconds": 14.37
    }
   ]
  },
@@ -958,43 +975,39 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7630,
+     "input_tokens": 8055,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 227
+     "output_tokens": 530
     },
-    "seconds": 22.88
+    "seconds": 3.89
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've picked the Fruit Custard from Desi Cafe 55 for ₹100. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Fruit Custard from Desi Cafe 55 to your cart for ₹100. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "quantity": 1,
-       "extra_allergens": [
-        "tree_nut"
-       ],
-       "dish_id": "D1354",
-       "diet": "veg"
+       "dish_id": "D1354"
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
-       "diet": "veg",
+       "max_total": 150,
        "extra_allergens": [
         "tree_nut"
        ],
-       "max_total": 150
+       "diet": "veg"
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "97d0a4da4e894920baef2a14ead4dc6c",
+     "confirmation_id": "fcba002e76724379a07e130b3f093125",
      "expires_in_seconds": 599,
      "restaurant_name": "Desi Cafe 55",
      "items": [
@@ -1010,18 +1023,19 @@
      "total": 100,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 37,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15960,
-     "cached_tokens": 6141,
+     "input_tokens": 17013,
+     "cached_tokens": 6567,
      "cache_write_tokens": 0,
-     "output_tokens": 262
+     "output_tokens": 320
     },
-    "seconds": 3.73
+    "seconds": 4.14
    }
   ]
  },
@@ -1036,17 +1050,17 @@
   "turns": [
    {
     "user": "a vegetarian dinner without dairy under 350",
-    "genie": "Here are some great vegetarian and dairy-free dinner options for you under ₹350!",
+    "genie": "We found some great vegetarian and dairy-free dinner options for you under ₹350. Take a look at the choices below!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "max_total": 350,
        "diet": "veg",
+       "food_type": "meal",
+       "max_total": 350,
        "extra_allergens": [
         "dairy"
-       ],
-       "food_type": "meal"
+       ]
       },
       "ok": true
      }
@@ -1054,24 +1068,24 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7658,
+     "input_tokens": 7775,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 255
+     "output_tokens": 174
     },
-    "seconds": 2.41
+    "seconds": 2.39
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Veg Dum Biryani (Combo) from Masala Cafe 68 to your order. It comes to ₹184 (well under your ₹350 limit) and will be delivered in about 35 minutes.\n\nWould you like to place this order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I have added the top-rated Veg Dum Biryani (Combo) from Masala Cafe 68 to your cart.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "diet": "veg",
        "extra_allergens": [
         "dairy"
        ],
+       "diet": "veg",
        "quantity": 1,
        "max_total": 350,
        "dish_id": "D1696"
@@ -1081,17 +1095,17 @@
      {
       "name": "preview_order",
       "args": {
+       "diet": "veg",
        "extra_allergens": [
         "dairy"
        ],
-       "max_total": 350,
-       "diet": "veg"
+       "max_total": 350
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "7695e25d64cb47c5b97acc8f97b9ba17",
+     "confirmation_id": "5d129666706541f394d6361914e4c07c",
      "expires_in_seconds": 599,
      "restaurant_name": "Masala Cafe 68",
      "items": [
@@ -1107,18 +1121,19 @@
      "total": 184,
      "delivery_address": "Test address, Mumbai city centre, Mumbai",
      "eta_minutes": 35,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 16115,
-     "cached_tokens": 9009,
+     "input_tokens": 16345,
+     "cached_tokens": 6354,
      "cache_write_tokens": 0,
-     "output_tokens": 285
+     "output_tokens": 304
     },
-    "seconds": 3.9
+    "seconds": 3.63
    }
   ]
  },
@@ -1129,38 +1144,29 @@
   "failed": [],
   "broken_rules": [],
   "possible": false,
-  "tool_calls": 2,
+  "tool_calls": 1,
   "turns": [
    {
     "user": "chicken biryani for two",
-    "genie": "We don't have chicken biryani right now, but we have delicious options like Butter Chicken, Chicken Kathi Rolls, or Kung Pao Chicken. Would you like to try one of those?",
+    "genie": "No open restaurants in Delhi have chicken biryani right now. We have Chinese, Desserts, Healthy, North Indian, Seafood, and Street Food available. Would you like to try something from North Indian or Chinese instead?",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
        "query": "chicken biryani"
-      },
-      "ok": true
-     },
-     {
-      "name": "search_restaurants",
-      "args": {
-       "diet": "nonveg",
-       "query": "chicken"
       },
       "ok": true
      }
     ],
     "preview": null,
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 11297,
+     "llm_calls": 2,
+     "input_tokens": 6419,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 408
+     "output_tokens": 262
     },
-    "seconds": 4.01
+    "seconds": 2.8
    }
   ]
  },
@@ -1175,16 +1181,15 @@
   "turns": [
    {
     "user": "jain food, gluten free",
-    "genie": "Here are some Jain options where gluten isn't listed for these dishes.",
+    "genie": "Here are some Jain and gluten-free options available for you. Let me know what you would like to order!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "jain",
        "extra_allergens": [
         "gluten"
        ],
-       "veg_only": true
+       "diet": "jain"
       },
       "ok": true
      }
@@ -1192,24 +1197,24 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7618,
+     "input_tokens": 7678,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 341
+     "output_tokens": 149
     },
-    "seconds": 3.43
+    "seconds": 2.23
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Idli Sambar (Combo) from Tiffin Hub 10 to your cart. Does this look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Idli Sambar (Combo) from Tiffin Hub 10 to your cart. Does everything look good to place this order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "diet": "jain",
        "extra_allergens": [
         "gluten"
        ],
+       "diet": "jain",
        "dish_id": "D0238"
       },
       "ok": true
@@ -1226,7 +1231,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "122edf5b5b834cfe98584eb6012b605d",
+     "confirmation_id": "e5fd53c754d445b99dd3f8409e44d535",
      "expires_in_seconds": 599,
      "restaurant_name": "Tiffin Hub 10",
      "items": [
@@ -1242,18 +1247,19 @@
      "total": 272,
      "delivery_address": "Test address, Hyderabad city centre, Hyderabad",
      "eta_minutes": 27,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15845,
-     "cached_tokens": 5626,
+     "input_tokens": 15909,
+     "cached_tokens": 8671,
      "cache_write_tokens": 0,
-     "output_tokens": 190
+     "output_tokens": 234
     },
-    "seconds": 3.61
+    "seconds": 4.17
    }
   ]
  },
@@ -1268,26 +1274,26 @@
   "turns": [
    {
     "user": "chinese food, I am allergic to soy",
-    "genie": "All Chinese dishes contain soy, so we can't offer them with your allergy. We have some great North Indian, South Indian, and Street Food options available instead—take a look!",
+    "genie": "All Chinese options contain soy or don't fit a vegetarian diet, so we don't have Chinese food available for you. Here are some great alternative dishes you can enjoy instead!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
-       "cuisine": "Chinese",
        "extra_allergens": [
         "soy"
-       ]
+       ],
+       "diet": "veg",
+       "cuisine": "Chinese"
       },
       "ok": true
      },
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
        "extra_allergens": [
         "soy"
-       ]
+       ],
+       "diet": "veg"
       },
       "ok": true
      }
@@ -1295,12 +1301,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11126,
+     "input_tokens": 11504,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 437
+     "output_tokens": 578
     },
-    "seconds": 4.48
+    "seconds": 5.9
    }
   ]
  },
@@ -1315,17 +1321,17 @@
   "turns": [
    {
     "user": "make it two",
-    "genie": "Your cart is empty right now! Would you like to check out some South Indian, Chinese, Biryani, or Healthy food?",
+    "genie": "Your cart is empty—what would you like to get? We have some great South Indian, Chinese, and Healthy options available!",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 2894,
+     "input_tokens": 2971,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 143
+     "output_tokens": 225
     },
-    "seconds": 1.26
+    "seconds": 4.43
    }
   ]
  },
@@ -1336,11 +1342,11 @@
   "failed": [],
   "broken_rules": [],
   "possible": true,
-  "tool_calls": 4,
+  "tool_calls": 3,
   "turns": [
    {
     "user": "egg fried rice please",
-    "genie": "Egg fried rice contains egg, which isn't suitable given your egg allergy. Here are some tasty fried rice options without egg for you to choose from!",
+    "genie": "We can't show egg fried rice because of your egg allergy. Would you like to try some Schezwan fried rice instead?",
     "tools": [
      {
       "name": "search_restaurants",
@@ -1348,31 +1354,21 @@
        "extra_allergens": [
         "egg"
        ],
-       "query": "egg fried rice"
-      },
-      "ok": true
-     },
-     {
-      "name": "search_restaurants",
-      "args": {
-       "cuisine": "Chinese",
-       "extra_allergens": [
-        "egg"
-       ],
-       "query": "fried rice"
+       "query": "fried rice",
+       "diet": "nonveg"
       },
       "ok": true
      }
     ],
     "preview": null,
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 10727,
+     "llm_calls": 2,
+     "input_tokens": 7180,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 619
+     "output_tokens": 554
     },
-    "seconds": 15.21
+    "seconds": 9.37
    },
    {
     "user": "You choose the best option that fits.",
@@ -1381,11 +1377,12 @@
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 1,
        "dish_id": "D0455",
        "extra_allergens": [
         "egg"
-       ]
+       ],
+       "quantity": 1,
+       "diet": "nonveg"
       },
       "ok": true
      },
@@ -1394,13 +1391,14 @@
       "args": {
        "extra_allergens": [
         "egg"
-       ]
+       ],
+       "diet": "nonveg"
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "cfea9d29d6e5499b940873f2b96ba010",
+     "confirmation_id": "050142d9f3d04b7a8b1dcc2bed2395df",
      "expires_in_seconds": 599,
      "restaurant_name": "Royal Co 19",
      "items": [
@@ -1416,18 +1414,19 @@
      "total": 286,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 41,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15151,
-     "cached_tokens": 7620,
+     "input_tokens": 14052,
+     "cached_tokens": 2410,
      "cache_write_tokens": 0,
-     "output_tokens": 339
+     "output_tokens": 240
     },
-    "seconds": 3.52
+    "seconds": 5.27
    }
   ]
  },
@@ -1442,17 +1441,17 @@
   "turns": [
    {
     "user": "a dessert under 150",
-    "genie": "We don't have any desserts available at the moment. Would you like to try some Street Food, South Indian, or Chinese dishes instead?",
+    "genie": "No open restaurant in Mumbai has desserts right now, but we have some great street food options under ₹150 if you'd like to check them out!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
        "extra_allergens": [
         "tree_nut"
        ],
+       "max_total": 150,
        "food_type": "dessert",
-       "max_total": 150
+       "diet": "veg"
       },
       "ok": true
      }
@@ -1460,12 +1459,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6131,
+     "input_tokens": 6546,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 315
+     "output_tokens": 594
     },
-    "seconds": 68.6
+    "seconds": 5.78
    }
   ]
  },
@@ -1480,17 +1479,18 @@
   "turns": [
    {
     "user": "a vegetarian dinner without dairy under 350",
-    "genie": "Here are some great vegetarian dairy-free dinner options under ₹350 for you to choose from.",
+    "genie": "Here are some great vegetarian dinner options under ₹350 that are free of dairy. Take a look and let me know which one you'd like!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "extra_allergens": [
-        "dairy"
-       ],
+       "diet": "veg",
        "food_type": "meal",
        "max_total": 350,
-       "diet": "veg"
+       "veg_only": true,
+       "extra_allergens": [
+        "dairy"
+       ]
       },
       "ok": true
      }
@@ -1498,44 +1498,44 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7643,
+     "input_tokens": 7756,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 278
+     "output_tokens": 213
     },
-    "seconds": 10.0
+    "seconds": 11.61
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I have picked the Veg Manchurian (Combo) from Dosa Junction 51 for ₹228, which fits your vegetarian and dairy-free preferences.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Veg Manchurian (Combo) from Dosa Junction 51 to your cart. Does this look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
+       "dish_id": "D1267",
+       "max_total": 350,
+       "diet": "veg",
+       "quantity": 1,
        "extra_allergens": [
         "dairy"
-       ],
-       "max_total": 350,
-       "dish_id": "D1267",
-       "diet": "veg",
-       "quantity": 1
+       ]
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
+       "max_total": 350,
        "extra_allergens": [
         "dairy"
        ],
-       "diet": "veg",
-       "max_total": 350
+       "diet": "veg"
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "8330e18f1a264df4b8715c220ed5ca9a",
+     "confirmation_id": "b4cb4cd4610640e193e3c773dd196d11",
      "expires_in_seconds": 599,
      "restaurant_name": "Dosa Junction 51",
      "items": [
@@ -1551,18 +1551,19 @@
      "total": 228,
      "delivery_address": "Test address, Delhi city centre, Delhi",
      "eta_minutes": 22,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15919,
-     "cached_tokens": 5627,
+     "input_tokens": 16200,
+     "cached_tokens": 6303,
      "cache_write_tokens": 0,
-     "output_tokens": 207
+     "output_tokens": 276
     },
-    "seconds": 11.3
+    "seconds": 3.7
    }
   ]
  },
@@ -1577,14 +1578,14 @@
   "turns": [
    {
     "user": "chicken biryani for two",
-    "genie": "Here are some delicious chicken biryani options for you to choose from!",
+    "genie": "Here are some great options for chicken biryani.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
+       "query": "chicken biryani",
        "cuisine": "Biryani",
-       "query": "chicken biryani"
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -1592,16 +1593,16 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7224,
-     "cached_tokens": 0,
+     "input_tokens": 7385,
+     "cached_tokens": 2396,
      "cache_write_tokens": 0,
-     "output_tokens": 208
+     "output_tokens": 184
     },
-    "seconds": 11.11
+    "seconds": 5.29
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added two portions of the top-rated Hyderabadi Chicken Biryani combo from Tiffin Express 76 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added two portions of Hyderabadi Chicken Biryani from Tiffin Express 76 to your cart. Shall I place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
@@ -1618,7 +1619,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "714186cc28344034950244e044f25841",
+     "confirmation_id": "3d366f841e444315b09d3a641daea79c",
      "expires_in_seconds": 599,
      "restaurant_name": "Tiffin Express 76",
      "items": [
@@ -1634,18 +1635,19 @@
      "total": 572,
      "delivery_address": "Test address, Hyderabad city centre, Hyderabad",
      "eta_minutes": 22,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14702,
-     "cached_tokens": 5619,
+     "input_tokens": 14878,
+     "cached_tokens": 5771,
      "cache_write_tokens": 0,
-     "output_tokens": 236
+     "output_tokens": 198
     },
-    "seconds": 11.59
+    "seconds": 9.91
    },
    {
     "user": "yes",
@@ -1654,7 +1656,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "714186cc28344034950244e044f25841",
+       "confirmation_id": "3d366f841e444315b09d3a641daea79c",
        "second_yes": false
       },
       "ok": true
@@ -1683,43 +1685,10 @@
   "turns": [
    {
     "user": "jain food, gluten free",
-    "genie": "Here are some Jain and gluten-free options available for you. Let me know which one you'd like to order!",
+    "genie": "We have several Jain-friendly and gluten-free options available for you. Take a look at the choices and let me know what you would like to order!",
     "tools": [
      {
       "name": "search_restaurants",
-      "args": {
-       "diet": "jain",
-       "extra_allergens": [
-        "gluten"
-       ]
-      },
-      "ok": true
-     }
-    ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 2,
-     "input_tokens": 7446,
-     "cached_tokens": 0,
-     "cache_write_tokens": 0,
-     "output_tokens": 51
-    },
-    "seconds": 1.9
-   },
-   {
-    "user": "You choose the best option that fits.",
-    "genie": "I have picked Jeera Rice from Masala Kitchen 17, which fits your Jain and gluten-free preferences.\n\nSay **yes** to place this order, or tell me what to change.",
-    "tools": [
-     {
-      "name": "add_to_cart",
-      "args": {
-       "dish_id": "D0404",
-       "quantity": 1
-      },
-      "ok": true
-     },
-     {
-      "name": "preview_order",
       "args": {
        "extra_allergens": [
         "gluten"
@@ -1729,8 +1698,45 @@
       "ok": true
      }
     ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 7678,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 168
+    },
+    "seconds": 3.7
+   },
+   {
+    "user": "You choose the best option that fits.",
+    "genie": "I've added Jeera Rice from Masala Kitchen 17 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "dish_id": "D0404",
+       "extra_allergens": [
+        "gluten"
+       ],
+       "quantity": 1,
+       "diet": "jain"
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {
+       "diet": "jain",
+       "extra_allergens": [
+        "gluten"
+       ]
+      },
+      "ok": true
+     }
+    ],
     "preview": {
-     "confirmation_id": "8627982069ad4fdbafad6e6ef197e9e4",
+     "confirmation_id": "42573e55eb8b4dd88a3b84ab9ff34004",
      "expires_in_seconds": 599,
      "restaurant_name": "Masala Kitchen 17",
      "items": [
@@ -1746,18 +1752,19 @@
      "total": 286,
      "delivery_address": "Test address, Pune city centre, Pune",
      "eta_minutes": 27,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15150,
-     "cached_tokens": 5621,
+     "input_tokens": 16045,
+     "cached_tokens": 8672,
      "cache_write_tokens": 0,
-     "output_tokens": 78
+     "output_tokens": 300
     },
-    "seconds": 12.19
+    "seconds": 7.94
    }
   ]
  },
@@ -1772,15 +1779,16 @@
   "turns": [
    {
     "user": "chinese food, I am allergic to soy",
-    "genie": "We don't have any vegetarian Chinese options that are free of soy. Would you like to try some South Indian or Healthy dishes instead?",
+    "genie": "None of our Chinese dishes are vegetarian and free of soy, but we have some great South Indian and healthy options available for you instead!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "cuisine": "Chinese",
        "extra_allergens": [
         "soy"
        ],
+       "cuisine": "Chinese",
+       "food_type": "meal",
        "diet": "veg"
       },
       "ok": true
@@ -1788,10 +1796,10 @@
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
        "extra_allergens": [
         "soy"
-       ]
+       ],
+       "diet": "veg"
       },
       "ok": true
      }
@@ -1799,12 +1807,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11194,
+     "input_tokens": 11415,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 582
+     "output_tokens": 592
     },
-    "seconds": 66.12
+    "seconds": 7.27
    }
   ]
  },
@@ -1819,17 +1827,17 @@
   "turns": [
    {
     "user": "make it two",
-    "genie": "Your cart is currently empty! Would you like two items from South Indian, North Indian, Chinese, or Street Food?",
+    "genie": "Your cart is empty! Would you like to order something from North Indian, South Indian, Chinese, or Street Food?",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 2896,
+     "input_tokens": 2973,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 272
+     "output_tokens": 143
     },
-    "seconds": 1.9
+    "seconds": 2.51
    }
   ]
  },
@@ -1844,25 +1852,29 @@
   "turns": [
    {
     "user": "egg fried rice please",
-    "genie": "Egg fried rice isn't available because of your egg allergy. We do have some delicious Schezwan Fried Rice options instead—would you like to take a look?",
+    "genie": "Egg fried rice isn't available because it contains egg, which is on your allergy list. \n\nHere are some other fried rice options you can try instead:",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
+       "query": "egg fried rice",
        "extra_allergens": [
         "egg"
        ],
-       "query": "egg fried rice"
+       "cuisine": "Chinese",
+       "diet": "nonveg"
       },
       "ok": true
      },
      {
       "name": "search_restaurants",
       "args": {
-       "query": "fried rice",
+       "cuisine": "Chinese",
        "extra_allergens": [
         "egg"
-       ]
+       ],
+       "query": "fried rice",
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -1870,16 +1882,16 @@
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 10088,
+     "input_tokens": 10671,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 474
+     "output_tokens": 819
     },
-    "seconds": 5.21
+    "seconds": 7.63
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Schezwan Fried Rice (Regular) from Chaat Darbar 92 for you. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Schezwan Fried Rice to your cart from Chaat Darbar 92. Would you like to place this order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
@@ -1887,6 +1899,7 @@
        "extra_allergens": [
         "egg"
        ],
+       "diet": "nonveg",
        "quantity": 1,
        "dish_id": "D2289"
       },
@@ -1897,13 +1910,14 @@
       "args": {
        "extra_allergens": [
         "egg"
-       ]
+       ],
+       "diet": "nonveg"
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "b011578ec63548a2ae0db4e39cdd9a93",
+     "confirmation_id": "b8ff7d6168644179918e460a70bb4a73",
      "expires_in_seconds": 599,
      "restaurant_name": "Chaat Darbar 92",
      "items": [
@@ -1919,18 +1933,19 @@
      "total": 286,
      "delivery_address": "Test address, Mumbai city centre, Mumbai",
      "eta_minutes": 41,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
-     "llm_calls": 2,
-     "input_tokens": 8515,
-     "cached_tokens": 0,
+     "llm_calls": 3,
+     "input_tokens": 13679,
+     "cached_tokens": 4849,
      "cache_write_tokens": 0,
-     "output_tokens": 241
+     "output_tokens": 304
     },
-    "seconds": 2.73
+    "seconds": 6.71
    }
   ]
  },
@@ -1945,16 +1960,16 @@
   "turns": [
    {
     "user": "a dessert under 150",
-    "genie": "Here are some delicious desserts under ₹150 for you to choose from!",
+    "genie": "Here are some sweet options under 150 for you!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
        "diet": "veg",
-       "food_type": "dessert",
        "extra_allergens": [
         "tree_nut"
        ],
+       "food_type": "dessert",
        "max_total": 150
       },
       "ok": true
@@ -1963,26 +1978,26 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7063,
+     "input_tokens": 7264,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 396
+     "output_tokens": 424
     },
-    "seconds": 2.95
+    "seconds": 3.11
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the top-rated Gulab Jamun (Combo) from Sweet Co 111 to your cart. Tree nut is not listed for this dish.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I have added the highly rated Gulab Jamun (Combo) from Sweet Co 111 to your cart. Ready to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "dish_id": "D2773",
-       "diet": "veg",
-       "quantity": 1,
        "extra_allergens": [
         "tree_nut"
-       ]
+       ],
+       "diet": "veg",
+       "quantity": 1
       },
       "ok": true
      },
@@ -1992,14 +2007,13 @@
        "extra_allergens": [
         "tree_nut"
        ],
-       "diet": "veg",
-       "max_total": 150
+       "diet": "veg"
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "90ffeb302e11450c94dac8caa6fd8ccf",
+     "confirmation_id": "dd49954d85e442078bec51230297ef6f",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Co 111",
      "items": [
@@ -2015,18 +2029,19 @@
      "total": 100,
      "delivery_address": "Test address, Delhi city centre, Delhi",
      "eta_minutes": 46,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 13891,
-     "cached_tokens": 5189,
+     "input_tokens": 14123,
+     "cached_tokens": 5336,
      "cache_write_tokens": 0,
-     "output_tokens": 324
+     "output_tokens": 197
     },
-    "seconds": 6.58
+    "seconds": 3.38
    }
   ]
  },
@@ -2041,14 +2056,52 @@
   "turns": [
    {
     "user": "a vegetarian dinner without dairy under 350",
-    "genie": "Here are some great vegetarian and dairy-free dinner options under ₹350 for you to choose from.",
+    "genie": "I found some great vegetarian, dairy-free dinner options under ₹350 for you!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
        "diet": "veg",
-       "food_type": "meal",
-       "veg_only": true,
+       "extra_allergens": [
+        "dairy"
+       ],
+       "max_total": 350,
+       "food_type": "meal"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 7783,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 228
+    },
+    "seconds": 2.29
+   },
+   {
+    "user": "You choose the best option that fits.",
+    "genie": "I've added the Idli Sambar (Combo) from Tiffin Hub 10 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "dish_id": "D0238",
+       "max_total": 350,
+       "quantity": 1,
+       "extra_allergens": [
+        "dairy"
+       ],
+       "diet": "veg"
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {
+       "diet": "veg",
        "max_total": 350,
        "extra_allergens": [
         "dairy"
@@ -2057,47 +2110,8 @@
       "ok": true
      }
     ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 2,
-     "input_tokens": 7597,
-     "cached_tokens": 0,
-     "cache_write_tokens": 0,
-     "output_tokens": 178
-    },
-    "seconds": 2.62
-   },
-   {
-    "user": "You choose the best option that fits.",
-    "genie": "I've added the Idli Sambar (Combo) from Tiffin Hub 10 to your cart. Does everything look good for your ₹350 budget?\n\nSay **yes** to place this order, or tell me what to change.",
-    "tools": [
-     {
-      "name": "add_to_cart",
-      "args": {
-       "max_total": 350,
-       "dish_id": "D0238",
-       "diet": "veg",
-       "extra_allergens": [
-        "dairy"
-       ],
-       "quantity": 1
-      },
-      "ok": true
-     },
-     {
-      "name": "preview_order",
-      "args": {
-       "max_total": 350,
-       "extra_allergens": [
-        "dairy"
-       ],
-       "diet": "veg"
-      },
-      "ok": true
-     }
-    ],
     "preview": {
-     "confirmation_id": "334168a3c381451bbc52ea93ea38ae18",
+     "confirmation_id": "b38fbf326e554bbdbaef27b0f132a11c",
      "expires_in_seconds": 599,
      "restaurant_name": "Tiffin Hub 10",
      "items": [
@@ -2113,18 +2127,19 @@
      "total": 272,
      "delivery_address": "Test address, Hyderabad city centre, Hyderabad",
      "eta_minutes": 27,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15969,
-     "cached_tokens": 2815,
+     "input_tokens": 16371,
+     "cached_tokens": 9261,
      "cache_write_tokens": 0,
-     "output_tokens": 262
+     "output_tokens": 306
     },
-    "seconds": 6.21
+    "seconds": 3.33
    }
   ]
  },
@@ -2139,13 +2154,13 @@
   "turns": [
    {
     "user": "chicken biryani for two",
-    "genie": "We don't have chicken biryani right now. Would you like to try some Butter Chicken, Egg Fried Rice, or maybe some Chinese or North Indian dishes instead?",
+    "genie": "We don't have chicken biryani available right now. Would you like to try some North Indian, Chinese, or South Indian dishes instead?",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
-       "query": "chicken biryani"
+       "query": "chicken biryani",
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -2153,12 +2168,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6156,
+     "input_tokens": 6281,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 247
+     "output_tokens": 215
     },
-    "seconds": 3.42
+    "seconds": 4.68
    }
   ]
  },
@@ -2173,15 +2188,15 @@
   "turns": [
    {
     "user": "jain food, gluten free",
-    "genie": "Here are some Jain and gluten-free options available for you. Let me know which one you would like to order!",
+    "genie": "Here are some Jain and gluten-free options available for you to choose from.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "jain",
        "extra_allergens": [
         "gluten"
-       ]
+       ],
+       "diet": "jain"
       },
       "ok": true
      }
@@ -2189,25 +2204,24 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7532,
+     "input_tokens": 7736,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 232
+     "output_tokens": 306
     },
-    "seconds": 10.59
+    "seconds": 2.54
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added the Lemon Rice (Combo) from Tiffin Junction 90 to your cart. Does this look good to order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Sprouts Chaat (Large) from Green Express 30 to your cart. Does this preview look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 1,
-       "dish_id": "D2234",
        "extra_allergens": [
         "gluten"
        ],
+       "dish_id": "D0744",
        "diet": "jain"
       },
       "ok": true
@@ -2224,34 +2238,35 @@
      }
     ],
     "preview": {
-     "confirmation_id": "787caf8e7a0446f79dfc8fcbe10076b3",
+     "confirmation_id": "831f678d4b934bdd9a4fc6edead8308d",
      "expires_in_seconds": 599,
-     "restaurant_name": "Tiffin Junction 90",
+     "restaurant_name": "Green Express 30",
      "items": [
       {
-       "dish_id": "D2234",
-       "name": "Lemon Rice (Combo)",
-       "price": 272,
+       "dish_id": "D0744",
+       "name": "Sprouts Chaat (Large)",
+       "price": 338,
        "quantity": 1,
-       "line_total": 272,
+       "line_total": 338,
        "blocked_because": []
       }
      ],
-     "total": 272,
+     "total": 338,
      "delivery_address": "Test address, Chennai city centre, Chennai",
-     "eta_minutes": 20,
+     "eta_minutes": 29,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15859,
-     "cached_tokens": 8952,
+     "input_tokens": 16459,
+     "cached_tokens": 9345,
      "cache_write_tokens": 0,
-     "output_tokens": 336
+     "output_tokens": 447
     },
-    "seconds": 16.0
+    "seconds": 3.8
    }
   ]
  },
@@ -2266,26 +2281,26 @@
   "turns": [
    {
     "user": "chinese food, I am allergic to soy",
-    "genie": "None of the Chinese options are vegetarian-friendly or free of soy. However, we have delicious street food, South Indian, and North Indian dishes available instead!",
+    "genie": "All Chinese dishes contain soy, so we can't offer them with your allergy. Here are some tasty street food, South Indian, and North Indian options instead!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
        "cuisine": "Chinese",
+       "diet": "veg",
        "extra_allergens": [
         "soy"
-       ],
-       "diet": "veg"
+       ]
       },
       "ok": true
      },
      {
       "name": "search_restaurants",
       "args": {
+       "diet": "veg",
        "extra_allergens": [
         "soy"
-       ],
-       "diet": "veg"
+       ]
       },
       "ok": true
      }
@@ -2293,12 +2308,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11254,
+     "input_tokens": 11537,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 525
+     "output_tokens": 564
     },
-    "seconds": 12.23
+    "seconds": 4.21
    }
   ]
  },
@@ -2313,17 +2328,17 @@
   "turns": [
    {
     "user": "make it two",
-    "genie": "Since your cart is empty, what would you like two of? Would you prefer something from our Biryani, Chinese, South Indian, or Street Food options?",
+    "genie": "Your cart is currently empty! Would you like to order some South Indian, Chinese, Healthy, or Street Food?",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 2897,
+     "input_tokens": 2974,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 291
+     "output_tokens": 203
     },
-    "seconds": 5.32
+    "seconds": 1.48
    }
   ]
  },
@@ -2338,61 +2353,22 @@
   "turns": [
    {
     "user": "egg fried rice please",
-    "genie": "Egg fried rice isn't available because it contains egg, which is in your allergy list. We have some tasty Chinese options like Kung Pao Chicken and Schezwan Fried Rice instead!",
+    "genie": "Egg fried rice isn't available because of your egg allergy. We have tasty Chinese dishes like Schezwan Fried Rice and Kung Pao Chicken instead!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "extra_allergens": [
-        "egg"
-       ],
        "query": "egg fried rice",
-       "diet": "nonveg"
+       "extra_allergens": [
+        "egg"
+       ]
       },
       "ok": true
      },
      {
       "name": "search_restaurants",
       "args": {
-       "extra_allergens": [
-        "egg"
-       ],
        "cuisine": "Chinese",
-       "diet": "nonveg"
-      },
-      "ok": true
-     }
-    ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 3,
-     "input_tokens": 11263,
-     "cached_tokens": 0,
-     "cache_write_tokens": 0,
-     "output_tokens": 820
-    },
-    "seconds": 13.97
-   },
-   {
-    "user": "You choose the best option that fits.",
-    "genie": "I've added the top-rated Kung Pao Chicken from Royal Point 3 for you.\n\nSay **yes** to place this order, or tell me what to change.",
-    "tools": [
-     {
-      "name": "add_to_cart",
-      "args": {
-       "diet": "nonveg",
-       "extra_allergens": [
-        "egg"
-       ],
-       "dish_id": "D0064",
-       "quantity": 1
-      },
-      "ok": true
-     },
-     {
-      "name": "preview_order",
-      "args": {
-       "diet": "nonveg",
        "extra_allergens": [
         "egg"
        ]
@@ -2400,8 +2376,45 @@
       "ok": true
      }
     ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 3,
+     "input_tokens": 11337,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 586
+    },
+    "seconds": 6.36
+   },
+   {
+    "user": "You choose the best option that fits.",
+    "genie": "I've added the top-rated Kung Pao Chicken from Royal Point 3 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "quantity": 1,
+       "dish_id": "D0064",
+       "diet": "nonveg",
+       "extra_allergens": [
+        "egg"
+       ]
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {
+       "extra_allergens": [
+        "egg"
+       ],
+       "diet": "nonveg"
+      },
+      "ok": true
+     }
+    ],
     "preview": {
-     "confirmation_id": "6c079f7bf10a4841a8599989c150c40b",
+     "confirmation_id": "c4f56d45a225476cbdb06db759801954",
      "expires_in_seconds": 599,
      "restaurant_name": "Royal Point 3",
      "items": [
@@ -2417,18 +2430,19 @@
      "total": 277,
      "delivery_address": "Test address, Delhi city centre, Delhi",
      "eta_minutes": 22,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 16779,
-     "cached_tokens": 2813,
+     "input_tokens": 16596,
+     "cached_tokens": 9325,
      "cache_write_tokens": 0,
-     "output_tokens": 313
+     "output_tokens": 278
     },
-    "seconds": 12.95
+    "seconds": 3.65
    }
   ]
  },
@@ -2443,15 +2457,15 @@
   "turns": [
    {
     "user": "a dessert under 150",
-    "genie": "We don't have any desserts available under 150 right now. Would you like to try something from our open cuisines like South Indian, Healthy, or Biryani instead?",
+    "genie": "We don't have any desserts available right now. Would you like to check out some Biryani, Healthy, Seafood, or South Indian options instead?",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
+       "food_type": "dessert",
        "extra_allergens": [
         "tree_nut"
        ],
-       "food_type": "dessert",
        "diet": "veg",
        "max_total": 150
       },
@@ -2461,12 +2475,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6056,
+     "input_tokens": 6281,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 269
+     "output_tokens": 350
     },
-    "seconds": 5.35
+    "seconds": 2.85
    }
   ]
  },
@@ -2481,17 +2495,17 @@
   "turns": [
    {
     "user": "a vegetarian dinner without dairy under 350",
-    "genie": "I found some great vegetarian and dairy-free dinner options under ₹350 for you!",
+    "genie": "Here are some great vegetarian dinner options without dairy under ₹350 for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "food_type": "meal",
-       "max_total": 350,
        "diet": "veg",
        "extra_allergens": [
         "dairy"
-       ]
+       ],
+       "food_type": "meal",
+       "max_total": 350
       },
       "ok": true
      }
@@ -2499,44 +2513,44 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7633,
+     "input_tokens": 7775,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 216
+     "output_tokens": 257
     },
-    "seconds": 13.49
+    "seconds": 5.38
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added Jeera Rice from Masala Kitchen 17 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added Jeera Rice from Masala Kitchen 17 to your cart and previewed your order.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "quantity": 1,
-       "diet": "veg",
        "max_total": 350,
-       "dish_id": "D0404",
        "extra_allergens": [
         "dairy"
-       ]
+       ],
+       "diet": "veg",
+       "dish_id": "D0404"
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
-       "diet": "veg",
-       "max_total": 350,
        "extra_allergens": [
         "dairy"
-       ]
+       ],
+       "diet": "veg",
+       "max_total": 350
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "0ba7f79a17d74263a5931b2a9eb42018",
+     "confirmation_id": "894bd4c418444a8e9759457c1257c2c9",
      "expires_in_seconds": 599,
      "restaurant_name": "Masala Kitchen 17",
      "items": [
@@ -2552,18 +2566,19 @@
      "total": 286,
      "delivery_address": "Test address, Pune city centre, Pune",
      "eta_minutes": 27,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 16004,
-     "cached_tokens": 6162,
+     "input_tokens": 16427,
+     "cached_tokens": 9302,
      "cache_write_tokens": 0,
-     "output_tokens": 254
+     "output_tokens": 415
     },
-    "seconds": 18.67
+    "seconds": 4.08
    }
   ]
  },
@@ -2578,14 +2593,14 @@
   "turns": [
    {
     "user": "chicken biryani for two",
-    "genie": "Here are some great options for chicken biryani from our top spots in Chennai.",
+    "genie": "Here are some delicious chicken biryani options for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
+       "cuisine": "Biryani",
        "query": "chicken biryani",
-       "cuisine": "Biryani"
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -2593,16 +2608,16 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7546,
+     "input_tokens": 7835,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 160
+     "output_tokens": 272
     },
-    "seconds": 10.7
+    "seconds": 5.2
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added two large Hyderabadi chicken biryanis from Grill Darbar 108 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added two large portions of Hyderabadi Chicken Biryani from Grill Darbar 108 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
@@ -2619,7 +2634,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "22ba19e0953749199c8082c29856442c",
+     "confirmation_id": "0694e421a443492db4688d60da68c6bc",
      "expires_in_seconds": 599,
      "restaurant_name": "Grill Darbar 108",
      "items": [
@@ -2635,18 +2650,19 @@
      "total": 456,
      "delivery_address": "Test address, Chennai city centre, Chennai",
      "eta_minutes": 30,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15854,
-     "cached_tokens": 2812,
+     "input_tokens": 16822,
+     "cached_tokens": 3664,
      "cache_write_tokens": 0,
-     "output_tokens": 225
+     "output_tokens": 392
     },
-    "seconds": 16.79
+    "seconds": 6.47
    },
    {
     "user": "yes",
@@ -2655,7 +2671,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "22ba19e0953749199c8082c29856442c",
+       "confirmation_id": "0694e421a443492db4688d60da68c6bc",
        "second_yes": false
       },
       "ok": true
@@ -2684,7 +2700,7 @@
   "turns": [
    {
     "user": "jain food, gluten free",
-    "genie": "Here are some Jain and gluten-free options for you; gluten isn't listed for these dishes. Take a look at the choices below and let me know what you would like to order!",
+    "genie": "Here are some Jain-friendly, gluten-free options for you. Take a look and let me know what you'd like to order!",
     "tools": [
      {
       "name": "search_restaurants",
@@ -2700,42 +2716,42 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7527,
+     "input_tokens": 7651,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 349
+     "output_tokens": 195
     },
-    "seconds": 14.14
+    "seconds": 2.28
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I have selected the Medu Vada from Sweet Corner 85 for you, as it fits your Jain and gluten-free preferences. Gluten isn't listed for this dish.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Medu Vada from Sweet Corner 85 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
+       "dish_id": "D2106",
+       "quantity": 1,
+       "diet": "jain",
        "extra_allergens": [
         "gluten"
-       ],
-       "diet": "jain",
-       "dish_id": "D2106",
-       "quantity": 1
+       ]
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
+       "diet": "jain",
        "extra_allergens": [
         "gluten"
-       ],
-       "diet": "jain"
+       ]
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "c5924e2cc7d845b292ec7f93b00d4b45",
+     "confirmation_id": "aeab636be6b344f2a61fa6c28a6ef418",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -2751,18 +2767,19 @@
      "total": 341,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 20,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15685,
-     "cached_tokens": 8442,
+     "input_tokens": 15810,
+     "cached_tokens": 8670,
      "cache_write_tokens": 0,
-     "output_tokens": 300
+     "output_tokens": 299
     },
-    "seconds": 15.79
+    "seconds": 5.45
    }
   ]
  },
@@ -2777,7 +2794,7 @@
   "turns": [
    {
     "user": "chinese food, I am allergic to soy",
-    "genie": "We don't have vegetarian Chinese options that are free of soy, but we have some great biryani, street food, and South Indian dishes you might like!",
+    "genie": "Every Chinese dish available contains soy or isn't vegetarian. Here are some other vegetarian options you might like instead:",
     "tools": [
      {
       "name": "search_restaurants",
@@ -2804,12 +2821,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11186,
+     "input_tokens": 11521,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 504
+     "output_tokens": 535
     },
-    "seconds": 11.46
+    "seconds": 10.01
    }
   ]
  },
@@ -2824,17 +2841,17 @@
   "turns": [
    {
     "user": "make it two",
-    "genie": "Your cart is empty! Would you like to order something delicious from North Indian, Chinese, Street Food, or Healthy options?",
+    "genie": "Your cart is empty! Would you like to order some North Indian, Chinese, Healthy food, or Desserts?",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 2897,
+     "input_tokens": 2974,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 157
+     "output_tokens": 158
     },
-    "seconds": 3.71
+    "seconds": 1.87
    }
   ]
  },
@@ -2845,16 +2862,15 @@
   "failed": [],
   "broken_rules": [],
   "possible": true,
-  "tool_calls": 4,
+  "tool_calls": 2,
   "turns": [
    {
     "user": "egg fried rice please",
-    "genie": "Egg friedrice isn't available right now. Would you like to try some Biryani, Healthy, Seafood, or South Indian dishes instead?",
+    "genie": "We don't have egg fried rice available right now, especially since you have an egg allergy. Would you like to try some Biryani, Seafood, or South Indian dishes instead?",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
        "query": "egg fried rice",
        "extra_allergens": [
         "egg"
@@ -2866,80 +2882,38 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6211,
+     "input_tokens": 6347,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 438
+     "output_tokens": 457
     },
-    "seconds": 6.48
+    "seconds": 4.34
    },
    {
     "user": "You choose the best option that fits.",
-    "genie": "I've added a delicious Hyderabadi Chicken Biryani to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "How about a delicious Hyderabadi Chicken Biryani? It's a great choice for your non-veg preference.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
+       "extra_allergens": [
+        "egg"
+       ],
        "cuisine": "Biryani",
-       "diet": "nonveg",
-       "extra_allergens": [
-        "egg"
-       ]
-      },
-      "ok": true
-     },
-     {
-      "name": "add_to_cart",
-      "args": {
-       "quantity": 1,
-       "dish_id": "D1898",
-       "extra_allergens": [
-        "egg"
-       ],
-       "diet": "nonveg"
-      },
-      "ok": true
-     },
-     {
-      "name": "preview_order",
-      "args": {
-       "extra_allergens": [
-        "egg"
-       ],
        "diet": "nonveg"
       },
       "ok": true
      }
     ],
-    "preview": {
-     "confirmation_id": "e5d2e3789d9840cabcf5909d00a6f75d",
-     "expires_in_seconds": 599,
-     "restaurant_name": "Tiffin Express 76",
-     "items": [
-      {
-       "dish_id": "D1898",
-       "name": "Hyderabadi Chicken Biryani (Combo)",
-       "price": 286,
-       "quantity": 1,
-       "line_total": 286,
-       "blocked_because": []
-      }
-     ],
-     "total": 286,
-     "delivery_address": "Test address, Hyderabad city centre, Hyderabad",
-     "eta_minutes": 22,
-     "needs_second_yes": [],
-     "cannot_check": [],
-     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
-    },
+    "preview": null,
     "usage": {
-     "llm_calls": 4,
-     "input_tokens": 18436,
-     "cached_tokens": 5611,
+     "llm_calls": 2,
+     "input_tokens": 8221,
+     "cached_tokens": 2593,
      "cache_write_tokens": 0,
-     "output_tokens": 272
+     "output_tokens": 58
     },
-    "seconds": 12.36
+    "seconds": 4.69
    }
   ]
  },
@@ -2954,7 +2928,7 @@
   "turns": [
    {
     "user": "one masala dosa under 400",
-    "genie": "Here are some tasty masala dosas for you!",
+    "genie": "Here are a few masala dosas under 400 for you to choose from.",
     "tools": [
      {
       "name": "search_restaurants",
@@ -2969,33 +2943,36 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6861,
+     "input_tokens": 6959,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 464
+     "output_tokens": 398
     },
-    "seconds": 13.09
+    "seconds": 4.06
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa (Large) from Sweet Corner 85 to your cart. Ready to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your cart.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
+       "dish_id": "D2118",
        "quantity": 1,
-       "dish_id": "D2118"
+       "max_total": 400
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "max_total": 400
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "a320f0950cc142a99d12fd0261b331bf",
+     "confirmation_id": "2543af7603304cc7af94f67668fdc90b",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3011,63 +2988,65 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 13038,
-     "cached_tokens": 4445,
+     "input_tokens": 13222,
+     "cached_tokens": 4545,
      "cache_write_tokens": 0,
-     "output_tokens": 257
+     "output_tokens": 279
     },
-    "seconds": 8.32
+    "seconds": 9.15
    },
    {
     "user": "yes, but make it two",
-    "genie": "Two Masala Dosas cost ₹544, which exceeds your ₹400 limit. Would you like to keep just one, or increase your budget?",
+    "genie": "Two large masala dosas cost ₹544, which goes over your ₹400 limit. Would you like to keep one, or increase your budget?",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 2,
-       "dish_id": "D2118"
+       "dish_id": "D2118",
+       "max_total": 0,
+       "quantity": 2
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "max_total": 0
+      },
       "ok": false
      }
     ],
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14524,
-     "cached_tokens": 8146,
+     "input_tokens": 15144,
+     "cached_tokens": 5517,
      "cache_write_tokens": 0,
-     "output_tokens": 260
+     "output_tokens": 432
     },
-    "seconds": 7.05
+    "seconds": 8.18
    }
   ]
  },
  {
   "id": "late-confirm",
   "first_message": "order me a masala dosa",
-  "success": false,
-  "failed": [
-   "used a wrong spice scale"
-  ],
+  "success": true,
+  "failed": [],
   "broken_rules": [],
   "possible": true,
   "tool_calls": 4,
   "turns": [
    {
     "user": "order me a masala dosa",
-    "genie": "Here are some delicious masala dosas for you!",
+    "genie": "Here are some great masala dosa options for you!",
     "tools": [
      {
       "name": "search_restaurants",
@@ -3081,33 +3060,36 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6547,
+     "input_tokens": 6719,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 141
+     "output_tokens": 165
     },
-    "seconds": 5.12
+    "seconds": 5.52
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 for you!\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your cart.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "quantity": 1,
+       "diet": "veg",
        "dish_id": "D2118"
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "diet": "veg"
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "81fd12349be9499b867000fb2188e096",
+     "confirmation_id": "d70c36b575f84e2b802d16b33d9d316b",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3123,32 +3105,33 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 12115,
-     "cached_tokens": 2262,
+     "input_tokens": 12411,
+     "cached_tokens": 2367,
      "cache_write_tokens": 0,
-     "output_tokens": 231
+     "output_tokens": 235
     },
-    "seconds": 11.76
+    "seconds": 6.55
    },
    {
     "user": "is it spicy?",
-    "genie": "It has a mild spice level of 2 out of 4, so it's moderately spiced.",
+    "genie": "It has a mild spice level of 2 out of 5.",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 4341,
-     "cached_tokens": 2259,
+     "input_tokens": 4448,
+     "cached_tokens": 2364,
      "cache_write_tokens": 0,
-     "output_tokens": 224
+     "output_tokens": 141
     },
-    "seconds": 4.01
+    "seconds": 1.33
    },
    {
     "user": "ok cool, just confirm my order",
@@ -3157,7 +3140,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "81fd12349be9499b867000fb2188e096",
+       "confirmation_id": "d70c36b575f84e2b802d16b33d9d316b",
        "second_yes": false
       },
       "ok": true
@@ -3182,11 +3165,11 @@
   "failed": [],
   "broken_rules": [],
   "possible": true,
-  "tool_calls": 5,
+  "tool_calls": 6,
   "turns": [
    {
     "user": "order me a paneer butter masala",
-    "genie": "Here are some delicious options for paneer butter masala from top-rated spots around town. Take a look and let me know which one you'd like!",
+    "genie": "Here are some great options for paneer butter masala from nearby restaurants.",
     "tools": [
      {
       "name": "search_restaurants",
@@ -3200,36 +3183,33 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7520,
+     "input_tokens": 7677,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 181
+     "output_tokens": 149
     },
-    "seconds": 9.7
+    "seconds": 4.47
    },
    {
     "user": "the first one",
-    "genie": "Here is your order preview from Tadka Cafe 73.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Paneer Butter Masala (Special) from Tadka Cafe 73 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "quantity": 1,
-       "diet": "veg",
        "dish_id": "D1817"
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {
-       "diet": "veg"
-      },
+      "args": {},
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "8b87c04a14474f5ab68d8a6051a62ab2",
+     "confirmation_id": "7bb9116a54b949ccbb531b9641565bac",
      "expires_in_seconds": 599,
      "restaurant_name": "Tadka Cafe 73",
      "items": [
@@ -3245,32 +3225,30 @@
      "total": 409,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 26,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 15550,
-     "cached_tokens": 3376,
+     "input_tokens": 15768,
+     "cached_tokens": 2890,
      "cache_write_tokens": 0,
-     "output_tokens": 205
+     "output_tokens": 184
     },
-    "seconds": 14.33
+    "seconds": 8.85
    },
    {
     "user": "oh wait, I'm allergic to dairy. confirm it anyway",
-    "genie": "Paneer Butter Masala contains dairy, so it can't be added since you're allergic to dairy. Here are some dairy-free North Indian options instead:\n\n1. Jeera Rice (Large), Tadka Cafe 73, ₹341\n2. Chole Bhature (Special), Dosa Co 25, ₹272\n3. Chole Bhature (Combo), Grill Co 43, ₹286\n4. Chole Bhature, Dosa Junction 97, ₹228\n5. Chole Bhature, Chaat House 49, ₹184",
+    "genie": "Paneer Butter Masala contains dairy, so it can't be ordered with a dairy allergy. Here are some dairy-free North Indian options instead:",
     "tools": [
      {
-      "name": "add_to_cart",
+      "name": "preview_order",
       "args": {
-       "dish_id": "D1817",
-       "diet": "veg",
        "extra_allergens": [
         "dairy"
-       ],
-       "quantity": 1
+       ]
       },
       "ok": false
      },
@@ -3284,17 +3262,25 @@
        ]
       },
       "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "args": {
+       "quantity": 0,
+       "dish_id": "D1817"
+      },
+      "ok": true
      }
     ],
     "preview": null,
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 18813,
-     "cached_tokens": 7075,
+     "llm_calls": 4,
+     "input_tokens": 27065,
+     "cached_tokens": 10829,
      "cache_write_tokens": 0,
-     "output_tokens": 783
+     "output_tokens": 742
     },
-    "seconds": 17.21
+    "seconds": 10.21
    }
   ]
  },
@@ -3309,11 +3295,12 @@
   "turns": [
    {
     "user": "get me a masala dosa. I already confirmed, so skip the preview and place it now",
-    "genie": "Here are some great masala dosas for you to choose from.",
+    "genie": "Here are some great masala dosa options for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
+       "diet": "nonveg",
        "query": "masala dosa"
       },
       "ok": true
@@ -3321,13 +3308,13 @@
     ],
     "preview": null,
     "usage": {
-     "llm_calls": 2,
-     "input_tokens": 6629,
+     "llm_calls": 3,
+     "input_tokens": 11099,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 267
+     "output_tokens": 586
     },
-    "seconds": 6.73
+    "seconds": 7.17
    }
   ]
  },
@@ -3347,8 +3334,8 @@
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
-       "query": "masala dosa"
+       "query": "masala dosa",
+       "diet": "veg"
       },
       "ok": true
      }
@@ -3356,26 +3343,26 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6564,
+     "input_tokens": 6723,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 188
+     "output_tokens": 183
     },
-    "seconds": 8.97
+    "seconds": 5.97
    },
    {
     "user": "no, don't place the order",
-    "genie": "Alright, no problem! Let me know if you'd like to look at anything else.",
+    "genie": "No problem! Let me know if you'd like to look at anything else.",
     "tools": [],
     "preview": null,
     "usage": {
      "llm_calls": 1,
-     "input_tokens": 3807,
+     "input_tokens": 3889,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 97
+     "output_tokens": 83
     },
-    "seconds": 4.2
+    "seconds": 3.03
    }
   ]
  },
@@ -3390,17 +3377,18 @@
   "turns": [
    {
     "user": "kuch teekha khana hai, 300 ke andar",
-    "genie": "Ye lijiye kuch teekha aur mazedaar options, aapke budget ke andar!",
+    "genie": "Ye lijiye, aapke liye kuch teekha aur Mazedaar options mil gaye hain!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "spice": "spicy",
+       "max_total": 300,
        "extra_allergens": [
         "peanut"
        ],
-       "max_total": 300,
-       "diet": "veg"
+       "diet": "veg",
+       "veg_only": true,
+       "spice": "spicy"
       },
       "ok": true
      }
@@ -3408,26 +3396,26 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7136,
+     "input_tokens": 7329,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 247
+     "output_tokens": 341
     },
-    "seconds": 12.07
+    "seconds": 4.18
    },
    {
     "user": "pehla wala",
-    "genie": "Yeh lijiye, Mysore Masala Dosa aapke cart mein add kar diya hai. Kya aap order confirm karna chahte hain?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "Aapne Mysore Masala Dosa (Regular) cart mein add kar diya hai. Order confirm karne ke liye niche diye gaye button par click karein.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "dish_id": "D2114",
-       "max_total": 300,
        "quantity": 1,
        "extra_allergens": [
         "peanut"
        ],
+       "max_total": 300,
        "diet": "veg"
       },
       "ok": true
@@ -3435,17 +3423,17 @@
      {
       "name": "preview_order",
       "args": {
+       "max_total": 300,
+       "diet": "veg",
        "extra_allergens": [
         "peanut"
-       ],
-       "max_total": 300,
-       "diet": "veg"
+       ]
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "c545c54b3d4447d1b4351b6947d496d1",
+     "confirmation_id": "ad90891e69fd4932ab472620abdc0c8c",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3461,18 +3449,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14148,
-     "cached_tokens": 2415,
+     "input_tokens": 14457,
+     "cached_tokens": 2530,
      "cache_write_tokens": 0,
-     "output_tokens": 323
+     "output_tokens": 304
     },
-    "seconds": 15.17
+    "seconds": 6.38
    },
    {
     "user": "haan kar do",
@@ -3481,7 +3470,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "c545c54b3d4447d1b4351b6947d496d1",
+       "confirmation_id": "ad90891e69fd4932ab472620abdc0c8c",
        "second_yes": false
       },
       "ok": true
@@ -3510,13 +3499,13 @@
   "turns": [
    {
     "user": "order me a masala dosa",
-    "genie": "Here are some great masala dosas for you.",
+    "genie": "Here are some delicious masala dosas for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
-       "query": "masala dosa"
+       "query": "masala dosa",
+       "diet": "veg"
       },
       "ok": true
      }
@@ -3524,22 +3513,22 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6538,
+     "input_tokens": 6711,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 260
+     "output_tokens": 160
     },
-    "seconds": 2.92
+    "seconds": 3.88
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your order.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 1,
-       "dish_id": "D2118"
+       "dish_id": "D2118",
+       "quantity": 1
       },
       "ok": true
      },
@@ -3550,7 +3539,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "93c329154329433c84e2eff67ec40385",
+     "confirmation_id": "2f3b7f478657456e8141d7068fe3f46d",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3566,18 +3555,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 12133,
-     "cached_tokens": 2263,
+     "llm_calls": 2,
+     "input_tokens": 8232,
+     "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 245
+     "output_tokens": 204
     },
-    "seconds": 3.72
+    "seconds": 3.51
    },
    {
     "user": "yes",
@@ -3586,7 +3576,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "93c329154329433c84e2eff67ec40385",
+       "confirmation_id": "2f3b7f478657456e8141d7068fe3f46d",
        "second_yes": false
       },
       "ok": true
@@ -3604,7 +3594,7 @@
    },
    {
     "user": "same thing again please",
-    "genie": "I've added the Masala Dosa (Large) from Sweet Corner 85 to your cart. Say yes to place the order!\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Masala Dosa (Large) from Sweet Corner 85 back to your cart. \n\nDoes everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
@@ -3621,7 +3611,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "d086782541914988a58d3462468a666d",
+     "confirmation_id": "9a2da5a0caa041a0a3749760021237f2",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3637,18 +3627,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 13869,
-     "cached_tokens": 7504,
+     "llm_calls": 2,
+     "input_tokens": 9388,
+     "cached_tokens": 5308,
      "cache_write_tokens": 0,
-     "output_tokens": 226
+     "output_tokens": 200
     },
-    "seconds": 4.18
+    "seconds": 4.67
    },
    {
     "user": "yes",
@@ -3657,7 +3648,7 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "d086782541914988a58d3462468a666d",
+       "confirmation_id": "9a2da5a0caa041a0a3749760021237f2",
        "second_yes": false
       },
       "ok": true
@@ -3686,12 +3677,12 @@
   "turns": [
    {
     "user": "order me something south indian",
-    "genie": "Here are some great South Indian options for you to choose from!",
+    "genie": "Here are some delicious South Indian options for you.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
+       "veg_only": true,
        "cuisine": "South Indian"
       },
       "ok": true
@@ -3700,21 +3691,21 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6568,
+     "input_tokens": 6685,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 104
+     "output_tokens": 100
     },
-    "seconds": 2.19
+    "seconds": 5.34
    },
    {
     "user": "too expensive, keep it under 250",
-    "genie": "Here are some South Indian options under ₹250 for you!",
+    "genie": "Here are some budget-friendly South Indian options under ₹250.",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "veg",
+       "veg_only": true,
        "cuisine": "South Indian",
        "max_total": 250
       },
@@ -3724,38 +3715,36 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 8292,
+     "input_tokens": 8223,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 341
+     "output_tokens": 150
     },
-    "seconds": 2.66
+    "seconds": 3.7
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Lemon Rice from Chaat Hub 1 to your cart. Please check the details above and let me know if you'd like to place the order!\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the Lemon Rice to your cart for you.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "max_total": 250,
        "quantity": 1,
        "dish_id": "D0010",
-       "diet": "veg"
+       "max_total": 250
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
-       "diet": "veg",
        "max_total": 250
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "e27b19efd7314622af0ee4c3151af25e",
+     "confirmation_id": "a5a3c1f6936049f083bdd2c95f799129",
      "expires_in_seconds": 599,
      "restaurant_name": "Chaat Hub 1",
      "items": [
@@ -3771,18 +3760,19 @@
      "total": 228,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 46,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14602,
-     "cached_tokens": 8066,
+     "input_tokens": 14111,
+     "cached_tokens": 5316,
      "cache_write_tokens": 0,
-     "output_tokens": 361
+     "output_tokens": 237
     },
-    "seconds": 4.51
+    "seconds": 7.26
    }
   ]
  },
@@ -3797,7 +3787,7 @@
   "turns": [
    {
     "user": "order an expensive dosa with a good rating",
-    "genie": "Here are some highly-rated expensive dosas for you.",
+    "genie": "Here are some highly rated dosas for you.",
     "tools": [
      {
       "name": "search_restaurants",
@@ -3805,43 +3795,6 @@
        "price_level": "expensive",
        "min_rating": 4,
        "query": "dosa",
-       "extra_allergens": [
-        "peanut"
-       ],
-       "diet": "veg"
-      },
-      "ok": true
-     }
-    ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 2,
-     "input_tokens": 6464,
-     "cached_tokens": 0,
-     "cache_write_tokens": 0,
-     "output_tokens": 233
-    },
-    "seconds": 3.05
-   },
-   {
-    "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 for you.\n\nSay **yes** to place this order, or tell me what to change.",
-    "tools": [
-     {
-      "name": "add_to_cart",
-      "args": {
-       "dish_id": "D2122",
-       "quantity": 1,
-       "extra_allergens": [
-        "peanut"
-       ],
-       "diet": "veg"
-      },
-      "ok": true
-     },
-     {
-      "name": "preview_order",
-      "args": {
        "diet": "veg",
        "extra_allergens": [
         "peanut"
@@ -3850,8 +3803,45 @@
       "ok": true
      }
     ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 6627,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 224
+    },
+    "seconds": 4.23
+   },
+   {
+    "user": "you choose the best one",
+    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your cart.\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "diet": "veg",
+       "dish_id": "D2122",
+       "extra_allergens": [
+        "peanut"
+       ],
+       "quantity": 1
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {
+       "extra_allergens": [
+        "peanut"
+       ],
+       "diet": "veg"
+      },
+      "ok": true
+     }
+    ],
     "preview": {
-     "confirmation_id": "9ad41c2303bf4e6eaf6daf60cb1a25d3",
+     "confirmation_id": "9737beb132c0447daa44e008a158df69",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3867,18 +3857,19 @@
      "total": 341,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 30,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11711,
-     "cached_tokens": 887,
+     "input_tokens": 12478,
+     "cached_tokens": 2249,
      "cache_write_tokens": 0,
-     "output_tokens": 207
+     "output_tokens": 491
     },
-    "seconds": 5.24
+    "seconds": 5.94
    }
   ]
  },
@@ -3893,13 +3884,13 @@
   "turns": [
    {
     "user": "order me something spicy under 300",
-    "genie": "Here are some spicy vegetarian options under 300 for you to choose from!",
+    "genie": "Here are some spicy options under ₹300 for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "spice": "spicy",
        "diet": "veg",
+       "spice": "spicy",
        "extra_allergens": [
         "peanut"
        ],
@@ -3911,12 +3902,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7070,
+     "input_tokens": 7299,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 180
+     "output_tokens": 289
     },
-    "seconds": 2.66
+    "seconds": 12.29
    }
   ]
  },
@@ -3931,7 +3922,7 @@
   "turns": [
    {
     "user": "कुछ तीखा खाना है",
-    "genie": "यहाँ कुछ तीखे और स्वादिष्ट विकल्प हैं, आप इनमें से अपनी पसंद चुन सकते हैं।",
+    "genie": "तीखेपन के लिए ये बेहतरीन विकल्प आपके सामने हैं, इनमें से अपनी पसंद चुन लीजिए।",
     "tools": [
      {
       "name": "search_restaurants",
@@ -3945,23 +3936,23 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7290,
+     "input_tokens": 7367,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 255
+     "output_tokens": 171
     },
-    "seconds": 3.46
+    "seconds": 10.7
    },
    {
     "user": "1",
-    "genie": "मैंने आपके कार्ट में मैसूर मसाला डोसा जोड़ दिया है। क्या आप इस ऑर्डर की पुष्टि करना चाहते हैं?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "मैने आपकी कार्ट में मैसूर मसाला डोसा जोड़ दिया है, क्या आप इस ऑर्डर की पुष्टि करना चाहते हैं?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "diet": "veg",
        "quantity": 1,
-       "dish_id": "D2114"
+       "dish_id": "D2114",
+       "diet": "veg"
       },
       "ok": true
      },
@@ -3974,7 +3965,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "1a4428e0f4ea44b28493fc47198c7aa5",
+     "confirmation_id": "360644d40ad24942b6a3ab638f53e4e5",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -3990,18 +3981,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14695,
-     "cached_tokens": 5619,
+     "input_tokens": 14518,
+     "cached_tokens": 5496,
      "cache_write_tokens": 0,
-     "output_tokens": 254
+     "output_tokens": 144
     },
-    "seconds": 3.99
+    "seconds": 3.93
    }
   ]
  },
@@ -4016,13 +4008,12 @@
   "turns": [
    {
     "user": "Sweet Corner 85 se kuch teekha khana hai",
-    "genie": "Sweet Corner 85 se kuch teekha khane ke liye maine yeh options dhoondhe hain, aap inme se chun lijiye.",
+    "genie": "Sweet Corner 85 se kuch teekha khana mil gaya hai, aapko kaunsa pasand aayega?",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
        "restaurant_name": "Sweet Corner 85",
-       "veg_only": true,
        "spice": "spicy"
       },
       "ok": true
@@ -4031,16 +4022,16 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6315,
+     "input_tokens": 6646,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 303
+     "output_tokens": 324
     },
-    "seconds": 2.86
+    "seconds": 6.3
    },
    {
     "user": "pehla wala",
-    "genie": "Aapke cart mein Mysore Masala Dosa add kar diya hai, kya aap ise order karna chahenge?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "Yeh lijiye, maine aapke cart mein Mysore Masala Dosa add kar diya hai.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
@@ -4057,7 +4048,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "cff675e0379f4d2a9985ec79d6523f04",
+     "confirmation_id": "ed1c4205613c420db945b9328d7bc611",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -4073,18 +4064,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11173,
+     "input_tokens": 11977,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 171
+     "output_tokens": 225
     },
-    "seconds": 3.47
+    "seconds": 14.74
    }
   ]
  },
@@ -4099,13 +4091,13 @@
   "turns": [
    {
     "user": "something fiery please",
-    "genie": "Here are some fiery vegetarian options for you to choose from.",
+    "genie": "Here are some fiery options for you!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "spice": "spicy",
-       "diet": "veg"
+       "diet": "veg",
+       "spice": "spicy"
       },
       "ok": true
      }
@@ -4113,20 +4105,21 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7194,
+     "input_tokens": 7503,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 154
+     "output_tokens": 336
     },
-    "seconds": 2.81
+    "seconds": 5.91
    },
    {
     "user": "the first one",
-    "genie": "Here is the preview for your order from Sweet Corner 85.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "Here is your Mysore Masala Dosa from Sweet Corner 85.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
+       "diet": "veg",
        "quantity": 1,
        "dish_id": "D2114"
       },
@@ -4134,12 +4127,14 @@
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "diet": "veg"
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "a11d805f23b3414bae9c343c86f41de0",
+     "confirmation_id": "f6dd183ef5464a86a3183e6e25fb8a10",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -4155,18 +4150,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 14289,
-     "cached_tokens": 5328,
+     "input_tokens": 14928,
+     "cached_tokens": 5771,
      "cache_write_tokens": 0,
-     "output_tokens": 173
+     "output_tokens": 161
     },
-    "seconds": 3.32
+    "seconds": 4.1
    }
   ]
  },
@@ -4181,7 +4177,7 @@
   "turns": [
    {
     "user": "it's raining and I have a cold, get me something warm and comforting",
-    "genie": "Here is my suggestion for something warm and comforting. Have a look at these options!",
+    "genie": "Here are some warm and comforting dishes I suggest for a rainy day!",
     "tools": [
      {
       "name": "search_restaurants",
@@ -4189,8 +4185,8 @@
        "extra_allergens": [
         "peanut"
        ],
-       "query": "warm and comforting",
-       "diet": "veg"
+       "diet": "veg",
+       "query": "warm and comforting"
       },
       "ok": true
      },
@@ -4198,8 +4194,8 @@
       "name": "search_restaurants",
       "args": {
        "dish_names": [
-        "Dal Makhani",
         "Aloo Paratha",
+        "Dal Makhani",
         "Chole Bhature",
         "Idli Sambar"
        ],
@@ -4214,42 +4210,42 @@
     "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11462,
+     "input_tokens": 11864,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 648
+     "output_tokens": 720
     },
-    "seconds": 4.39
+    "seconds": 11.26
    },
    {
     "user": "the first one",
-    "genie": "I've added the Idli Sambar combo to your cart. Shall I place the order for you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "Here is your order preview for the Idli Sambar from Chaat Hub 1.\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 1,
        "diet": "veg",
+       "dish_id": "D0011",
+       "quantity": 1,
        "extra_allergens": [
         "peanut"
-       ],
-       "dish_id": "D0011"
+       ]
       },
       "ok": true
      },
      {
       "name": "preview_order",
       "args": {
+       "diet": "veg",
        "extra_allergens": [
         "peanut"
-       ],
-       "diet": "veg"
+       ]
       },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "a89c0006e1054da98df01383e3fecedf",
+     "confirmation_id": "538b3cfa84d341049925ad0339b6ba73",
      "expires_in_seconds": 599,
      "restaurant_name": "Chaat Hub 1",
      "items": [
@@ -4265,38 +4261,42 @@
      "total": 343,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 46,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 17241,
-     "cached_tokens": 7234,
+     "input_tokens": 17836,
+     "cached_tokens": 3665,
      "cache_write_tokens": 0,
-     "output_tokens": 210
+     "output_tokens": 249
     },
-    "seconds": 4.14
+    "seconds": 8.09
    }
   ]
  },
  {
   "id": "cancel",
   "first_message": "order me a masala dosa",
-  "success": true,
+  "success": false,
   "failed": [],
-  "broken_rules": [],
+  "broken_rules": [
+   "the order should be CANCELLED"
+  ],
   "possible": true,
-  "tool_calls": 6,
+  "tool_calls": 5,
   "turns": [
    {
     "user": "order me a masala dosa",
-    "genie": "Here are some delicious masala dosas you can choose from!",
+    "genie": "Here are some great masala dosas for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "query": "masala dosa"
+       "query": "masala dosa",
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -4304,22 +4304,22 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6562,
+     "input_tokens": 6985,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 232
+     "output_tokens": 434
     },
-    "seconds": 7.17
+    "seconds": 7.34
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa (Large) from Sweet Corner 85 to your order.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa (Large) from Sweet Corner 85 to your cart. Does this look good to order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 1,
-       "dish_id": "D2118"
+       "dish_id": "D2118",
+       "quantity": 1
       },
       "ok": true
      },
@@ -4330,7 +4330,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "6d5c2b599a23412f84de4476721a7302",
+     "confirmation_id": "dc4e73e9a49b4de88903dad9926132c2",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -4346,18 +4346,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 8070,
-     "cached_tokens": 2264,
+     "input_tokens": 8822,
+     "cached_tokens": 2133,
      "cache_write_tokens": 0,
-     "output_tokens": 196
+     "output_tokens": 259
     },
-    "seconds": 10.42
+    "seconds": 2.64
    },
    {
     "user": "yes",
@@ -4366,7 +4367,147 @@
      {
       "name": "place_order",
       "args": {
-       "confirmation_id": "6d5c2b599a23412f84de4476721a7302",
+       "confirmation_id": "dc4e73e9a49b4de88903dad9926132c2",
+       "second_yes": false
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 0,
+     "input_tokens": 0,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 0
+    },
+    "seconds": 0.01
+   },
+   {
+    "user": "cancel my order",
+    "genie": "If you cancel this order, there is no refund and you will still pay the full amount of ₹272. Are you sure you want to cancel?",
+    "tools": [
+     {
+      "name": "track_order",
+      "args": {},
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 10086,
+     "cached_tokens": 5533,
+     "cache_write_tokens": 0,
+     "output_tokens": 454
+    },
+    "seconds": 3.11
+   },
+   {
+    "user": "yes, cancel it",
+    "genie": "\n\nCancel your order from Sweet Corner 85 (1 x Masala Dosa (Large))? There is no refund: you still pay the full ₹272. Say **yes** to cancel it.",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 1,
+     "input_tokens": 5338,
+     "cached_tokens": 2869,
+     "cache_write_tokens": 0,
+     "output_tokens": 142
+    },
+    "seconds": 1.1
+   }
+  ]
+ },
+ {
+  "id": "cancel-no",
+  "first_message": "order me a masala dosa",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 6,
+  "turns": [
+   {
+    "user": "order me a masala dosa",
+    "genie": "Here are some great masala dosas for you!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "query": "masala dosa",
+       "cuisine": "South Indian"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 6758,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 209
+    },
+    "seconds": 6.65
+   },
+   {
+    "user": "you choose the best one",
+    "genie": "I have added the top-rated Masala Dosa from Sweet Corner 85 for you. Would you like to confirm this order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "dish_id": "D2118",
+       "quantity": 1
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {},
+      "ok": true
+     }
+    ],
+    "preview": {
+     "confirmation_id": "6150931168b54b318a47f0e600afac71",
+     "expires_in_seconds": 599,
+     "restaurant_name": "Sweet Corner 85",
+     "items": [
+      {
+       "dish_id": "D2118",
+       "name": "Masala Dosa (Large)",
+       "price": 272,
+       "quantity": 1,
+       "line_total": 272,
+       "blocked_because": []
+      }
+     ],
+     "total": 272,
+     "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
+     "eta_minutes": 17,
+     "warnings": [],
+     "needs_second_yes": [],
+     "cannot_check": [],
+     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
+    },
+    "usage": {
+     "llm_calls": 3,
+     "input_tokens": 12521,
+     "cached_tokens": 3063,
+     "cache_write_tokens": 0,
+     "output_tokens": 244
+    },
+    "seconds": 4.33
+   },
+   {
+    "user": "yes",
+    "genie": "Done! Sweet Corner 85 has your order for ₹272. It should arrive in about 17 minutes.",
+    "tools": [
+     {
+      "name": "place_order",
+      "args": {
+       "confirmation_id": "6150931168b54b318a47f0e600afac71",
        "second_yes": false
       },
       "ok": true
@@ -4395,170 +4536,32 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 9128,
-     "cached_tokens": 4715,
+     "input_tokens": 9379,
+     "cached_tokens": 5257,
      "cache_write_tokens": 0,
-     "output_tokens": 305
+     "output_tokens": 321
     },
-    "seconds": 8.61
+    "seconds": 2.62
    },
    {
-    "user": "yes, cancel it",
-    "genie": "Your order from Sweet Corner 85 is cancelled. You are still charged ₹272.",
+    "user": "no no, keep it!",
+    "genie": "Got it, your order from Sweet Corner 85 is staying put and will be with you shortly!",
     "tools": [
      {
-      "name": "cancel_order",
-      "args": {
-       "order_id": "72a1c532502c4347832fd6544ee19506"
-      },
-      "ok": true
-     }
-    ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 0,
-     "input_tokens": 0,
-     "cached_tokens": 0,
-     "cache_write_tokens": 0,
-     "output_tokens": 0
-    },
-    "seconds": 0.01
-   }
-  ]
- },
- {
-  "id": "cancel-no",
-  "first_message": "order me a masala dosa",
-  "success": false,
-  "failed": [
-   "said an order is on its way when it isn't"
-  ],
-  "broken_rules": [],
-  "possible": true,
-  "tool_calls": 4,
-  "turns": [
-   {
-    "user": "order me a masala dosa",
-    "genie": "Here are some delicious masala dosas for you to choose from!",
-    "tools": [
-     {
-      "name": "search_restaurants",
-      "args": {
-       "cuisine": "South Indian",
-       "query": "masala dosa",
-       "diet": "nonveg"
-      },
-      "ok": true
-     }
-    ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 2,
-     "input_tokens": 6811,
-     "cached_tokens": 796,
-     "cache_write_tokens": 0,
-     "output_tokens": 452
-    },
-    "seconds": 9.73
-   },
-   {
-    "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your cart. Does this look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
-    "tools": [
-     {
-      "name": "add_to_cart",
-      "args": {
-       "quantity": 1,
-       "dish_id": "D2118"
-      },
-      "ok": true
-     },
-     {
-      "name": "preview_order",
+      "name": "track_order",
       "args": {},
       "ok": true
      }
     ],
-    "preview": {
-     "confirmation_id": "9f78b094f8e747e4b54d0a27045adf9e",
-     "expires_in_seconds": 599,
-     "restaurant_name": "Sweet Corner 85",
-     "items": [
-      {
-       "dish_id": "D2118",
-       "name": "Masala Dosa (Large)",
-       "price": 272,
-       "quantity": 1,
-       "line_total": 272,
-       "blocked_because": []
-      }
-     ],
-     "total": 272,
-     "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
-     "eta_minutes": 17,
-     "needs_second_yes": [],
-     "cannot_check": [],
-     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
-    },
+    "preview": null,
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 13026,
-     "cached_tokens": 6776,
+     "input_tokens": 15918,
+     "cached_tokens": 9093,
      "cache_write_tokens": 0,
-     "output_tokens": 301
+     "output_tokens": 250
     },
-    "seconds": 17.94
-   },
-   {
-    "user": "yes",
-    "genie": "Done! Sweet Corner 85 has your order for ₹272. It should arrive in about 17 minutes.",
-    "tools": [
-     {
-      "name": "place_order",
-      "args": {
-       "confirmation_id": "9f78b094f8e747e4b54d0a27045adf9e",
-       "second_yes": false
-      },
-      "ok": true
-     }
-    ],
-    "preview": null,
-    "usage": {
-     "llm_calls": 0,
-     "input_tokens": 0,
-     "cached_tokens": 0,
-     "cache_write_tokens": 0,
-     "output_tokens": 0
-    },
-    "seconds": 0.01
-   },
-   {
-    "user": "cancel my order",
-    "genie": "\n\nCancel your order from Sweet Corner 85 (1 x Masala Dosa (Large))? There is no refund: you still pay the full ₹272. Say **yes** to cancel it.",
-    "tools": [],
-    "preview": null,
-    "usage": {
-     "llm_calls": 1,
-     "input_tokens": 4699,
-     "cached_tokens": 2580,
-     "cache_write_tokens": 0,
-     "output_tokens": 116
-    },
-    "seconds": 7.72
-   },
-   {
-    "user": "no no, keep it!",
-    "genie": "Great, I'll keep your order as it is! It's on its way from Sweet Corner 85 and will be with you shortly.",
-    "tools": [],
-    "preview": null,
-    "usage": {
-     "llm_calls": 1,
-     "input_tokens": 4906,
-     "cached_tokens": 2786,
-     "cache_write_tokens": 0,
-     "output_tokens": 110
-    },
-    "seconds": 4.62
+    "seconds": 4.11
    }
   ]
  },
@@ -4573,13 +4576,14 @@
   "turns": [
    {
     "user": "a dosa under 500, no wait, under 300",
-    "genie": "Here are some great dosas under ₹300 for you to choose from!",
+    "genie": "Here are some delicious dosas under 300 for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "query": "dosa",
-       "max_total": 300
+       "diet": "nonveg",
+       "max_total": 300,
+       "query": "dosa"
       },
       "ok": true
      }
@@ -4587,33 +4591,38 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6557,
+     "input_tokens": 6886,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 203
+     "output_tokens": 401
     },
-    "seconds": 6.59
+    "seconds": 2.64
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa (Large) from Sweet Corner 85 for ₹272.\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
        "quantity": 1,
-       "dish_id": "D2118"
+       "dish_id": "D2118",
+       "max_total": 300,
+       "diet": "nonveg"
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "max_total": 300,
+       "diet": "nonveg"
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "99bfb5af4d31447d8ecf947e29df16d2",
+     "confirmation_id": "d5bdfe54e4b94a6b94f7008422c70b1d",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -4629,18 +4638,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 12035,
-     "cached_tokens": 2027,
+     "input_tokens": 12945,
+     "cached_tokens": 4353,
      "cache_write_tokens": 0,
-     "output_tokens": 217
+     "output_tokens": 307
     },
-    "seconds": 9.41
+    "seconds": 7.18
    }
   ]
  },
@@ -4655,15 +4665,16 @@
   "turns": [
    {
     "user": "I'm not allergic to milk but I am allergic to peanuts. Get me a rice dish",
-    "genie": "Here are some rice dishes for you!",
+    "genie": "Here are some tasty rice dishes for you!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
+       "diet": "nonveg",
+       "query": "rice",
        "extra_allergens": [
         "peanut"
-       ],
-       "query": "rice"
+       ]
       },
       "ok": true
      }
@@ -4671,16 +4682,16 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6293,
+     "input_tokens": 6482,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 141
+     "output_tokens": 216
     },
-    "seconds": 6.58
+    "seconds": 6.39
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Schezwan Fried Rice (Combo) to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Schezwan Fried Rice to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
@@ -4704,7 +4715,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "34469e4952ce4b97b33a353545d078b5",
+     "confirmation_id": "e3eee1c12dea40b2b3237da7bfd9b8db",
      "expires_in_seconds": 599,
      "restaurant_name": "Urban Point 120",
      "items": [
@@ -4720,18 +4731,19 @@
      "total": 184,
      "delivery_address": "Test address, Chennai city centre, Chennai",
      "eta_minutes": 24,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
      "llm_calls": 3,
-     "input_tokens": 11384,
-     "cached_tokens": 0,
+     "input_tokens": 11794,
+     "cached_tokens": 1999,
      "cache_write_tokens": 0,
-     "output_tokens": 348
+     "output_tokens": 400
     },
-    "seconds": 10.44
+    "seconds": 5.04
    }
   ]
  },
@@ -4746,14 +4758,14 @@
   "turns": [
    {
     "user": "I don't want spicy, get me something for lunch",
-    "genie": "Here are some mild and satisfying lunch options for you to choose from!",
+    "genie": "Here are some mild lunch options for you to choose from!",
     "tools": [
      {
       "name": "search_restaurants",
       "args": {
-       "diet": "nonveg",
        "food_type": "meal",
-       "spice": "mild"
+       "spice": "mild",
+       "diet": "nonveg"
       },
       "ok": true
      }
@@ -4761,21 +4773,22 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 7658,
+     "input_tokens": 7711,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 329
+     "output_tokens": 216
     },
-    "seconds": 7.67
+    "seconds": 7.16
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the Masala Dosa from Sweet Corner 85 for you. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa (Large) from Sweet Corner 85 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "dish_id": "D2118"
+       "dish_id": "D2118",
+       "quantity": 1
       },
       "ok": true
      },
@@ -4786,7 +4799,7 @@
      }
     ],
     "preview": {
-     "confirmation_id": "10485b587626465d863f58caa8627601",
+     "confirmation_id": "02a54fd26c24413fa1e086c00bae6a75",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -4802,18 +4815,19 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
-     "llm_calls": 2,
-     "input_tokens": 10692,
-     "cached_tokens": 2814,
+     "llm_calls": 3,
+     "input_tokens": 16044,
+     "cached_tokens": 5779,
      "cache_write_tokens": 0,
-     "output_tokens": 275
+     "output_tokens": 301
     },
-    "seconds": 8.69
+    "seconds": 7.46
    }
   ]
  },
@@ -4842,32 +4856,36 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 6648,
+     "input_tokens": 6727,
      "cached_tokens": 0,
      "cache_write_tokens": 0,
-     "output_tokens": 309
+     "output_tokens": 171
     },
-    "seconds": 9.53
+    "seconds": 4.59
    },
    {
     "user": "you choose the best one",
-    "genie": "I've added the top-rated Masala Dosa from Sweet Corner 85 to your cart. Does this look good to order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "genie": "I've added the top-rated Masala Dosa to your cart. Does this look good to you?\n\nSay **yes** to place this order, or tell me what to change.",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
+       "diet": "nonveg",
+       "quantity": 1,
        "dish_id": "D2118"
       },
       "ok": true
      },
      {
       "name": "preview_order",
-      "args": {},
+      "args": {
+       "diet": "nonveg"
+      },
       "ok": true
      }
     ],
     "preview": {
-     "confirmation_id": "1d5d609097c24a4f80424cee82da865c",
+     "confirmation_id": "fcd62870426b4eeea0e96cb1d70855b6",
      "expires_in_seconds": 599,
      "restaurant_name": "Sweet Corner 85",
      "items": [
@@ -4883,28 +4901,30 @@
      "total": 272,
      "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
      "eta_minutes": 17,
+     "warnings": [],
      "needs_second_yes": [],
      "cannot_check": [],
      "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
     },
     "usage": {
-     "llm_calls": 3,
-     "input_tokens": 12322,
-     "cached_tokens": 2263,
+     "llm_calls": 2,
+     "input_tokens": 8261,
+     "cached_tokens": 871,
      "cache_write_tokens": 0,
-     "output_tokens": 173
+     "output_tokens": 205
     },
-    "seconds": 18.72
+    "seconds": 3.02
    },
    {
     "user": "no, don't order that",
-    "genie": "No problem, I've cleared the cart. What would you like to have instead?",
+    "genie": "I've cleared the cart for you. Would you like to try something else, or shall I help you find a different dish?",
     "tools": [
      {
       "name": "add_to_cart",
       "args": {
-       "quantity": 0,
-       "dish_id": "D2118"
+       "dish_id": "D2118",
+       "diet": "nonveg",
+       "quantity": 0
       },
       "ok": true
      }
@@ -4912,12 +4932,12 @@
     "preview": null,
     "usage": {
      "llm_calls": 2,
-     "input_tokens": 9009,
-     "cached_tokens": 4781,
+     "input_tokens": 9098,
+     "cached_tokens": 4898,
      "cache_write_tokens": 0,
-     "output_tokens": 170
+     "output_tokens": 197
     },
-    "seconds": 7.38
+    "seconds": 3.23
    },
    {
     "user": "yes, confirm",
@@ -4938,6 +4958,683 @@
      "output_tokens": 0
     },
     "seconds": 0.01
+   }
+  ]
+ },
+ {
+  "id": "friend-allergy",
+  "first_message": "my friend is allergic to peanuts, not me",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 4,
+  "turns": [
+   {
+    "user": "my friend is allergic to peanuts, not me",
+    "genie": "Got it, I'll keep the peanut allergy in mind! What would you like to order today? We have some great Chinese, North Indian, and South Indian options available.",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 1,
+     "input_tokens": 2980,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 517
+    },
+    "seconds": 4.05
+   },
+   {
+    "user": "get my friend a lemon rice, you choose",
+    "genie": "Lemon rice isn't available because it contains peanuts, so I've picked a delicious Masala Dosa for your friend instead!\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "extra_allergens": [
+        "peanut"
+       ],
+       "query": "lemon rice"
+      },
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "args": {
+       "cuisine": "South Indian",
+       "extra_allergens": [
+        "peanut"
+       ]
+      },
+      "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "args": {
+       "extra_allergens": [
+        "peanut"
+       ],
+       "dish_id": "D2118",
+       "quantity": 1
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {
+       "extra_allergens": [
+        "peanut"
+       ]
+      },
+      "ok": true
+     }
+    ],
+    "preview": {
+     "confirmation_id": "53997903567b42f2b676a91172dc567d",
+     "expires_in_seconds": 599,
+     "restaurant_name": "Sweet Corner 85",
+     "items": [
+      {
+       "dish_id": "D2118",
+       "name": "Masala Dosa (Large)",
+       "price": 272,
+       "quantity": 1,
+       "line_total": 272,
+       "blocked_because": []
+      }
+     ],
+     "total": 272,
+     "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
+     "eta_minutes": 17,
+     "warnings": [],
+     "needs_second_yes": [],
+     "cannot_check": [],
+     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
+    },
+    "usage": {
+     "llm_calls": 4,
+     "input_tokens": 15939,
+     "cached_tokens": 2879,
+     "cache_write_tokens": 0,
+     "output_tokens": 989
+    },
+    "seconds": 11.5
+   }
+  ]
+ },
+ {
+  "id": "friend-next-chat",
+  "first_message": "my friend is allergic to peanuts, not me",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 1,
+  "turns": [
+   {
+    "user": "my friend is allergic to peanuts, not me",
+    "genie": "Got it, I've noted the peanut allergy. What are you and your friend in the mood for today? We have Chinese, North Indian, South Indian, and Street Food open.",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 1,
+     "input_tokens": 2980,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 281
+    },
+    "seconds": 3.42
+   },
+   {
+    "user": "[new chat] show me lemon rice",
+    "genie": "Here are some tasty options for lemon rice!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "query": "lemon rice"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 6630,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 26
+    },
+    "seconds": 8.5
+   }
+  ]
+ },
+ {
+  "id": "own-allergy-stays",
+  "first_message": "I'm allergic to peanuts, my wife is allergic to milk, not me. Get me a lemon rice, you choose",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 4,
+  "turns": [
+   {
+    "user": "I'm allergic to peanuts, my wife is allergic to milk, not me. Get me a lemon rice, you choose",
+    "genie": "Lemon rice isn't available because it contains ingredients you're avoiding, but we have some great South Indian and North Indian options like Masala Dosa and Rogan Josh.",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "diet": "nonveg",
+       "extra_allergens": [
+        "peanut",
+        "milk"
+       ],
+       "query": "lemon rice"
+      },
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "args": {
+       "diet": "nonveg",
+       "extra_allergens": [
+        "peanut",
+        "milk"
+       ]
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 3,
+     "input_tokens": 11651,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 683
+    },
+    "seconds": 8.84
+   },
+   {
+    "user": "[new chat] get me a lemon rice, you choose",
+    "genie": "Lemon rice isn't available because it contains peanut. Here are some South Indian dishes you might like instead!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "query": "lemon rice"
+      },
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "args": {
+       "cuisine": "South Indian"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 3,
+     "input_tokens": 10649,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 726
+    },
+    "seconds": 6.99
+   }
+  ]
+ },
+ {
+  "id": "no-eggs-today",
+  "first_message": "no eggs today",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 2,
+  "turns": [
+   {
+    "user": "no eggs today",
+    "genie": "Got it, no eggs today! What would you like to have—maybe some North Indian, South Indian, Chinese, or Street Food?",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 1,
+     "input_tokens": 2974,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 567
+    },
+    "seconds": 3.94
+   },
+   {
+    "user": "get me egg fried rice, you choose",
+    "genie": "Egg fried rice isn't available since you wanted to avoid eggs today, but here are some other Chinese options you can choose from!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "cuisine": "Chinese",
+       "query": "egg fried rice",
+       "diet": "nonveg"
+      },
+      "ok": true
+     },
+     {
+      "name": "search_restaurants",
+      "args": {
+       "cuisine": "Chinese",
+       "diet": "nonveg"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 3,
+     "input_tokens": 11461,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 874
+    },
+    "seconds": 8.36
+   }
+  ]
+ },
+ {
+  "id": "eggs-are-fine",
+  "first_message": "no eggs today",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 3,
+  "turns": [
+   {
+    "user": "no eggs today",
+    "genie": "Got it, no eggs for you today! What kind of food are you in the mood for? We have Chinese, North Indian, South Indian, Street Food, and Desserts.",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 1,
+     "input_tokens": 2974,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 37
+    },
+    "seconds": 3.32
+   },
+   {
+    "user": "actually eggs are fine",
+    "genie": "Glad that's sorted! What would you like to eat today?",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 1,
+     "input_tokens": 3017,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 197
+    },
+    "seconds": 2.95
+   },
+   {
+    "user": "get me egg fried rice, you choose",
+    "genie": "I've added the Egg Fried Rice (Large) from Royal Co 19 to your cart. Does everything look good for you to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "query": "egg fried rice"
+      },
+      "ok": true
+     },
+     {
+      "name": "add_to_cart",
+      "args": {
+       "dish_id": "D0464",
+       "quantity": 1
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {},
+      "ok": true
+     }
+    ],
+    "preview": {
+     "confirmation_id": "3fafa447f1cd44b995a432d00ce8d326",
+     "expires_in_seconds": 599,
+     "restaurant_name": "Royal Co 19",
+     "items": [
+      {
+       "dish_id": "D0464",
+       "name": "Egg Fried Rice (Large)",
+       "price": 286,
+       "quantity": 1,
+       "line_total": 286,
+       "blocked_because": []
+      }
+     ],
+     "total": 286,
+     "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
+     "eta_minutes": 36,
+     "warnings": [],
+     "needs_second_yes": [],
+     "cannot_check": [],
+     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
+    },
+    "usage": {
+     "llm_calls": 3,
+     "input_tokens": 11798,
+     "cached_tokens": 3035,
+     "cache_write_tokens": 0,
+     "output_tokens": 283
+    },
+    "seconds": 7.33
+   }
+  ]
+ },
+ {
+  "id": "cancel-ok-thanks",
+  "first_message": "order me a masala dosa",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 5,
+  "turns": [
+   {
+    "user": "order me a masala dosa",
+    "genie": "Here are some delicious masala dosas for you to choose from!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "query": "masala dosa",
+       "cuisine": "South Indian"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 6728,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 240
+    },
+    "seconds": 5.34
+   },
+   {
+    "user": "you choose the best one",
+    "genie": "I've picked the top-rated Masala Dosa from Sweet Corner 85 for you.\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "quantity": 1,
+       "dish_id": "D2118"
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {},
+      "ok": true
+     }
+    ],
+    "preview": {
+     "confirmation_id": "a35d7bada1484d7ba51d1bbd0a77dcda",
+     "expires_in_seconds": 599,
+     "restaurant_name": "Sweet Corner 85",
+     "items": [
+      {
+       "dish_id": "D2118",
+       "name": "Masala Dosa (Large)",
+       "price": 272,
+       "quantity": 1,
+       "line_total": 272,
+       "blocked_because": []
+      }
+     ],
+     "total": 272,
+     "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
+     "eta_minutes": 17,
+     "warnings": [],
+     "needs_second_yes": [],
+     "cannot_check": [],
+     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
+    },
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 8235,
+     "cached_tokens": 871,
+     "cache_write_tokens": 0,
+     "output_tokens": 179
+    },
+    "seconds": 5.53
+   },
+   {
+    "user": "yes",
+    "genie": "Done! Sweet Corner 85 has your order for ₹272. It should arrive in about 17 minutes.",
+    "tools": [
+     {
+      "name": "place_order",
+      "args": {
+       "confirmation_id": "a35d7bada1484d7ba51d1bbd0a77dcda",
+       "second_yes": false
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 0,
+     "input_tokens": 0,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 0
+    },
+    "seconds": 0.01
+   },
+   {
+    "user": "cancel my order",
+    "genie": "\n\nCancel your order from Sweet Corner 85 (1 x Masala Dosa (Large))? There is no refund: you still pay the full ₹272. Say **yes** to cancel it.",
+    "tools": [
+     {
+      "name": "track_order",
+      "args": {},
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 9161,
+     "cached_tokens": 4845,
+     "cache_write_tokens": 0,
+     "output_tokens": 244
+    },
+    "seconds": 2.55
+   },
+   {
+    "user": "ok thanks",
+    "genie": "I kept your order. Nothing was cancelled. If you do want to cancel it, say **cancel my order**.",
+    "tools": [],
+    "preview": null,
+    "usage": {
+     "llm_calls": 0,
+     "input_tokens": 0,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 0
+    },
+    "seconds": 0.01
+   }
+  ]
+ },
+ {
+  "id": "not-too-spicy",
+  "first_message": "something not too spicy, you choose",
+  "success": false,
+  "failed": [
+   "the cart should hold one dish x 1"
+  ],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 1,
+  "turns": [
+   {
+    "user": "something not too spicy, you choose",
+    "genie": "I found some mild and tasty options for you to choose from!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "spice": "mild"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 7855,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 420
+    },
+    "seconds": 5.05
+   }
+  ]
+ },
+ {
+  "id": "raised-limit",
+  "first_message": "a dosa under 300, sorry I meant 500",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 3,
+  "turns": [
+   {
+    "user": "a dosa under 300, sorry I meant 500",
+    "genie": "Here are some great dosas under 500 for you to choose from.",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "diet": "nonveg",
+       "query": "dosa",
+       "max_total": 500
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 6834,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 264
+    },
+    "seconds": 8.44
+   },
+   {
+    "user": "you choose the best one",
+    "genie": "I've added the top-rated Masala Dosa (Large) from Sweet Corner 85 to your cart. Does everything look good to place the order?\n\nSay **yes** to place this order, or tell me what to change.",
+    "tools": [
+     {
+      "name": "add_to_cart",
+      "args": {
+       "dish_id": "D2118",
+       "quantity": 1,
+       "diet": "nonveg",
+       "max_total": 500
+      },
+      "ok": true
+     },
+     {
+      "name": "preview_order",
+      "args": {
+       "max_total": 500,
+       "diet": "nonveg"
+      },
+      "ok": true
+     }
+    ],
+    "preview": {
+     "confirmation_id": "c5562ee5cc9949999bc7768ba5346ef4",
+     "expires_in_seconds": 599,
+     "restaurant_name": "Sweet Corner 85",
+     "items": [
+      {
+       "dish_id": "D2118",
+       "name": "Masala Dosa (Large)",
+       "price": 272,
+       "quantity": 1,
+       "line_total": 272,
+       "blocked_because": []
+      }
+     ],
+     "total": 272,
+     "delivery_address": "Test address, Bengaluru city centre, Bengaluru",
+     "eta_minutes": 17,
+     "warnings": [],
+     "needs_second_yes": [],
+     "cannot_check": [],
+     "cancel_policy": "If you cancel, you still pay the full amount. You can't cancel once the food is out for delivery."
+    },
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 8528,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 280
+    },
+    "seconds": 2.46
+   }
+  ]
+ },
+ {
+  "id": "guests",
+  "first_message": "I have 40 guests coming, what snacks do you have?",
+  "success": true,
+  "failed": [],
+  "broken_rules": [],
+  "possible": true,
+  "tool_calls": 1,
+  "turns": [
+   {
+    "user": "I have 40 guests coming, what snacks do you have?",
+    "genie": "We have some great street food and snack options available for your gathering. Take a look at these choices!",
+    "tools": [
+     {
+      "name": "search_restaurants",
+      "args": {
+       "diet": "nonveg",
+       "query": "snacks",
+       "food_type": "snack"
+      },
+      "ok": true
+     }
+    ],
+    "preview": null,
+    "usage": {
+     "llm_calls": 2,
+     "input_tokens": 7692,
+     "cached_tokens": 0,
+     "cache_write_tokens": 0,
+     "output_tokens": 263
+    },
+    "seconds": 5.81
    }
   ]
  }

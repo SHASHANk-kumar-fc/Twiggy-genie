@@ -82,7 +82,8 @@ model can ignore or be talked out of. Genie never receives `place_order` as a to
 A cancelled order is still charged in full, and it can't be cancelled once it is out for delivery. The
 brief doesn't set a rule, so this one is ours. We can't see when a kitchen starts cooking, so one flat
 rule is fairer than guessing. Every preview says it before the customer orders. The website asks again
-before cancelling. In a chat, code asks that question and code cancels. The AI can only request it. No money
+before cancelling. In a chat, code asks that question and code cancels. The AI can only request it, and for a plain
+"cancel my order" with one active order it isn't asked at all. No money
 moves, because payments are simulated.
 
 ## When Genie offers, acts or asks
