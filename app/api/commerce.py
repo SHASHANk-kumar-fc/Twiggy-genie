@@ -85,8 +85,8 @@ def preview(db: Db, user: Me, chat_id: ShortText = "") -> WebPreviewOut:
         db.add(chat)
         db.flush()
         chat_id = chat.id
-    others = genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
-    return WebPreviewOut(**shown.model_dump(), chat_id=chat_id, ask_about_others=others)
+    genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
+    return WebPreviewOut(**shown.model_dump(), chat_id=chat_id)
 
 
 @router.post("/orders")

@@ -52,12 +52,12 @@ erDiagram
 - The **cart** also holds limits said in chat ("no dairy today"). They add to the profile and never
   replace it. After an order, or when another app empties the cart, the price, time and diet limits
   end, and they end 3 hours after they were last said. The customer's own allergy never
-  expires. For other people, the AI fills in a list: who eats, and what each one is allergic to, or that we
-  weren't told. The AI can be wrong about that, so its list never decides what is safe: every food in it is
-  blocked for everyone until the chat ends. It only decides what is kept: the entry "me". If it leaves out a
-  person or an allergy that the words mention, code asks it once more, and what is then still unclear counts as
-  the customer's own. Genie always says whose allergy it understood, and asks about the people we know nothing
-  about. An earlier version guessed the owner with word patterns, and lost a customer's own allergy at "same for
+  expires. When a message names an allergy, the
+  AI fills in a list: who has it, and to what. The AI can be wrong about that, so its list never decides what is
+  safe: every food in it is blocked for everyone until the chat ends. It only decides what is kept: the entry
+  "me". If it leaves out an allergy that the words mention, code asks it once more, and what is then still
+  unclear counts as the customer's own. Genie always says whose allergy it understood. It never asks about other
+  people: the customer tells us if there is something to avoid. An earlier version guessed the owner with word patterns, and lost a customer's own allergy at "same for
   me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button.
   Another assistant sends one list, so there every allergy stays. Only the
   user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be

@@ -112,27 +112,6 @@ def named(text: str) -> set[str]:
     return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
 
 
-CHANGES_ORDER = re.compile(
-    r"\b(extra|less|more|with|add|get|give|show|order|swap|change|replace|instead|dikhao|badlo|make (it|one|two|that|\d+))\b"
-)
-
-
-def answer(text: str, dish_words: set[str]) -> set[str]:
-    """We just said "if someone else is eating, tell me their allergies", so "my daughter, peanuts"
-    is an allergy. "Change one to paneer butter masala" and "is there milk in it?" are not."""
-    if "?" in text:
-        return set()
-    text = ASKED_FOR.sub(" ", NOT_ALLERGIC.sub(" ", _plain(text)))
-    found: set[str] = set()
-    for item in re.split(rf"{JOINS.pattern}|[.;!\n।]", re.sub(r"\bnot \w+", " ", text)):
-        if not item or CHANGES_ORDER.search(item):
-            continue
-        rest = {w for w in re.findall(r"[a-z]+", item) if not _foods(w)[0]}
-        if not {w.removesuffix("s") for w in rest} & dish_words:
-            found |= _foods(item)[0]
-    return found
-
-
 def avoided(text: str) -> set[str]:
     """"No eggs today", "peanut free please": for this chat, not an allergy for good."""
     found: set[str] = set()

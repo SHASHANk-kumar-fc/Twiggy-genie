@@ -95,23 +95,19 @@ def chat_foods(messages: list[dict]) -> set[str]:
     return wishes | who.guests(who.in_chat(messages))
 
 
-def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> bool:
+def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> None:
     """The website showed a preview in this chat, so a "yes" typed there now answers it."""
     mine = update(Chat).where(Chat.user_id == user_id)
     db.execute(mine.values(awaiting_yes=False))
-    chat = db.get(Chat, chat_id)
-    others = chat is not None and chat.user_id == user_id and bool(who.to_ask(chat.messages))
-    shown = {"id": preview_id, "asked": False, "others": others}
+    shown = {"id": preview_id, "asked": False}
     db.execute(mine.where(Chat.id == chat_id).values(awaiting_yes=True, shown_preview=shown))
-    return others
 
 
 def ordered_with_the_button(user_id: str) -> None:
-    """The next order in this chat may be for somebody else, so then we ask again."""
+    """The preview is used up, so a "yes" in the chat has nothing left to answer."""
     with transaction() as db:
         chat = db.scalar(select(Chat).where(Chat.user_id == user_id, Chat.awaiting_yes).with_for_update())
         if chat and chat.messages:
-            chat.messages = [*chat.messages[:-1], chat.messages[-1] | {"ordered": True}]
             chat.awaiting_yes, chat.shown_preview = False, None
             cart = cart_service.lock_cart(db, db.get(User, user_id))
             cart_service.set_chat_foods(cart, chat_foods(chat.messages))
@@ -171,11 +167,6 @@ def _only_order_to_cancel(user_id: str) -> str | None:
         orders = order_service.recent_orders(db, db.get(User, user_id))
         ids = [o.id for o in orders if order_service.order_out(o).can_cancel]
         return ids[0] if len(ids) == 1 else None
-
-
-def _dish_words() -> set[str]:
-    with transaction() as db:
-        return {w.removesuffix("s") for w in food_search.known_words(db)["foods"]}
 
 
 def _dish_names() -> set[str]:
@@ -270,7 +261,6 @@ async def chat(
         _load, user_id, chat_id
     )
     cancelling = shown.get("cancel") if shown else None  # the last question was "cancel it?"
-    answers = awaiting_yes and shown and shown.get("others")  # our line was the last thing we said
     if cancelling or refuses(text):
         shown = None  # after a "no", an old preview can't be confirmed any more
     turn = Turn(user_id, [*messages, {"role": "user", "content": text}], cart, about, shown)
@@ -299,7 +289,7 @@ async def chat(
         elif turn.list and choice.asks_for_more(text):
             steps = turn.show_more()
         else:
-            steps = turn.think(facts, bool(answers))
+            steps = turn.think(facts)
         async for event in steps:
             yield event
         if line := await turn.settle():
@@ -370,7 +360,6 @@ class Turn:
         self.heard: set[str] = set()  # allergies found by code, and nobody said yet whose they are
         self.told: set[str] = set()  # the part of it that the customer's own words name
         self.known: who.People = {}  # from the newest message
-        self.answers = False  # we just asked about somebody's allergies
         self.saved: set[str] = set()
         self.asked_again = self.settled = False
 
@@ -413,19 +402,12 @@ class Turn:
         self.awaiting_yes = True
         self.shown = {
             "id": preview["confirmation_id"], "asked": False,
-            "others": bool(who.to_ask(self.messages)),
         }
         return {"type": "preview", "preview": preview}
 
     def before_the_yes(self, preview: dict) -> str:
         """What the customer should know, and then the only question that a yes can answer."""
         lines = [phrases.translate(w, self.lang) for w in preview["warnings"]]
-        if names := who.to_ask(self.messages):
-            if preview["avoiding"] and not self.known:
-                lines.append(self.phrase("known", foods=phrases.foods(preview["avoiding"], self.lang)))
-            some = names == [who.SOMEONE]
-            lines.append(self.phrase("others") if some else self.phrase("ask", names=", ".join(names)))
-            self.messages[self.user_index]["asked"] = names
         return " ".join([*lines, self.phrase("place")])
 
     async def place(self) -> AsyncIterator[dict]:
@@ -453,7 +435,6 @@ class Turn:
                     "done", restaurant=order["restaurant_name"], total=order["total"],
                     minutes=order["eta_minutes"],
                 ))
-                self.messages[-1]["ordered"] = True
                 await run_in_threadpool(_block, self.user_id, set(), chat_foods(self.messages), self.removed)
                 return
             if result["error"] not in NEEDS_NEW_PREVIEW:
@@ -581,14 +562,13 @@ class Turn:
         """Takes what the AI says about people out of its call."""
         extra = sent.pop("extra_allergens", None)  # not offered to it, but it may know the name
         not_wanted = sent.pop("not_wanted", None)
-        found = who.read(sent.pop("people", None), self.user_text)
+        found = who.read(sent.pop("people", None))
 
         def still(foods: object) -> set[str]:
             foods = who.clean(foods) if isinstance(foods, list | str) else []
             return arguments.without_removed(foods, self.removed, self.user_text)
 
-        found = {name: None if foods is None else sorted(still(foods)) for name, foods in found.items()}
-        found = who.without_repeats(found, who.in_chat(self.messages[: self.user_index]), self.user_text)
+        found = {name: sorted(still(foods)) for name, foods in found.items()}
         newest = self.messages[self.user_index]
         newest["wishes"] = sorted({*newest["wishes"], *(still(not_wanted) - self.heard - who.said(found))})
         guests = who.guests(who.in_chat(self.messages)) - set(self.removed)
@@ -599,8 +579,8 @@ class Turn:
         await self.block()
 
     async def ask_who(self) -> None:
-        """The AI left out a person or an allergy that the words mention, so we ask it once more."""
-        if self.asked_again or not who.is_missing(self.user_text, self.heard, self.known, self.answers):
+        """The AI left out an allergy that the words mention, so we ask it once more."""
+        if self.asked_again or not who.is_missing(self.user_text, self.heard, self.known):
             return
         self.asked_again = True
         before = [
@@ -631,13 +611,10 @@ class Turn:
         }
         return who.understood(self.saved, new, self.lang)
 
-    async def think(self, facts: str, answers: bool = False) -> AsyncIterator[dict]:
-        """Lets the AI search, fill the cart and preview, or ask a question.
-        `answers`: we just asked for the allergies of others, so "peanuts" alone is one."""
+    async def think(self, facts: str) -> AsyncIterator[dict]:
+        """Lets the AI search, fill the cart and preview, or ask a question."""
         # Blocked before the AI starts, so an allergy or a limit counts even if the AI misses it.
-        self.heard, self.answers = arguments.allergies(self.user_text), answers
-        if answers:
-            self.heard |= arguments.answer(self.user_text, await run_in_threadpool(_dish_words))
+        self.heard = arguments.allergies(self.user_text)
         self.told = set(self.heard)
         newest = self.messages[self.user_index]
         newest["wishes"] = sorted(arguments.avoided(self.user_text) - self.heard)

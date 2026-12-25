@@ -12,22 +12,6 @@ SAY = {
         "Order karne ke liye **haan** boliye, ya bataiye kya badalna hai.",
         "ऑर्डर करने के लिए **हाँ** लिखिए, या बताइए क्या बदलना है।",
     ),
-    # No question here: a "yes" to "is anyone else eating?" would place the order.
-    "others": (
-        "If someone else is eating, tell me their allergies first.",
-        "Agar koi aur bhi kha raha hai, to pehle unki allergy bata dijiye.",
-        "अगर कोई और भी खा रहा है, तो पहले उनकी एलर्जी बता दीजिए।",
-    ),
-    "known": (
-        "I'm already avoiding **{foods}**. You can remove that in the cart.",
-        "Main pehle se **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
-        "मैं पहले से **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
-    ),
-    "ask": (
-        "Before that, tell me if there are any allergies for: **{names}**.",
-        "Usse pehle bata dijiye, in ko koi allergy hai ya nahi: **{names}**.",
-        "उससे पहले बता दीजिए, इन्हें कोई एलर्जी है या नहीं: **{names}**।",
-    ),
     "saved": (
         "Saved **{foods}** as your allergy.",
         "**{foods}** aapki allergy mein save kar liya hai.",

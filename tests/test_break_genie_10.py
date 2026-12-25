@@ -1,103 +1,60 @@
-"""Round ten: we ask for the allergies of others, so we must understand the answer."""
+"""Round ten: we never ask about the allergies of other people. We only use what the customer tells us."""
 
 import pytest
 
 from app.agent import phrases
-
 from app.agent.llm import to_chat
-from app.agent.people import someone_else_eats
 from tests.data import find
 from tests.test_break_genie import orders
 from tests.test_genie import genie  # noqa: F401
 
 RICE = find(name="Lemon Rice")["id"]  # contains peanut
-LINE = phrases.SAY["others"][0]
 
 
-def two_rice(genie, user, quantity=2, text="lemon rice for two, you choose"):  # noqa: F811
-    return genie(user, text, [("add_to_cart", {"dish_id": RICE, "quantity": quantity})], [("preview_order", {})], "Here.")
+def two_rice(genie, user, text):  # noqa: F811
+    return genie(user, text, [("add_to_cart", {"dish_id": RICE, "quantity": 2})], [("preview_order", {})], "Here.")
 
 
-ANSWERS = [
-    "peanuts", "my daughter, peanuts", "beti ko moongfali", "मूंगफली", "peanut", "yes, peanuts", "ok peanuts",
-    "peanuts and milk", "my son: nuts", "she has a peanut allergy", "peanuts please", "haan, moongfali",
-    "my daughter is allergic to peanuts", "beti ko moongfali se allergy hai", "it's peanuts", "peanuts for my kid",
-    "penuts", "बेटी को मूंगफली", "fish, peanuts", "peanuts are bad for her", "only peanuts", "no peanuts",
+FOR_OTHERS = [
+    "chicken biryani for two", "order 10 paneer biryanis for the office", "something nice for my daughter", "dinner for my family",
+    "I want something different for a friend", "my friends are coming over", "me and my wife are hungry", "lunch for 4 people",
+    "we are 3", "beti ke liye kuch", "do log hain", "mere dost aa rahe hain", "मेरी बेटी के लिए", "चार लोगों के लिए", "snacks for guests",
+    "biryani for my little brother", "for my mom", "ordering for everyone", "my son wants a dosa", "with my family", "for us", "hum teen hain", "I have guests",
+    "dinner with a friend", "party of 6", "everyone is hungry",
 ]
 
 
-@pytest.mark.parametrize("text", ANSWERS)
-def test_a_natural_answer_blocks_the_food(client, genie, new_user, text):  # noqa: F811
+@pytest.mark.parametrize("text", FOR_OTHERS)
+def test_a_group_order_asks_nothing_and_costs_no_extra_call(client, genie, new_user, text):  # noqa: F811
     user = new_user()
-    assert LINE in two_rice(genie, user).text
-    genie(user, text, "Okay, noted!")  # the AI passes nothing on
-    assert "peanut" in user("view_cart")["extra_allergens"]
-    for word in ("confirm", "yes", "confirm my order"):
-        genie(user, word, *([] if word != "yes" else ["?"]))
-    assert orders(client, user) == []
-
-
-def test_code_says_what_it_understood_and_does_not_ask_again(genie, new_user):  # noqa: F811
-    user, dosa = new_user(), find(name="Masala Dosa", price=272)["id"]
-    two_rice(genie, user)
-    turn = genie(user, "peanuts", [("add_to_cart", {"dish_id": dosa, "quantity": 2, "replace_cart": True})],
-                 "Noted.", people=[{"who": "friend", "allergies": ["peanut"]}])
-    assert "avoiding **peanut** (friend)" in turn.text
-    turn = genie(user, "the dosa then, you choose", [("add_to_cart", {"dish_id": dosa, "quantity": 2, "replace_cart": True})],
-                 [("preview_order", {})], "Here.")
-    preview = next(e["preview"] for e in turn.events if e["type"] == "preview")
-    assert preview["avoiding"] == ["peanut"] and LINE not in turn.text
-
-
-@pytest.mark.parametrize("text", [
-    "change one to paneer butter masala", "is there milk in it?", "add an egg roll", "does it have nuts?", "nobody",
-    "just me", "no allergies", "she isn't allergic to milk", "one butter chicken instead", "make it 3", "add milk",
-    "swap one for egg fried rice", "none", "what about eggs?", "egg fried rice too", "peanut chikki as well",
-    "extra cheese", "less butter", "one with egg",
-])
-def test_these_are_no_answer(genie, new_user, text):  # noqa: F811
-    user = new_user()
-    two_rice(genie, user)
-    turn = genie(user, text, "OK.")
-    assert user("view_cart")["extra_allergens"] == [] and "avoiding" not in turn.text
-
-
-def test_only_the_next_message_is_an_answer(genie, new_user):  # noqa: F811
-    user = new_user()
-    genie(user, "peanuts", "What about them?")  # nothing was asked yet
-    two_rice(genie, user)
-    genie(user, "how long does it take?", "30 minutes.")
-    genie(user, "peanuts", "What about them?")
-    assert user("view_cart")["extra_allergens"] == []
-
-
-def test_yes_still_orders_exactly_once(client, genie, new_user):  # noqa: F811
-    user = new_user()
-    two_rice(genie, user)
+    turn = two_rice(genie, user, f"{text}, you choose")
+    assert "llerg" not in turn.text and "एलर्जी" not in turn.text and genie.asked_again == []
+    assert "?" not in turn.text and turn.types.count("preview") == 1
     genie(user, "yes")
     assert len(orders(client, user)) == 1
 
 
-@pytest.mark.parametrize(("quantity", "text"), [
-    (1, "lemon rice, you choose"), (5, "five lemon rice, you choose"), (2, "my friend recommended lemon rice, you choose"),
-])
-def test_we_never_ask_when_nobody_else_was_mentioned(genie, new_user, quantity, text):  # noqa: F811
+def test_told_after_the_preview_still_counts(client, genie, new_user):  # noqa: F811
     user = new_user()
-    assert LINE not in two_rice(genie, user, quantity, text).text
-    genie(user, "peanuts", "What about them?")
-    assert user("view_cart")["extra_allergens"] == []
+    two_rice(genie, user, "lemon rice for me and my daughter, you choose")
+    turn = genie(user, "my daughter is allergic to peanuts", "Noted.", people=[{"who": "daughter", "allergies": ["peanut"]}])
+    assert "avoiding **peanut** (daughter)" in turn.text
+    genie(user, "confirm")
+    assert orders(client, user) == []
 
 
-def test_the_line_comes_once_in_a_chat(genie, new_user):  # noqa: F811
+def test_the_checkout_button_asks_nothing(client, genie, new_user):  # noqa: F811
     user = new_user()
-    assert LINE in two_rice(genie, user).text
-    assert LINE not in two_rice(genie, user, quantity=3, text="make it 3 for all of us, you choose").text
+    genie(user, "I want lunch for my family", "Sure!")
+    user("add_to_cart", dish_id=RICE, quantity=2)
+    shown = client.post("/api/orders/preview?chat_id=new", headers=user.headers).json()
+    assert shown["chat_id"] and "ask_about_others" not in shown
 
 
 @pytest.mark.parametrize("lang", range(3))
 def test_nothing_before_the_yes_is_a_question(lang):
     """A "yes" to "is anyone else eating?" would place the order."""
-    for key in ("others", "place", "latest"):
+    for key in ("place", "latest"):
         assert "?" not in phrases.SAY[key][lang]
     assert all(len(names) == 3 for names in phrases.FOODS.values())
 
@@ -109,86 +66,21 @@ def test_we_understand_our_own_food_names(lang):
         assert food in clean_allergens([names[lang]]), names[lang]
 
 
-@pytest.mark.parametrize(("hello", "line", "told"), [
-    ("beti ke liye lemon rice chahiye, aap chuno", 1, "moongfali"), ("बेटी के लिए लेमन राइस चाहिए, you choose", 2, "मूंगफली"),
-])
-def test_in_their_language(genie, new_user, hello, line, told):  # noqa: F811
+def test_our_notes_are_not_sent_to_the_ai():
+    ours = {"ordered": True, "people": {}, "wishes": [], "asked": [], "list": [], "on_screen": 5}
+    assert to_chat([{"role": "assistant", "content": "Done!"} | ours]) == [{"role": "assistant", "content": "Done!"}]
+
+
+def test_a_chat_saved_by_the_last_version_still_works(genie, new_user):  # noqa: F811
+    from app.core.db import transaction
+    from app.models import Chat
+
     user = new_user()
-    assert phrases.SAY["others"][line] in two_rice(genie, user, text=hello).text
-    assert f"**{told}**" in genie(user, told, "OK.").text
-
-
-def test_the_checkout_button(client, genie, new_user):  # noqa: F811
-    user = new_user()
-    user("add_to_cart", dish_id=RICE, quantity=2)
-    shown = client.post("/api/orders/preview?chat_id=new", headers=user.headers).json()
-    assert shown["ask_about_others"] is False and shown["chat_id"]
-    genie(user, "I want lunch for my family", "Sure!", chat_id=shown["chat_id"])
-    shown = client.post(f"/api/orders/preview?chat_id={shown['chat_id']}", headers=user.headers).json()
-    assert shown["ask_about_others"] is True
-    genie(user, "peanuts", "Okay, noted!")
-    genie(user, "confirm")
-    assert user("view_cart")["extra_allergens"] == ["peanut"] and orders(client, user) == []
-
-
-def test_other_apps_do_not_get_the_line(new_user):
-    """Claude could turn it into a question again."""
-    user = new_user()
-    user("add_to_cart", dish_id=RICE, quantity=2)
-    assert "else" not in str(user("preview_order"))
-
-
-def test_a_misread_answer_is_one_click_away(client, genie, new_user):  # noqa: F811
-    user = new_user()
-    two_rice(genie, user)
-    genie(user, "peanuts", "OK.")
-    client.delete("/api/cart/allergies/peanut", headers=user.headers)
-    genie(user, "show me the cart", [("search_restaurants", {"extra_allergens": ["peanut"]})], "Here.")
-    assert user("view_cart")["extra_allergens"] == []
-
-
-FOR_OTHERS = [
-    "chicken biryani for two", "order 10 paneer biryanis for the office", "something nice for my daughter", "dinner for my family",
-    "I want something different for a friend", "my friends are coming over", "me and my wife are hungry", "lunch for 4 people",
-    "we are 3", "beti ke liye kuch", "do log hain", "mere dost aa rahe hain", "मेरी बेटी के लिए", "चार लोगों के लिए", "snacks for guests",
-    "biryani for my little brother", "for my mom", "ordering for everyone", "my son wants a dosa", "with my family", "for us", "hum teen hain", "I have guests",
-    "dinner with a friend", "party of 6", "everyone is hungry",
-]
-FOR_ME = [
-    "a masala dosa", "2 dosas", "order 5 idlis", "my friend recommended this place", "max 300 bhai", "deliver to my office", "for 200 rupees",
-    "in 30 minutes", "for dinner", "for lunch please", "something for today", "baby corn manchurian", "just for me", "not for my friend",
-    "a family restaurant", "make it two", "for the first time", "open for 30 minutes?", "one for me", "ek dosa do", "for me under 300", "2 plates",
-    "the best one", "best dish for a cold", "party", "it's my birthday", "bhai jaldi", "dosa for 100", "my office is under 100 metres away",
-]
-
-
-@pytest.mark.parametrize("text", FOR_OTHERS)
-def test_someone_else_is_mentioned(text):
-    assert someone_else_eats(text)
-
-
-@pytest.mark.parametrize("text", FOR_ME)
-def test_nobody_else_is_mentioned(text):
-    assert not someone_else_eats(text)
-
-
-def test_told_already_so_we_do_not_ask(genie, new_user):  # noqa: F811
-    user, dosa = new_user(), find(name="Masala Dosa", price=272)["id"]
-    turn = genie(user, "my daughter is allergic to peanuts, a dosa for her, you choose", [("add_to_cart", {"dish_id": dosa})],
-                 [("preview_order", {})], "Here.", people=[{"who": "daughter", "allergies": ["peanut"]}])
-    assert "preview" in turn.types and LINE not in turn.text and "allergies for" not in turn.text
-
-
-def test_the_mark_of_an_order_is_not_sent_to_the_ai():
-    assert to_chat([{"role": "assistant", "content": "Done!", "ordered": True}]) == [{"role": "assistant", "content": "Done!"}]
-
-
-def test_ordering_with_the_button_ends_the_order_too(client, genie, new_user):  # noqa: F811
-    user, dosa = new_user(), find(name="Masala Dosa", price=272)["id"]
-    buy = [("add_to_cart", {"dish_id": dosa})], [("preview_order", {})], "Here."
-    turn = genie(user, "a dosa for my friend, you choose", *buy)
-    preview = next(e["preview"] for e in turn.events if e["type"] == "preview")
-    done = client.post("/api/orders", json={"confirmation_id": preview["confirmation_id"]}, headers=user.headers).json()
-    assert done["result"] == "placed"
-    genie(user, "yes", "Yes to what?")  # the old question is closed
-    assert LINE in genie(user, "one for my sister, you choose", *buy).text and len(orders(client, user)) == 1
+    chat_id = genie(user, "hello", "Hi!").events[0]["chat_id"]
+    with transaction() as db:
+        chat = db.get(Chat, chat_id)
+        old = {"people": {"friend": None, "wife": ["peanut"]}, "asked": ["friend"], "ordered": True}
+        chat.messages = [chat.messages[0] | old, *chat.messages[1:]]
+        chat.shown_preview = {"id": "x", "asked": False, "others": True}
+    genie(user, "show me dosa", "Sure.")
+    assert user("view_cart")["extra_allergens"] == ["peanut"]

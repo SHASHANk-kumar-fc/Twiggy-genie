@@ -16,7 +16,6 @@ from tests.test_genie import genie  # noqa: F401
 
 RICE = find(name="Lemon Rice", has="peanut")["id"]
 DOSA = find(name="Masala Dosa", price=272)["id"]
-GENERAL = phrases.SAY["others"][0]
 
 
 def person(name, *foods):
@@ -111,7 +110,7 @@ def test_asked_again_only_when_something_is_missing(genie, new_user):  # noqa: F
     for text, sent, times in [
         ("a masala dosa", None, 0), ("I'm not allergic to milk", None, 0), ("no eggs today", None, 0),
         ("I'm allergic to peanuts", [person("me", "peanut")], 0), ("dosa for my son", [{"who": "son"}], 0),
-        ("dosa for my son", None, 1), ("I'm allergic to peanuts", None, 1), ("dosa for my son", [person("me")], 1),
+        ("dosa for my son", None, 0), ("I'm allergic to peanuts", None, 1), ("dosa for my son", [person("me")], 0),
         ("my son is allergic to peanuts and milk", [person("son", "peanut")], 1),
     ]:
         genie.asked_again.clear()
@@ -119,52 +118,14 @@ def test_asked_again_only_when_something_is_missing(genie, new_user):  # noqa: F
         assert len(genie.asked_again) == times, text
 
 
-def test_asks_only_about_the_one_we_do_not_know(client, genie, new_user):  # noqa: F811
+def test_one_message_can_be_about_both(genie, new_user):  # noqa: F811
     user = new_user()
-    turn = genie(user, "dinner for me, my wife and my friend. I'm allergic to peanuts, my wife to milk. you choose",
-                 *buy("D0001", people=[person("me", "peanut"), person("wife", "milk"), {"who": "friend"}]))
-    assert "Saved **peanut**" in turn.text and "**dairy** (wife)" in turn.text
-    if "preview" in turn.types:
-        assert "allergies for: **friend**." in turn.text and GENERAL not in turn.text
-    assert blocked(user) == ["dairy", "peanut"]
-
-
-def test_an_answer_can_be_about_both(genie, new_user):  # noqa: F811
-    user = new_user()
-    turn = genie(user, "a dosa for me and my friend, you choose", *buy(people=[{"who": "friend"}]))
-    assert "allergies for: **friend**." in turn.text
-    genie(user, "peanuts for me, milk for him", "Noted.", people=[person("me", "peanuts"), person("friend", "milk")])
+    genie(user, "a dosa for me and my friend, you choose", *buy(people=[{"who": "friend"}]))
+    genie(user, "I can't have peanuts, he can't have milk", "Noted.", people=[person("me", "peanuts"), person("friend", "milk")])
     assert blocked(user) == ["dairy", "peanut"]
     genie(user, "remove the dosa", [("add_to_cart", {"dish_id": DOSA, "quantity": 0})], "Done.")
     new_chat(genie, user)
     assert blocked(user) == ["peanut"]
-
-
-def test_none_is_an_answer_but_an_empty_list_is_not(genie, new_user):  # noqa: F811
-    user = new_user()
-    assert "**friend**" in genie(user, "a dosa for my friend, you choose", *buy(people=[person("friend")])).text
-    genie(user, "she has no allergies", "Great.", people=[person("friend")])
-    genie(user, "yes, but make it two", *buy(quantity=2))
-    genie(user, "confirm")
-    assert "allergies" not in genie(user, "another dosa for my friend, you choose", *buy(people=[{"who": "friend"}])).text
-
-
-def test_we_ask_again_for_the_next_order_and_in_a_new_chat(client, genie, new_user):  # noqa: F811
-    user = new_user()
-    for number, chat_id in ((1, None), (2, None), (3, "new")):
-        turn = genie(user, "a dosa for my friend, you choose", *buy(people=[{"who": "friend"}]), chat_id=chat_id)
-        assert "**friend**" in turn.text
-        assert "**friend**" not in genie(user, "make it two", *buy(quantity=2)).text  # not twice for one order
-        genie(user, "yes")
-        assert len(orders(client, user)) == number
-
-
-def test_an_old_friend_is_not_asked_about_for_my_own_order(client, genie, new_user):  # noqa: F811
-    user, friend = new_user(), [{"who": "friend"}]
-    genie(user, "a dosa for my friend, you choose", *buy(people=friend))
-    genie(user, "yes")
-    turn = genie(user, "now a dosa, you choose", *buy(people=friend))
-    assert "allergies for" not in turn.text and GENERAL not in turn.text and "preview" in turn.types
 
 
 def test_we_never_say_that_we_avoid_what_we_cannot_see(genie, new_user):  # noqa: F811
@@ -176,9 +137,9 @@ def test_the_second_question_starts_with_the_customer(genie, new_user):  # noqa:
     user = new_user()
     for _ in range(4):
         genie(user, "hello", "Hi!")
-    genie(user, "a dosa for my son", "Sure!")
+    genie(user, "my son is allergic to nuts", "Sure!")
     asked = genie.asked_again[-1]
-    assert asked[0]["role"] == "user" and "a dosa for my son" in asked[-1]["content"] and len(asked) <= 5
+    assert asked[0]["role"] == "user" and "my son is allergic to nuts" in asked[-1]["content"] and len(asked) <= 5
 
 
 def test_an_allergy_counts_when_the_ai_is_down(client, genie, new_user, monkeypatch):  # noqa: F811
@@ -263,7 +224,7 @@ def test_food_left_in_the_cart_keeps_the_guest_safe_in_a_new_chat(genie, new_use
 
 def test_our_line_about_people_is_never_a_question():
     """A "yes" to "does your friend have allergies?" would place the order."""
-    for key in ("ask", "saved", "avoiding", "wrong", "others", "known"):
+    for key in ("saved", "avoiding", "wrong", "cannot", "more"):
         assert not any("?" in line for line in phrases.SAY[key])
 
 
@@ -283,8 +244,8 @@ def test_only_genie_gets_the_list_of_people(client):
 
 
 def test_names_are_read_the_same_way():
-    assert list(who.read([person("My Wife", "milk"), person("wife", "egg")], "x")) == ["wife"]
-    assert who.read([person("we", "milk")], "x") == {"me": ["dairy"], "we": ["dairy"]}
+    assert list(who.read([person("My Wife", "milk"), person("wife", "egg")])) == ["wife"]
+    assert who.read([person("we", "milk")]) == {"me": ["dairy"], "we": ["dairy"]}
 
 
 @pytest.mark.parametrize("answer", ['{"people": [{"who": "me"}]}', "[]", "not json", None])

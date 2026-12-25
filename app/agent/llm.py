@@ -173,7 +173,7 @@ async def _openai(
             raise openai.OpenAIError("OpenAI stopped in the middle of an answer")
 
 
-# Notes for our own code. "guests" is from an older version, and may still be in a saved chat.
+# Notes for our own code. "ordered", "asked" and "guests" are from older versions, in saved chats.
 NOT_FOR_THE_AI = ("raw_items", "ordered", "wishes", "people", "asked", "list", "on_screen", "guests")
 
 

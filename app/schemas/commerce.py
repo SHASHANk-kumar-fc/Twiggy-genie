@@ -101,7 +101,6 @@ class PreviewOut(BaseModel):
 
 
 class WebPreviewOut(PreviewOut):
-    ask_about_others: bool  # the customer said that someone else is eating
     chat_id: str  # where the next message answers this preview
 
 

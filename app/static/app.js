@@ -394,9 +394,6 @@ function showPreview(preview) {
     preview.avoiding.length
       ? el("p", { className: "soft", textContent: `Avoiding: ${preview.avoiding.join(", ").replaceAll("_", " ")}.` })
       : null,
-    preview.ask_about_others // only from Checkout: in a chat, Genie writes this line
-      ? el("p", { textContent: "If someone else is eating, tell me their allergies in the chat first." })
-      : null,
     ...preview.warnings.map((text) => el("p", { className: "error", textContent: text })),
     preview.cannot_check.length
       ? el("p", { className: "error", textContent: `We can't check these allergies: ${preview.cannot_check.join(", ")}. Ask the restaurant.` })
