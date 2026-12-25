@@ -572,9 +572,15 @@ $("#browse-form").onsubmit = (event) => { event.preventDefault(); runBrowse(); }
 
 let chatId = "new";
 
+// A friend's allergy belongs to one chat, so the cart and the menu have to know which one is open.
+async function useChat(id) {
+  chatId = id;
+  showCart(await json(`/chats/${id}/open`, "POST"));
+}
+
 function newChat() {
   if (busy) return;
-  chatId = "new";
+  useChat("new").catch((e) => bubble("genie", e.message));
   welcome();
   $("#chat-input").focus();
 }
@@ -607,7 +613,7 @@ $("#open-chats").onclick = async () => {
 async function openChat(id) {
   if (busy) return;
   const past = await json(`/chats/${id}`);
-  chatId = id;
+  await useChat(id);
   $("#messages").replaceChildren();
   for (const message of past) bubble(message.role === "user" ? "user" : "genie", message.text.trim());
   $("#chats-dialog").close();
@@ -721,13 +727,12 @@ $("#chat-form").onsubmit = (event) => {
 // ---------- Start ----------
 
 async function start() {
-  const [profile, cart, orders] = await Promise.all([json("/me"), json("/cart"), json("/orders")]);
+  const [profile, orders] = await Promise.all([json("/me"), json("/orders")]);
   showPlace(profile);
   $("#welcome").hidden = true;
   $("#app").hidden = $("#nav").hidden = false;
-  showCart(cart);
   $("#orders").replaceChildren();
-  chatId = "new";
+  await useChat("new");
   welcome();
   // Only orders on their way. The others are under "Orders".
   orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).reverse().forEach(follow);

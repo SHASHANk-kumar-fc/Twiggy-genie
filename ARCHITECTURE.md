@@ -58,7 +58,8 @@ erDiagram
   "me". If it leaves out an allergy that the words mention, code asks it once more, and what is then still
   unclear counts as the customer's own. Genie always says whose allergy it understood. It never asks about other
   people: the customer tells us if there is something to avoid. An earlier version guessed the owner with word patterns, and lost a customer's own allergy at "same for
-  me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button.
+  me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button. A new chat takes nothing over, because "my friend" may
+  be somebody else by then.
   Another assistant sends one list, so there every allergy stays. Only the
   user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be
   talked into it. Everyone who uses Claude has a website account, because their token comes from there.

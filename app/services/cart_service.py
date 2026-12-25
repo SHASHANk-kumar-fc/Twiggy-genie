@@ -156,11 +156,9 @@ def set_item(
 
 
 def set_chat_foods(cart: Cart, foods: set[str]) -> None:
-    """What this chat avoids: other people's allergies and "no eggs today". Food chosen in another
-    chat may still be in the cart for those people, so then their allergies stay until it is ordered."""
+    """What this chat avoids: other people's allergies and "no eggs today". Nothing comes from another
+    chat, even with food in the cart: we can't know if the same people are eating."""
     foods = foods - set(cart.allergens) - set(cart.removed or [])
-    if cart.items:
-        foods |= set(cart.avoid or [])
     cart.avoid = sorted(foods) or None
     if foods and cart.limits_set_at is None:
         cart.limits_set_at = now()

@@ -213,14 +213,29 @@ def test_a_guest_counts_in_a_very_long_chat(genie, new_user):  # noqa: F811
     assert user.error("add_to_cart", dish_id=RICE) == "DISH_BLOCKED"
 
 
-def test_food_left_in_the_cart_keeps_the_guest_safe_in_a_new_chat(genie, new_user):  # noqa: F811
+def test_a_new_chat_starts_clean_even_with_food_in_the_cart(genie, new_user):  # noqa: F811
     user = new_user()
-    genie(user, "my friend is allergic to peanuts, a dosa for her, you choose", *buy(people=[person("friend", "peanut")]))
+    genie(user, "I'm allergic to eggs, my friend to peanuts, a dosa for her, you choose",
+          *buy(people=[person("me", "egg"), person("friend", "peanut")]))
     new_chat(genie, user)
-    assert blocked(user) == ["peanut"]
-    user("add_to_cart", dish_id=DOSA, quantity=0)
-    genie(user, "hello again", "Hi!")
-    assert blocked(user) == []
+    assert blocked(user) == ["egg"] and len(user("view_cart")["items"]) == 1
+
+
+def test_the_menu_follows_the_open_chat(client, genie, new_user):  # noqa: F811
+    """New chat, and then straight to the menu without typing. Then back to the old chat."""
+    user = new_user()
+    chat_id = genie(user, "I'm allergic to eggs, my friend to peanuts", "Noted.",
+                    people=[person("me", "egg"), person("friend", "peanut")]).events[0]["chat_id"]
+
+    def opened(chat, who=user):
+        return client.post(f"/api/chats/{chat}/open", headers=who.headers)
+
+    assert opened("new").json()["extra_allergens"] == ["egg"]
+    user("add_to_cart", dish_id=RICE)
+    user("add_to_cart", dish_id=RICE, quantity=0)
+    assert opened(chat_id).json()["extra_allergens"] == ["egg", "peanut"]
+    assert user.error("add_to_cart", dish_id=RICE) == "DISH_BLOCKED"
+    assert opened(chat_id, new_user()).status_code == 404 and opened("nope").status_code == 404
 
 
 def test_our_line_about_people_is_never_a_question():
@@ -294,7 +309,7 @@ def test_checkout_in_a_chat_knows_what_was_said_in_it(client, genie, new_user, r
     user("add_to_cart", dish_id=RICE)
     shown = client.post(f"/api/orders/preview?chat_id={chat_id}", headers=user.headers)
     assert shown.status_code == 409 and "peanut" in shown.text
-    assert client.post("/api/orders/preview?chat_id=new", headers=user.headers).status_code in (200, 409)
+    assert client.post("/api/orders/preview?chat_id=new", headers=user.headers).status_code == 200
 
 
 def test_somebody_elses_chat_blocks_nothing(client, genie, new_user):  # noqa: F811

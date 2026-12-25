@@ -76,9 +76,11 @@ def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
             raise TwiggyError("CHAT_NOT_FOUND", "No such chat.", 404)
         if not chat_id and (latest := db.scalar(mine.order_by(Chat.updated_at.desc()).limit(1))):
             return latest
-        # Limits said in an old chat end with it, unless food chosen under them is in the cart.
+        # The price and diet limits of an old chat end with it, unless food chosen under them is in the
+        # cart. What it avoided for other people always ends.
         cart = cart_service.lock_cart(db, db.get(User, user_id))
         cart.removed = None  # the new chat has no old message to repeat it from
+        cart_service.set_chat_foods(cart, set())
         if not cart.items:
             cart_service.forget_limits(cart)
         chat = Chat(user_id=user_id, title=text[:60])
@@ -104,7 +106,9 @@ def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> No
 
 
 def block_for_chat(db: Session, user: User, chat_id: str) -> None:
-    """The customer may open an old chat and order from the menu, without writing a word in it."""
+    """The customer may open a chat and order from the menu, without writing a word in it."""
+    if chat_id == "new":
+        cart_service.set_chat_foods(cart_service.lock_cart(db, user), set())
     chat = db.get(Chat, chat_id)
     if chat and chat.user_id == user.id:
         cart = cart_service.lock_cart(db, user)

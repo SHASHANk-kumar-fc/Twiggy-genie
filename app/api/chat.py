@@ -16,8 +16,9 @@ from app.core.db import Db, transaction
 from app.core.errors import TwiggyError
 from app.core.security import RateLimit, current_user_id
 from app.models import Chat, User
+from app.schemas.commerce import CartOut
 from app.schemas.text import ShortText, Text
-from app.services import order_service
+from app.services import cart_service, order_service
 
 router = APIRouter(prefix="/api")
 MyId = Annotated[str, Depends(current_user_id)]
@@ -62,6 +63,16 @@ def chats(db: Db, user_id: MyId) -> list[dict]:
         .where(Chat.user_id == user_id).order_by(Chat.updated_at.desc()).limit(50)
     )
     return [{"chat_id": r.id, "title": r.title, "updated_at": r.updated_at.isoformat()} for r in rows]
+
+
+@router.post("/chats/{chat_id}/open")
+def open_chat(chat_id: ShortText, db: Db, user_id: MyId) -> CartOut:
+    """The website shows this chat, or a "new" one. From now on, the menu avoids what this chat avoids."""
+    if chat_id != "new":
+        _my_chat(db, user_id, chat_id)
+    user = db.get(User, user_id)
+    genie.block_for_chat(db, user, chat_id)
+    return cart_service.cart_out(cart_service.lock_cart(db, user), user)
 
 
 @router.get("/chats/{chat_id}")
