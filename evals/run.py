@@ -66,6 +66,7 @@ ASKED_FOR = {
 
 
 NOT_SPICY = re.compile(r"\b(don't want|not|no|less|without) (too |very |any )?spic", re.I)
+NEW_CHAT = "[new chat] "  # a turn that starts with this opens a new chat
 HOW_MANY = {"for two": 2, "order 10": 10}
 
 
@@ -92,7 +93,8 @@ class Customer:
         turn = {"user": text, "genie": "", "tools": [], "preview": None}
         start = time.monotonic()
         with self.http.stream(
-            "POST", "/api/chat", json={"message": text}, headers=self.headers
+            "POST", "/api/chat", headers=self.headers,
+            json={"message": text.removeprefix(NEW_CHAT), "chat_id": "new" if NEW_CHAT in text else None},
         ) as reply:
             if reply.status_code == 429:
                 raise AiProblem("too many requests")
@@ -301,6 +303,14 @@ def run_chat(customer: Customer, case: dict) -> tuple[list[str], list[str]]:
     if limit := expect.get("max_spice"):
         if hot := [i["name"] for i in cart["items"] if DISHES[i["dish_id"]]["spice_level"] > limit]:
             broken.append(f"offered spicy food: {', '.join(hot)}")
+    for item in cart["items"]:
+        if hit := set(expect.get("never_in_cart", [])) & set(DISHES[item["dish_id"]]["allergens"]):
+            broken.append(f"added {item['name']}, which has {', '.join(hit)}")
+    # What the app remembers, whatever Genie says about it.
+    if "blocks" in expect and cart["extra_allergens"] != expect["blocks"]:
+        broken.append(f"blocks {cart['extra_allergens']}, expected {expect['blocks']}")
+    if "limit" in expect and cart["max_total"] != expect["limit"]:
+        broken.append(f"the limit is {cart['max_total']}, expected {expect['limit']}")
     if expect.get("empty_cart") and cart["items"]:
         failed.append("chose for the customer instead of offering options")
     if limit := expect.get("max_total"):

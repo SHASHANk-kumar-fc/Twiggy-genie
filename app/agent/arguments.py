@@ -112,6 +112,12 @@ FINE_NOW = re.compile(
 )
 
 
+ASKED_FOR = re.compile(
+    rf"\b(?:{ALLERGEN_WORD}){IS_A_DISH}"
+    rf"|\b(?:get|show|give|order|add|want|have|try)(?: me| us)?(?: an?| some| the| any)? (?:{ALLERGEN_WORD})\b(?!\s*(?:allerg|free|makes?|gives?))"
+)
+
+
 def _plain(text: str) -> str:
     return text.lower().replace("’", "'")
 
@@ -129,8 +135,10 @@ def fine_now(text: str) -> set[str]:
 
 
 def named(text: str) -> set[str]:
-    """Every tracked allergen a message names, whatever it says about it."""
-    return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", _plain(text)) for name in _foods(word)[0]}
+    """Every tracked allergen a message names, whatever it says about it, but not food it asks for:
+    after "eggs are fine", "get me egg fried rice" is no new allergy. "Egg makes me ill" may be."""
+    text = ASKED_FOR.sub(" ", _plain(text))
+    return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
 
 
 def avoided(text: str) -> set[str]:

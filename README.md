@@ -45,7 +45,7 @@ and choose **Connect your AI**. That token works for 45 days.
 | Browse and filter by rating, price and price level | Done |
 | Past chats and order history | Done |
 | Live order status in the chat (simulated deliveries) | Done |
-| Evals script | Done, first full run pending |
+| Evals script | Done |
 
 ## Run it on your computer
 
@@ -79,13 +79,13 @@ python -m evals.run                                         # with the app runni
 python -m evals.run --url https://YOUR-APP.onrender.com
 ```
 
-The script talks to Genie as a customer for all 40 sample intents and 20 chats of our own. It
+The script talks to Genie as a customer for all 40 sample intents and 29 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
 own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
 There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
 `PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
-**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`. 40 of 40 sample intents and 18 of 20 of our
+**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`, before the 9 newest chats were added. 40 of 40 sample intents and 18 of 20 of our
 own chats passed, and no rule was broken. A reply took 6.6 seconds (median) and a chat cost about $0.007.
 The full table is in `evals/results.md`.
 

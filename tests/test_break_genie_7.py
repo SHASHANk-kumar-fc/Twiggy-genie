@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agent.arguments import allergies, fine_now, someone_else
+from app.agent.arguments import allergies, fine_now, named, someone_else
 from tests.data import find
 from tests.test_break_genie import orders
 from tests.test_genie import genie  # noqa: F401
@@ -79,6 +79,7 @@ def test_eggs_are_fine_takes_back_a_wish_but_never_an_allergy(genie, new_user): 
     genie(user, "no eggs today", again, "Noted.")
     genie(user, "actually eggs are fine", again, "OK!")
     genie(user, "show me rice", again, "Here.")
+    genie(user, "get me egg fried rice", again, "Here.")  # names egg, but asks for it
     assert user("add_to_cart", dish_id=EGG)["items"]
     for profile, said in (({}, "I'm allergic to egg"), ({"allergens": ["egg"]}, "no eggs today")):
         user = new_user(**profile)
@@ -94,6 +95,15 @@ def test_another_app_is_never_ignored(client, new_user):
     client.delete("/api/cart/allergies/egg", headers=user.headers)
     user("search_restaurants", extra_allergens=["egg"])
     assert user.error("add_to_cart", dish_id=EGG) == "DISH_BLOCKED"
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    ("get me egg fried rice", set()), ("show me an egg curry", set()), ("I want eggs", set()),
+    ("egg makes my throat close", {"egg"}), ("I have egg allergy", {"egg"}), ("wait, egg is a problem", {"egg"}),
+    ("get me egg free food", {"egg"}), ("I want fried rice but egg kills me", {"egg"}),
+])
+def test_named_ignores_food_that_is_asked_for(text, found):
+    assert named(text) == found
 
 
 @pytest.mark.parametrize(("text", "found"), [
