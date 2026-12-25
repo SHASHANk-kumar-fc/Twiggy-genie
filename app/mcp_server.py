@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Annotated, Literal
 
 from mcp.server import MCPServer
@@ -63,6 +64,11 @@ def tool_errors() -> Iterator[None]:
 def user_id() -> str:
     # The user always comes from the token, never from a tool argument.
     return get_access_token().client_id
+
+
+# How many dishes of each restaurant a search returns. An AI gets the best 3, to keep its answer short.
+# Our website shows the customer everything that fits, so Genie's code asks for all of them.
+most_each: ContextVar[int] = ContextVar("most_each", default=3)
 
 
 def in_our_app() -> bool:
@@ -144,7 +150,7 @@ def search_restaurants(
             max_eta_minutes, *SPICE[spice], sort_by,
         )
         limits = rules.limits_for(user, cart)
-        return catalog_service.search(db, user, limits, query, cuisine, wishes, limit, restaurant_name, food_type, dish_names)
+        return catalog_service.search(db, user, limits, query, cuisine, wishes, limit, restaurant_name, food_type, dish_names, most_each.get())
 
 
 @mcp.tool(annotations=CHANGES)

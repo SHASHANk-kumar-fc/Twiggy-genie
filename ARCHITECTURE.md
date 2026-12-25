@@ -137,6 +137,10 @@ allergies rule it out, or a limit is too tight. Before this, Genie kept trying o
 5. **Usual budget:** dishes above it are marked, come after all the others, and the preview warns about them.
 6. **Variety:** new restaurants and dishes first, at most 2 dishes from one restaurant before the rest.
 
+Ranking only decides what comes first. The customer sees every dish that fits, with the number of them, and
+can pick any by typing its number. The AI gets the best 15 at most, so a long list costs almost no extra tokens. Only when
+the customer says "you choose" does Genie pick one, and show four others.
+
 The weights are our judgement, not measured values. Changing them all by up to 20% kept about 98% of
 the top 5 in our check. Scaling the ratings mattered more: they run from 3.0 to 4.9, so dividing by 5
 would make them nearly equal, and price and speed would decide instead.

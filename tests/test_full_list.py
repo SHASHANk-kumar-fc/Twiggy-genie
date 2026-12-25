@@ -1,0 +1,81 @@
+"""Only the customer's own limits remove a dish. All the others are shown, and typing is enough to pick one."""
+
+import json
+
+import pytest
+
+from app.agent.choice import by_number
+from app.agent.llm import to_chat
+from tests.data import DISHES, RESTAURANTS, find
+from tests.test_genie import genie  # noqa: F401
+
+OPEN = {r["id"]: r["name"] for r in RESTAURANTS.values() if r["city"] == "Bengaluru" and r["is_open"]}
+
+
+def options_in(turn):
+    return next(e["options"] for e in turn.events if e["type"] == "options")
+
+
+def should_fit(test):
+    return {d["id"] for d in DISHES if d["restaurant_id"] in OPEN and test(d)}
+
+
+@pytest.mark.parametrize(("text", "args", "test"), [
+    ("something spicy", {"spice": "spicy"}, lambda d: d["spice_level"] >= 4),
+    ("veg food under 200 each", {"veg_only": True, "max_price": 200}, lambda d: d["veg_type"] == "veg" and d["price"] <= 200),
+    ("show me everything", {}, lambda d: True),
+    ("I'm allergic to dairy, show me everything", {}, lambda d: "dairy" not in d["allergens"]),
+])
+def test_everything_that_fits_is_shown_and_nothing_else(genie, new_user, text, args, test):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    turn = genie(user, text, [("search_restaurants", args)], "Here you go!")
+    shown = [o["dish_id"] for o in options_in(turn)]
+    assert set(shown) == should_fit(test) and len(shown) == len(set(shown)) > 15
+
+
+def test_the_ai_and_other_apps_get_a_short_list(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    genie(user, "show me everything", [("search_restaurants", {})], "Here you go!")
+    result = json.loads(genie.requests[-1].messages[-1]["content"])
+    assert len(result["restaurants"]) == 5 and all(len(r["dishes"]) <= 3 for r in result["restaurants"])
+    assert result == user("search_restaurants")
+    genie(user, "hello", "Hi!")
+    sent = json.dumps(to_chat(genie.requests[-1].messages))
+    assert len(sent) < 15_000 and "(The customer sees" in sent
+
+
+def test_when_we_choose_five_are_recommended(genie, new_user):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), "something spicy, you choose", [("search_restaurants", {"spice": "spicy"})],
+                 [("add_to_cart", {"dish_id": find(name="Mysore Masala Dosa")["id"]})], [("preview_order", {})], "I picked one.")
+    assert "preview" in turn.types and len(options_in(turn)) == 4
+
+
+@pytest.mark.parametrize("words", ["number {}", "{}", "the {}th please", "#{}"])
+def test_any_dish_can_be_picked_by_typing_its_number(genie, new_user, words):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    dish = options_in(genie(user, "show me everything", [("search_restaurants", {})], "Here!"))[56]
+    genie(user, "are they open", "Yes.")  # the list is still on the screen
+    turn = genie(user, words.format(57), [("add_to_cart", {"dish_id": dish["dish_id"]})], [("preview_order", {})], "Added.")
+    assert "preview" in turn.types and user("view_cart")["items"][0]["dish_id"] == dish["dish_id"]
+    assert f"Number 57 on the customer's screen is {dish['name']}" in genie.requests[-1].messages[-5]["content"] + str(genie.requests[-1].messages)
+
+
+def test_a_number_allows_only_that_dish(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    shown = options_in(genie(user, "show me everything", [("search_restaurants", {})], "Here!"))
+    genie(user, "number 57", [("add_to_cart", {"dish_id": shown[90]["dish_id"]})], "Hm.")
+    genie(user, "don't add it, but what is number 57", [("add_to_cart", {"dish_id": shown[56]["dish_id"]})], "Hm.")
+    assert user("view_cart")["items"] == []
+
+
+@pytest.mark.parametrize("text", ["under 300", "in 45 minutes", "2 dosas", "for 4 people", "make it 2", "300 rupees", "dosa for 2", "number 999"])
+def test_other_numbers_pick_nothing(text):
+    assert by_number(text, [["D1", "x", "y", 1]] * 200) == {}
+
+
+def test_a_new_list_replaces_the_old_one(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    genie(user, "show me everything", [("search_restaurants", {})], "Here!")
+    second = options_in(genie(user, "spicy ones", [("search_restaurants", {"spice": "spicy"})], "Here!"))
+    genie(user, "number 30", "Sure.")
+    assert f"Number 30 on the customer's screen is {second[29]['name']} ({second[29]['dish_id']})" in str(genie.requests[-1].messages)

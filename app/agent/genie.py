@@ -21,7 +21,7 @@ from app.agent.consent import (
     refuses,
 )
 from app.agent.llm import Reply, Usage
-from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, tools_for_llm
+from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, search_all, tools_for_llm
 from app.core.db import transaction
 from app.core.errors import TwiggyError
 from app.models import Chat, User, now
@@ -35,6 +35,8 @@ LIMITS = (
 )
 MAX_STEPS = 7
 KEEP_MESSAGES = 30
+RECOMMENDED = 5  # when we choose: the one we picked, and 4 others
+TOLD_TO_THE_AI = 20  # of a long list. The customer sees all of it
 OPTION_FIELDS = (
     "dish_id", "name", "price", "spice_level", "eta_minutes", "rating", "your_taste",
     "over_usual_budget",
@@ -330,7 +332,10 @@ class Turn:
         self.lang = phrases.language(self.typed, self.reply_in)
         self.cart = cart  # dish ids and names, before this turn
         self.seen = choice.dishes_in([m["content"] for m in messages if m["role"] == "tool"])
-        self.found: list[dict] | None = None  # this turn's search or menu
+        self.found: list[dict] | None = None  # this turn's search or menu, all of it
+        self.list = next((m["list"] for m in reversed(messages) if m.get("list")), [])  # last on the screen
+        self.picked = choice.by_number(self.user_text, self.list)
+        self.everything: list[dict] = []
         self.must_choose = False
         self.to_cancel: dict | None = None
         self.based_on: list[str] = []
@@ -358,13 +363,18 @@ class Turn:
     def may_add(self, args: dict) -> bool:
         in_cart = {dish_id for dish_id, _ in self.cart}
         dish_id = str(args.get("dish_id", "")).strip().upper()
+        if dish_id in {dish[0] for dish in self.picked.values()} and not choice.STOPS.search(self.user_text):
+            return True
         return args.get("quantity") == 0 or choice.may_add(
             self.user_text, dish_id, in_cart, self.seen, self.found
         )
 
     async def run_tool(self, name: str, args: dict) -> tuple[dict, bool, dict]:
         self.tool_count += 1
-        worked, result = await call_tool(self.user_id, name, args)
+        if name == "search_restaurants":
+            worked, result, self.everything = await search_all(self.user_id, args)
+        else:
+            worked, result = await call_tool(self.user_id, name, args)
         event = {"type": "tool", "name": name, "args": args, "ok": worked}
         if not worked:
             event["message"] = result["message"]
@@ -485,7 +495,7 @@ class Turn:
         event, worked, result = await self.run_tool("search_restaurants", {})
         yield event
         if worked and result["restaurants"]:
-            self.found, self.based_on = result["restaurants"], result["based_on"]
+            self.found, self.based_on = self.everything, result["based_on"]
             yield self.say("\n\nHere is what I found that fits you.")
         else:
             yield self.say("\n\nI couldn't find anything else that fits you right now.")
@@ -581,6 +591,8 @@ class Turn:
         searches, pick_now, told_to_pick, refused = 0, False, False, False
         shown, correction = "", ""  # set after the AI made something up
         facts = f"{facts}{who.as_fact(who.in_chat(self.messages))}\nReply in {self.reply_in}."
+        for n, (dish_id, name, place, price) in self.picked.items():
+            facts += f"\nNumber {n} on the customer's screen is {name} ({dish_id}) from {place}, ₹{price}."
         for step in range(1, MAX_STEPS + 1):
             reply = Reply()
             request = [
@@ -703,7 +715,7 @@ class Turn:
                     self.based_on = result["based_on"]
                     # A search for restaurants is answered with restaurants, not dish cards.
                     by_place = args.get("sort_by") == "restaurant_rating"
-                    self.found = [] if by_place else result["restaurants"]
+                    self.found = [] if by_place else self.everything
                 elif worked and name == "get_menu":
                     self.found = [result["restaurant"] | {"dishes": result["dishes"]}]
                 if name == "preview_order":
@@ -728,7 +740,7 @@ class Turn:
         line = await self.settle()
         if preview:
             yield self.show(preview)
-            if options := dish_options(self.found or [], preview, self.max_total):
+            if options := dish_options(self.found or [], preview, self.max_total)[: RECOMMENDED - 1]:
                 yield {"type": "options", "options": options, "based_on": self.based_on}
             yield self.say("\n\n" + f"{line}\n\n{self.before_the_yes(preview)}".strip())
             line = ""
@@ -747,8 +759,15 @@ class Turn:
             # Saved with the chat, so "the second one" makes sense later.
             self.messages[-1]["content"] += "\n\n" + "\n".join(
                 f"{n}. {o['name']}, {o['restaurant_name']}, ₹{o['price']}"
-                for n, o in enumerate(options, 1)
+                for n, o in enumerate(options[:TOLD_TO_THE_AI], 1)
             )
+            if len(options) > TOLD_TO_THE_AI:
+                self.messages[-1]["content"] += f"\n(The customer sees {len(options)} dishes.)"
+            for m in self.messages:
+                m.pop("list", None)  # only the newest list is on the screen
+            self.messages[-1]["list"] = [
+                [o["dish_id"], o["name"], o["restaurant_name"], o["price"]] for o in options
+            ]
         elif self.messages[-1]["role"] != "assistant":
             yield self.say("Sorry, I lost my train of thought. Could you say that again?")
         if line:

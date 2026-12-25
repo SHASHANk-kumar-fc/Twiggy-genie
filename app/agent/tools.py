@@ -9,7 +9,7 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.exceptions import ToolError
 
 from app.agent import who
-from app.mcp_server import mcp
+from app.mcp_server import mcp, most_each
 
 # The AI never gets this tool. Code calls it after a clear yes from the user.
 ONLY_CODE_MAY_CALL = {"place_order"}
@@ -52,6 +52,25 @@ async def call_tool(user_id: str, name: str, args: dict) -> tuple[bool, dict]:
     if result.is_error:
         return False, _error(result.content[0].text)
     return True, result.structured_content
+
+
+ALL_RESTAURANTS, ALL_DISHES = 20, 1000  # a city has 20 restaurants, which is also the most a search takes
+
+
+async def search_all(user_id: str, args: dict) -> tuple[bool, dict, list[dict]]:
+    """Returns (worked, the short result for the AI, every match for the customer)."""
+    saved = most_each.set(ALL_DISHES)
+    try:
+        worked, result = await call_tool(user_id, "search_restaurants", args | {"limit": ALL_RESTAURANTS})
+    finally:
+        most_each.reset(saved)
+    if not worked:
+        return False, result, []
+    everything = result["restaurants"]
+    limit = args.get("limit")
+    limit = limit if isinstance(limit, int) and 1 <= limit <= ALL_RESTAURANTS else 5
+    short = [place | {"dishes": place["dishes"][:3]} for place in everything[:limit]]
+    return True, result | {"restaurants": short}, everything
 
 
 def _error(text: str) -> dict:

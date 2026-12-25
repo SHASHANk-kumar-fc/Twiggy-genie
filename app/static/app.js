@@ -297,7 +297,6 @@ function stopOldPreviews() {
 }
 
 // Dishes from a search. The first pick goes into the cart, a later one replaces it.
-const FIRST_OPTIONS = 3;
 const OVER_BUDGET = "Above your usual budget";
 const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
@@ -342,16 +341,13 @@ function showOptions(options, basedOn, currentId, firstIsInPreview) {
     buttons.forEach((b, i) => { b.disabled = options[i].dish_id === currentId; });
   };
   buttons.forEach((b, i) => { b.onclick = () => pick(options[i]); });
-  buttons.slice(FIRST_OPTIONS).forEach((b) => { b.hidden = true; });
-  const more = options.length > FIRST_OPTIONS ? el("button", {
-    type: "button", className: "link", textContent: `Show ${options.length - FIRST_OPTIONS} more`,
-    onclick: () => { buttons.forEach((b) => { b.hidden = false; }); more.remove(); },
-  }) : null;
-  const title = !swapping ? "Pick one" : firstIsInPreview ? "Other dishes that fit you" : "Pick one to swap in";
-  add(el("div", { className: "card options" },
+  const count = `${options.length} ${options.length === 1 ? "dish fits" : "dishes fit"}`;
+  const title = !swapping ? `${count}. Pick one` : firstIsInPreview ? "Other dishes that fit you" : `${count}. Pick one to swap in`;
+  const card = add(el("div", { className: "card options" },
     el("h2", { textContent: title }),
     basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
-    ...buttons, more));
+    el("div", { className: "list" }, ...buttons)));
+  if (!firstIsInPreview) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
 }
 
 async function reviewOrder() {

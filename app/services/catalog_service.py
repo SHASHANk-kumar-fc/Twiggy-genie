@@ -44,7 +44,7 @@ def dish_out(dish: Dish, user: User, limits: Limits) -> DishOut:
 
 def search(
     db: Session, user: User, limits: Limits, query: str, cuisine: str, wishes: Wishes, limit: int,
-    restaurant_name: str = "", food_type: str = "", dish_names: Iterable[str] = (),
+    restaurant_name: str = "", food_type: str = "", dish_names: Iterable[str] = (), most_each: int = 3,
 ) -> SearchResult:
     found, asked = food_search.find(
         db, user.city, query, cuisine, restaurant_name, food_type, dish_names
@@ -77,7 +77,7 @@ def search(
         restaurants=[
             RestaurantMatch(
                 **restaurant_out(dishes[0].restaurant).model_dump(),
-                dishes=[shown(d) for d in dishes[:3]],
+                dishes=[shown(d) for d in dishes[:most_each]],
             )
             for dishes in groups.values()
         ],

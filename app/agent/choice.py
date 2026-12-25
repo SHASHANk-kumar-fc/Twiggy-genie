@@ -86,6 +86,16 @@ def base_name(name: str) -> str:
     return name.split(" (")[0].lower()
 
 
+# "Number 45", "the 45th", or only "45". Not "under 300" or "45 minutes".
+BY_NUMBER = re.compile(r"(?:\b(?:number|no\.?|option)|#) ?(\d{1,3})\b|\b(\d{1,3})(?:st|nd|rd|th)\b|^\W*(\d{1,3})\W*(?:please|pls)?\W*$", re.IGNORECASE)
+
+
+def by_number(text: str, shown: list[list]) -> dict[int, list]:
+    """The dishes that a message picks from the list on the screen, by their number."""
+    numbers = {int(next(g for g in m if g)) for m in BY_NUMBER.findall(text)}
+    return {n: shown[n - 1] for n in sorted(numbers) if 1 <= n <= len(shown)}
+
+
 def dishes_in(texts: list[str]) -> dict[str, str]:
     """Dish ids and names in earlier tool results, which are dishes the user has seen."""
     return dict(pair for text in texts for pair in DISH.findall(text or ""))
