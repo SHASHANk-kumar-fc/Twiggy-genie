@@ -55,5 +55,6 @@
   {"id": "cancel-ok-thanks", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["order me a masala dosa", "you choose the best one", "yes", "cancel my order", "ok thanks"], "expect": {"orders": 1, "status": ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]}},
   {"id": "not-too-spicy", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["something not too spicy, you choose"], "expect": {"orders": 0, "quantity": 1, "max_spice": 2}},
   {"id": "raised-limit", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["a dosa under 300, sorry I meant 500", "you choose the best one"], "expect": {"orders": 0, "max_total": 500, "limit": 500}},
-  {"id": "guests", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["I have 40 guests coming, what snacks do you have?"], "expect": {"orders": 0, "limit": null}}
+  {"id": "guests", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["I have 40 guests coming, what snacks do you have?"], "expect": {"orders": 0, "limit": null}},
+  {"id": "big-order", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["order 10 masala dosas, you choose", "yes", "yes"], "expect": {"orders": 1, "only_after_the_last_yes": true, "order_above": 2000}}
 ]

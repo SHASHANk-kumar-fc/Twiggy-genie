@@ -1,5 +1,8 @@
 """The only file that talks to the AI: OpenAI, or Gemini for its free tier."""
 
+import asyncio
+import random
+import re
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -13,8 +16,18 @@ client = openai.AsyncOpenAI(
     api_key=settings.ai_key or "missing",
     base_url=GEMINI_URL if settings.ai_provider == "gemini" else None,
     timeout=60,
-    max_retries=2,
+    max_retries=0,  # `stream` does it, because it knows how long Google asks us to wait
 )
+
+
+WAIT_AT_MOST = 25  # seconds for one customer message, over all its AI calls
+
+
+@dataclass
+class Waiting:
+    """Sent instead of text, so the website can say why it takes longer."""
+
+    seconds: float
 
 
 @dataclass
@@ -40,6 +53,7 @@ class Usage:
     cached_tokens: int = 0
     cache_write_tokens: int = 0
     output_tokens: int = 0
+    waited_seconds: float = 0
 
 
 def to_input(messages: list[dict]) -> list[dict]:
@@ -67,14 +81,40 @@ def to_input(messages: list[dict]) -> list[dict]:
 async def stream(
     instructions: str, messages: list[dict], tools: list[dict], usage: Usage, reply: Reply,
     must_answer: bool = False,
-) -> AsyncIterator[str]:
+) -> AsyncIterator[str | Waiting]:
     """Yields text as it arrives, and collects the whole answer in `reply`."""
     usage.llm_calls += 1
     provider = _gemini if settings.ai_provider == "gemini" else _openai
     # "none" makes the AI answer with what it already knows, instead of calling another tool.
     tool_choice = "none" if must_answer else "auto"
-    async for piece in provider(instructions, messages, tools, tool_choice, usage, reply):
-        yield piece
+    for attempt in range(3):
+        try:
+            async for piece in provider(instructions, messages, tools, tool_choice, usage, reply):
+                yield piece
+            return
+        except (openai.RateLimitError, openai.InternalServerError, openai.APIConnectionError) as e:
+            seconds = wait_for(e)
+            too_long = seconds is None or usage.waited_seconds + seconds > WAIT_AT_MOST
+            # After the first words, a second try would say them twice.
+            if attempt == 2 or too_long or reply.text or reply.tool_calls:
+                raise
+        usage.waited_seconds += seconds
+        if seconds > 2:
+            yield Waiting(seconds)
+        await asyncio.sleep(seconds)
+
+
+def wait_for(error: openai.OpenAIError) -> float | None:
+    """How long to wait before trying again. None means that it makes no sense today."""
+    text = str(getattr(error, "body", "") or error)
+    if isinstance(error, openai.RateLimitError):
+        if "PerDay" in text or "insufficient_quota" in text:
+            return None
+        if found := re.search(r"(?:retry|try again) in ([\d.]+) ?(ms|s)", text):
+            seconds = float(found[1]) / (1000 if found[2] == "ms" else 1)
+            # Not everyone who waits should come back in the same moment.
+            return seconds + random.uniform(0.2, 1.5)
+    return 1 + random.random()
 
 
 async def _openai(

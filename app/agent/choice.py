@@ -50,6 +50,34 @@ def asks_us_to_pick(text: str) -> bool:
     return bool(YOU_CHOOSE.search(text)) and not STOPS.search(text) and not NOT_YOU.search(text)
 
 
+# "Shall I place the order?" from the AI, right before our own "say yes to place this order".
+ASKS_FOR_THE_YES = re.compile(
+    r"\b(place|confirm) (it|this|that|(the|this|your|an?) (\w+ )?order)\b|\blooks? (good|ok|okay|right|fine)\b"
+    r"|\bready to (place|order|confirm|go)\b|\b(shall|should) (i|we) (go ahead|proceed|place|confirm)\b"
+    r"|\border (confirm )?kar(na|ein|en|oon|un|u|dun|doon)\b|\bconfirm kar|पुष्टि|कन्फ़?र्म|ऑर्डर कर(ना|ूँ|ूं|ें)",
+    re.IGNORECASE,
+)
+# A real question, or news the customer needs, stays.
+SAYS_MORE = re.compile(
+    r"\b(or|instead|also|another|different|change|swap|else|both|which|added|picked|chose|but|allerg\w*|spicy|total)\b|₹|या\b|\badd (kar|ho)|जोड़|डाल",
+    re.IGNORECASE,
+)
+
+
+def without_yes_question(sentence: str) -> str:
+    """"Added for ₹286. Shall I place the order?" -> "Added for ₹286. "."""
+    parts = re.split(r"(?<=\.\s)(?=[A-Z])", sentence)
+    return "".join(parts[:-1]) if asks_for_the_yes(parts[-1]) else sentence
+
+
+def asks_for_the_yes(sentence: str) -> bool:
+    sentence = sentence.strip()
+    return (
+        sentence.endswith("?") and bool(ASKS_FOR_THE_YES.search(sentence))
+        and not SAYS_MORE.search(sentence)
+    )
+
+
 def base_name(name: str) -> str:
     return name.split(" (")[0].lower()
 

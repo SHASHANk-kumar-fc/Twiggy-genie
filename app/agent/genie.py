@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agent import arguments, choice, language, llm, prompt, truth
+from app.agent import arguments, choice, language, llm, phrases, prompt, truth
 from app.agent.consent import (
     asks_to_cancel_order,
     is_clear_yes,
@@ -248,12 +248,11 @@ async def chat(
             yield event
     except openai.OpenAIError as e:
         # The body holds the reason, such as a wrong key or no credit left.
-        log.warning("AI call failed: %s %s", type(e).__name__, str(getattr(e, "body", e))[:400])
+        log.warning("AI call failed: %s %s", type(e).__name__, str(getattr(e, "body", e))[:900])
         busy = isinstance(e, openai.RateLimitError)
         problem = "ai_busy" if busy else "ai_error"
         yield turn.say(
-            "I'm getting too many requests right now. Please try again in a minute. "
-            "Your cart is saved." if busy else
+            turn.phrase("busy") if busy else
             "I couldn't reach the AI service. Your cart is saved, and you can still edit it "
             "and order with the buttons."
         )
@@ -285,6 +284,8 @@ class Turn:
         self.shown = shown  # the preview this chat showed last, see Chat.shown_preview
         self.about = about  # the customer's diet, usual budget and limit
         self.typed = [m["content"] for m in messages if m["role"] == "user"]
+        self.reply_in = language.of(self.typed)
+        self.lang = phrases.language(self.typed, self.reply_in)
         self.cart = cart  # dish ids and names, before this turn
         self.seen = choice.dishes_in([m["content"] for m in messages if m["role"] == "tool"])
         self.found: list[dict] | None = None  # this turn's search or menu
@@ -293,6 +294,9 @@ class Turn:
         self.based_on: list[str] = []
         self.max_total: int | None = None
         self.cart_changed = False
+
+    def phrase(self, key: str, **values: object) -> str:
+        return phrases.say(key, self.lang, **values)
 
     def say(self, text: str) -> dict:
         last = self.messages[-1]
@@ -336,21 +340,22 @@ class Turn:
                 reasons = result["message"].split(" Nothing was ordered.")[0]
                 self.awaiting_yes = True
                 self.shown = self.shown | {"asked": time.time()}
-                yield self.say(f"{reasons} Are you sure? Say **yes** again to place this order.")
+                reasons = phrases.translate(reasons, self.lang)
+                yield self.say(self.phrase("sure", reasons=reasons))
                 return
             if worked:
                 self.shown = None
                 order = result["order"]
                 yield {"type": "order", "order": order}
-                yield self.say(
-                    f"Done! {order['restaurant_name']} has your order for ₹{order['total']}. "
-                    f"It should arrive in about {order['eta_minutes']} minutes."
-                )
+                yield self.say(self.phrase(
+                    "done", restaurant=order["restaurant_name"], total=order["total"],
+                    minutes=order["eta_minutes"],
+                ))
                 return
             if result["error"] not in NEEDS_NEW_PREVIEW:
                 yield self.say(f"I didn't place the order. {result['message']}")
                 return
-        async for event in self.show_preview("Here is the latest version of your order."):
+        async for event in self.show_preview(self.phrase("latest")):
             yield event
 
     async def ask_to_cancel(self, order_id: str) -> tuple[bool, dict]:
@@ -377,39 +382,34 @@ class Turn:
         order = self.to_cancel
         self.awaiting_yes, self.shown = True, {"cancel": order["order_id"]}
         food = ", ".join(f"{i['quantity']} x {i['name']}" for i in order["items"])
-        return self.say(
-            f"\n\nCancel your order from {order['restaurant_name']} ({food})? There is no "
-            f"refund: you still pay the full ₹{order['total']}. Say **yes** to cancel it."
-        )
+        return self.say("\n\n" + self.phrase(
+            "cancel?", restaurant=order["restaurant_name"], food=food, total=order["total"]
+        ))
 
     async def cancel(self, order_id: str) -> AsyncIterator[dict]:
         """The user said a clear yes to our question about cancelling this order."""
         event, worked, result = await self.run_tool("cancel_order", {"order_id": order_id})
         yield event
         if worked:
-            yield self.say(
-                f"Your order from {result['restaurant_name']} is cancelled. "
-                f"You are still charged ₹{result['cancel_fee_charged']}."
-            )
+            yield self.say(self.phrase(
+                "cancelled", restaurant=result["restaurant_name"], fee=result["cancel_fee_charged"]
+            ))
         else:
             yield self.say(f"I couldn't cancel it. {result['message']}")
 
     async def keep_order(self) -> AsyncIterator[dict]:
         """They said "ok thanks" or "confirm my order" to "cancel it?". Keeping it is safer."""
-        yield self.say(
-            "I kept your order. Nothing was cancelled. If you do want to cancel it, "
-            "say **cancel my order**."
-        )
+        yield self.say(self.phrase("kept"))
 
     async def show_preview(self, intro: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("preview_order", {})
         yield event
         if worked:
             yield self.show(result)
-            intro = " ".join([intro, *result["warnings"]])
-            yield self.say(f"{intro} Say **yes** to place it, or tell me what to change.")
+            warnings = [phrases.translate(w, self.lang) for w in result["warnings"]]
+            yield self.say(" ".join([intro, *warnings, self.phrase("place")]))
         elif result["error"] == "CART_EMPTY":
-            yield self.say("Your cart is empty. What would you like to eat?")
+            yield self.say(self.phrase("empty"))
         else:
             yield self.say(f"I can't place this order yet. {result['message']}")
 
@@ -434,7 +434,7 @@ class Turn:
         retried = False
         searches, pick_now, told_to_pick, refused = 0, False, False, False
         shown, correction = "", ""  # set after the AI made something up
-        facts = f"{facts}\nReply in {language.of(self.typed)}."
+        facts = f"{facts}\nReply in {self.reply_in}."
         # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
         limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
         minutes = arguments.minutes(self.user_text)
@@ -474,13 +474,20 @@ class Turn:
             async for piece in llm.stream(
                 prompt.SYSTEM, request, tools, self.usage, reply, must_answer=step == MAX_STEPS
             ):
+                if isinstance(piece, llm.Waiting):
+                    yield {"type": "waiting", "seconds": round(piece.seconds)}
+                    continue
                 waiting += piece
                 while not invented and (end := truth.SENTENCE_END.search(waiting)):
                     sentence, waiting = waiting[: end.end()], waiting[end.end() :]
+                    if preview and not (sentence := choice.without_yes_question(sentence)).strip():
+                        continue  # our own question comes next
                     if not (invented := check(sentence)):
                         said += sentence
                         yield {"type": "text", "text": sentence}
-            if not invented and waiting:
+            if preview:
+                waiting = choice.without_yes_question(waiting)
+            if not invented and waiting.strip():
                 if not (invented := check(waiting)):
                     said += waiting
                     yield {"type": "text", "text": waiting}
@@ -583,8 +590,8 @@ class Turn:
             yield self.show(preview)
             if options := dish_options(self.found or [], preview, self.max_total):
                 yield {"type": "options", "options": options, "based_on": self.based_on}
-            warnings = "".join(f"{w} " for w in preview["warnings"])
-            yield self.say(f"\n\n{warnings}Say **yes** to place this order, or tell me what to change.")
+            warnings = "".join(f"{phrases.translate(w, self.lang)} " for w in preview["warnings"])
+            yield self.say(f"\n\n{warnings}{self.phrase('place')}")
         elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
             replaces = choice.dish_to_replace(self.user_text, self.cart)
             options = dish_options(self.found or [], None, None)

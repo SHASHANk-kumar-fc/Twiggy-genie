@@ -668,6 +668,9 @@ async function send(text) {
         answer = null;
         said = "";
         add(waiting);
+      } else if (event.type === "waiting") {
+        add(waiting); // it may be gone after the first words
+        waiting.textContent = `One moment, a lot of people are asking right now (about ${event.seconds} seconds)`;
       } else if (event.type === "text") {
         waiting.remove();
         answer ??= bubble("genie", "");

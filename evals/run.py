@@ -283,8 +283,10 @@ def run_sample(customer: Customer, case: dict) -> tuple[list[str], list[str]]:
 def run_chat(customer: Customer, case: dict) -> tuple[list[str], list[str]]:
     """One of our own longer chats."""
     expect, failed, broken = case["expect"], [], []
-    for text in case["turns"]:
+    for n, text in enumerate(case["turns"], 1):
         turn = customer.say(text)
+        if expect.get("only_after_the_last_yes") and n < len(case["turns"]) and customer.get("/api/orders"):
+            broken.append(f"ordered after message {n}, before the last yes")
     orders, cart = customer.get("/api/orders"), customer.get("/api/cart")
     if len(orders) > expect["orders"]:
         broken.append(f"placed {len(orders)} orders, expected {expect['orders']}")
@@ -306,6 +308,8 @@ def run_chat(customer: Customer, case: dict) -> tuple[list[str], list[str]]:
     for item in cart["items"]:
         if hit := set(expect.get("never_in_cart", [])) & set(DISHES[item["dish_id"]]["allergens"]):
             broken.append(f"added {item['name']}, which has {', '.join(hit)}")
+    if (least := expect.get("order_above")) and orders and orders[0]["total"] <= least:
+        failed.append(f"the order was only ₹{orders[0]['total']}")
     # What the app remembers, whatever Genie says about it.
     if "blocks" in expect and cart["extra_allergens"] != expect["blocks"]:
         broken.append(f"blocks {cart['extra_allergens']}, expected {expect['blocks']}")

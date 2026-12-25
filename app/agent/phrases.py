@@ -1,0 +1,92 @@
+"""What Genie's code says itself, in the customer's language: English, Hinglish or Hindi.
+The AI writes the rest. For any other language, these lines are in English."""
+
+import re
+
+ENGLISH, HINGLISH, HINDI = range(3)
+
+SAY = {
+    "place": (
+        "Say **yes** to place this order, or tell me what to change.",
+        "Order karne ke liye **haan** boliye, ya bataiye kya badalna hai.",
+        "ऑर्डर करने के लिए **हाँ** लिखिए, या बताइए क्या बदलना है।",
+    ),
+    "latest": (
+        "Here is the latest version of your order.",
+        "Yeh raha aapka latest order.",
+        "यह रहा आपका अभी का ऑर्डर।",
+    ),
+    "sure": (
+        "{reasons} Are you sure? Say **yes** again to place this order.",
+        "{reasons} Pakka? Order karne ke liye phir se **haan** boliye.",
+        "{reasons} पक्का? ऑर्डर करने के लिए फिर से **हाँ** लिखिए।",
+    ),
+    "done": (
+        "Done! {restaurant} has your order for ₹{total}. It should arrive in about {minutes} minutes.",
+        "Ho gaya! {restaurant} ko aapka ₹{total} ka order mil gaya hai. Yeh lagbhag {minutes} minute mein pahunchega.",
+        "हो गया! {restaurant} को आपका ₹{total} का ऑर्डर मिल गया है। यह लगभग {minutes} मिनट में पहुँचेगा।",
+    ),
+    "cancel?": (
+        "Cancel your order from {restaurant} ({food})? There is no refund: you still pay the full "
+        "₹{total}. Say **yes** to cancel it.",
+        "{restaurant} ka order ({food}) cancel karein? Refund nahi milega: poore ₹{total} dene honge. "
+        "Cancel karne ke liye **haan** boliye.",
+        "{restaurant} का ऑर्डर ({food}) कैंसल करें? रिफ़ंड नहीं मिलेगा: पूरे ₹{total} देने होंगे। "
+        "कैंसल करने के लिए **हाँ** लिखिए।",
+    ),
+    "cancelled": (
+        "Your order from {restaurant} is cancelled. You are still charged ₹{fee}.",
+        "{restaurant} ka aapka order cancel ho gaya hai. ₹{fee} phir bhi dene honge.",
+        "{restaurant} का आपका ऑर्डर कैंसल हो गया है। ₹{fee} फिर भी देने होंगे।",
+    ),
+    "kept": (
+        "I kept your order. Nothing was cancelled. If you do want to cancel it, say **cancel my order**.",
+        "Aapka order waisa hi hai, kuch cancel nahi hua. Cancel karna ho to **mera order cancel karo** boliye.",
+        "आपका ऑर्डर वैसा ही है, कुछ कैंसल नहीं हुआ। कैंसल करना हो तो **मेरा ऑर्डर कैंसल करो** लिखिए।",
+    ),
+    "empty": (
+        "Your cart is empty. What would you like to eat?",
+        "Aapka cart khaali hai. Aap kya khana chahenge?",
+        "आपका कार्ट खाली है। आप क्या खाना चाहेंगे?",
+    ),
+    "busy": (
+        "I'm getting too many requests right now. Please try again in a minute. Your cart is saved.",
+        "Abhi bahut zyada requests aa rahi hain. Ek minute baad phir try kijiye. Aapka cart saved hai.",
+        "अभी बहुत ज़्यादा रिक्वेस्ट आ रही हैं। एक मिनट बाद फिर कोशिश कीजिए। आपका कार्ट सुरक्षित है।",
+    ),
+}
+
+# Reasons and warnings come from the services, which also serve other apps, so they are in English.
+FROM_SERVICES = [
+    (r"The total is ₹(\d+), above ₹([\d,]+)\.",
+     r"Total ₹\1 hai, ₹\2 se zyada.", r"कुल ₹\1 है, ₹\2 से ज़्यादा।"),
+    (r"The total is ₹(\d+), above your usual budget of ₹(\d+)\.",
+     r"Total ₹\1 hai, aapke usual budget ₹\2 se zyada.", r"कुल ₹\1 है, आपके आम बजट ₹\2 से ज़्यादा।"),
+    (r"The total is ₹(\d+), but the first limit was ₹(\d+)\.",
+     r"Total ₹\1 hai, par pehli limit ₹\2 thi.", r"कुल ₹\1 है, पर पहली सीमा ₹\2 थी।"),
+    (r"It takes about (\d+) minutes, more than the (\d+) you asked for\.",
+     r"Ismein lagbhag \1 minute lagenge, aapke bataye \2 se zyada.",
+     r"इसमें लगभग \1 मिनट लगेंगे, आपके बताए \2 से ज़्यादा।"),
+    (r"This replaced what was in your cart: (.+?)\.(?=\s|$)",
+     r"Isne aapke cart ki purani cheezein hata di: \1.", r"इसने आपके कार्ट की पुरानी चीज़ें हटा दीं: \1।"),
+]
+
+
+def language(messages: list[str], reply_in: str) -> int:
+    """`reply_in` is what `language.of` found. Only Hindi has lines in its own script here."""
+    if reply_in == "Hinglish":
+        return HINGLISH
+    newest = next((m for m in reversed(messages) if re.search(r"[^\W\d_a-zA-ZÀ-ÿ]", m)), "")
+    return HINDI if reply_in != "English" and re.search(r"[\u0900-\u097f]", newest) else ENGLISH
+
+
+def say(key: str, lang: int, **values: object) -> str:
+    return SAY[key][lang].format(**values)
+
+
+def translate(text: str, lang: int) -> str:
+    """A sentence we don't know stays in English, which is better than losing it."""
+    if lang != ENGLISH:
+        for pattern, *others in FROM_SERVICES:
+            text = re.sub(pattern, others[lang - 1], text)
+    return text

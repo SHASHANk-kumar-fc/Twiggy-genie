@@ -75,9 +75,14 @@ def may_confirm_later(text: str, last_reply: str) -> bool:
     )
 
 
+def _hindi_cancel(text: str) -> str:
+    return re.sub(r"कैंस[िे]?ल", "cancel", re.sub(r"ऑर्डर|आर्डर|ऑडर", "order", text)).replace("मेरा", "my")
+
+
 def is_yes_to_cancel(text: str) -> bool:
     """The answer to "cancel this order?". It costs the full price, so only "yes" itself or the
     word "cancel" counts. "Ok thanks" and "confirm my order" keep the order."""
+    text = _hindi_cancel(text)
     words = set(_words(text))
     if "cancel" in words:
         return "place" not in words and is_clear_yes(re.sub(r"(?i)\bcancel\b", "confirm", text))
@@ -86,13 +91,13 @@ def is_yes_to_cancel(text: str) -> bool:
 
 CANCEL_WORDS = YES | HARMLESS | {
     "cancel", "i", "want", "to", "wanna", "need", "a", "last", "latest", "current", "hi", "hey", "sorry",
-    "mera", "meri", "ko", "do", "dijiye", "genie", "wait", "actually",
+    "mera", "meri", "ko", "मेरा", "मेरी", "को", "दीजिए", "प्लीज़", "do", "dijiye", "genie", "wait", "actually",
 }
 
 
 def asks_to_cancel_order(text: str) -> bool:
     """"Cancel my order" and nothing else. "Cancel the dosa" or a question goes to the AI."""
-    words = _words(text)
+    words = _words(_hindi_cancel(text))
     return {"cancel", "order"} <= set(words) and "?" not in text and all(w in CANCEL_WORDS for w in words)
 
 
