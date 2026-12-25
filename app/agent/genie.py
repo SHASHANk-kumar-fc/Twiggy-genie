@@ -27,7 +27,10 @@ from app.services import cart_service, food_search, order_service
 
 log = logging.getLogger("genie")
 
-LIMITS = ("allergens", "avoid", "diets", "max_total", "max_eta_minutes", "raised_from", "limits_set_at")
+LIMITS = (
+    "allergens", "avoid", "removed", "diets", "max_total", "max_eta_minutes", "raised_from",
+    "limits_set_at",
+)
 MAX_STEPS = 7
 KEEP_MESSAGES = 30
 OPTION_FIELDS = (
@@ -66,6 +69,7 @@ def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
             return latest
         # Limits said in an old chat end with it, unless food chosen under them is in the cart.
         cart = cart_service.lock_cart(db, db.get(User, user_id))
+        cart.removed = None  # the new chat has no old message to repeat it from
         if not cart.items:
             cart_service.forget_limits(cart)
         chat = Chat(user_id=user_id, title=text[:60])
@@ -87,27 +91,42 @@ def _load(user_id: str, chat_id: str) -> tuple:
     with transaction() as db:
         user = db.get(User, user_id)
         chat = db.get(Chat, chat_id)
-        cart = cart_service.cart_out(cart_service.lock_cart(db, user), user)
+        saved = cart_service.lock_cart(db, user)
+        cart = cart_service.cart_out(saved, user)
         facts = prompt.context(
             user, cart, order_service.recent_orders(db, user, 3),
             food_search.open_cuisines(db, user.city),
         )
         shown = chat.shown_preview if chat else None
-        about = {"diet": user.diet, "budget": user.budget, "limit": cart.max_total}
+        about = {
+            "diet": user.diet, "budget": user.budget, "limit": cart.max_total,
+            "removed": saved.removed or [],
+        }
         return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, shown, [
             (item.dish_id, item.name) for item in cart.items
         ], about
 
 
 def _remember(
-    user_id: str, allergies: set[str], avoid: set[str], limit: int, minutes: int
-) -> None:
+    user_id: str, allergies: set[str], avoid: set[str], fine: set[str], limit: int, minutes: int
+) -> list[str]:
+    """Saves what the newest message says. Returns what the user has taken off the list."""
     with transaction() as db:
         cart = cart_service.lock_cart(db, db.get(User, user_id))
+        cart_service.allow_again(cart, fine - avoid - allergies)
         cart_service.remember_limits(
             cart, list(allergies), max_total=limit, max_eta_minutes=minutes, typed_by_user=True,
-            avoid=avoid,
+            avoid=avoid - set(cart.allergens),
         )
+        return cart.removed or []
+
+
+def _allergens(user_id: str, for_this_chat: set[str] = frozenset()) -> set[str]:
+    """The lasting allergies said in chat, after moving some to "only in this chat"."""
+    with transaction() as db:
+        cart = cart_service.lock_cart(db, db.get(User, user_id))
+        cart_service.only_for_this_chat(cart, for_this_chat)
+        return set(cart.allergens)
 
 
 def _limits(user_id: str, put_back: dict | None = None) -> dict:
@@ -385,10 +404,16 @@ class Turn:
         # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
         limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
         minutes = arguments.minutes(self.user_text)
-        avoid = set().union(*(arguments.avoided(t) for t in self.typed))  # all through this chat
-        if limit or allergies or avoid or minutes:
-            await run_in_threadpool(_remember, self.user_id, allergies, avoid, limit, minutes)
+        # Only the newest message adds something, or a food the user removed would come back.
+        avoid = arguments.avoided(self.user_text) | arguments.someone_else(self.user_text)
+        fine = arguments.fine_now(self.user_text)
+        if limit or allergies or avoid or fine or minutes:
+            self.about["removed"] = await run_in_threadpool(
+                _remember, self.user_id, allergies, avoid, fine, limit, minutes
+            )
             self.about["limit"] = limit or self.about["limit"]
+        lasting = await run_in_threadpool(_allergens, self.user_id)
+        for_this_chat = arguments.for_this_chat(self.typed) - lasting
         for step in range(1, MAX_STEPS + 1):
             reply = Reply()
             request = [
@@ -473,6 +498,8 @@ class Turn:
                         event, worked, result = await self.run_tool(name, args)
                         if emptying:
                             await run_in_threadpool(_limits, self.user_id, limits)
+                        if for_this_chat and args.get("extra_allergens"):
+                            await run_in_threadpool(_allergens, self.user_id, for_this_chat)
                         yield event
                 if worked and name == "search_restaurants" and result["restaurants"]:
                     self.based_on = result["based_on"]

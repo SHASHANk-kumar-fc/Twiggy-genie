@@ -52,7 +52,9 @@ erDiagram
 - The **cart** also holds limits said in chat ("no dairy today"). They add to the profile and never
   replace it. After an order, or when another app empties the cart, the price, time and diet limits
   end, and they end 3 hours after they were last said. An allergy never expires: it is about a
-  person, not a meal. "No eggs today" is no allergy, so it ends with the chat or after 3 hours. Only the
+  person, not a meal. "No eggs today" and "my friend is allergic,
+  not me" are blocked too, but only until the chat ends or for 3 hours. When the code is unsure, it hides
+  the food: it never drops an allergy that the AI passes on, unless the user removed it. Only the
   user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be
   talked into it. Everyone who uses Claude has a website account, because their token comes from there.
 - A **chat** remembers which preview it showed.

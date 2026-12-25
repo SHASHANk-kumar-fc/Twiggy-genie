@@ -58,6 +58,8 @@ def remember_limits(
     if len(allergens) > MAX_ALLERGIES:
         raise TwiggyError("TOO_MANY_ALLERGIES", f"At most {MAX_ALLERGIES} allergies.", 422)
     cart.allergens = allergens
+    # Said again, so it counts again.
+    cart.removed = sorted({*(cart.removed or [])} - {*said, *avoid}) or None
     if avoid:
         cart.avoid = sorted({*(cart.avoid or []), *avoid})
     cart.diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
@@ -154,11 +156,28 @@ def set_item(
     return cart_out(cart, user)
 
 
+def allow_again(cart: Cart, foods: set[str]) -> None:
+    """"Eggs are fine" after "no eggs today". It can't touch an allergy."""
+    foods = foods & set(cart.avoid or [])
+    if foods:
+        cart.avoid = sorted(set(cart.avoid) - foods) or None
+        cart.removed = sorted({*(cart.removed or []), *foods})
+
+
+def only_for_this_chat(cart: Cart, foods: set[str]) -> None:
+    """The AI sent "no eggs today" as an allergy. It stays blocked, but ends with the chat."""
+    if moved := foods & set(cart.allergens):
+        cart.allergens = sorted(set(cart.allergens) - moved)
+        cart.avoid = sorted({*(cart.avoid or []), *moved})
+        cart.limits_set_at = now()
+
+
 def remove_allergy(db: Session, user: User, name: str) -> CartOut:
     """Only the website calls this. An AI has no tool for it, so it can't argue an allergy away."""
     cart = lock_cart(db, user)
     cart.allergens = [a for a in cart.allergens if a != name]
     cart.avoid = [a for a in cart.avoid or [] if a != name] or None
+    cart.removed = sorted({*(cart.removed or []), name})
     db.flush()
     return cart_out(cart, user)
 
@@ -166,8 +185,11 @@ def remove_allergy(db: Session, user: User, name: str) -> CartOut:
 def start_over(db: Session, user: User, clear_allergies: bool) -> CartOut:
     cart = lock_cart(db, user)
     cart.items.clear()
+    if clear_allergies:
+        cart.removed = sorted({*(cart.removed or []), *(cart.avoid or [])})
     forget_limits(cart, same_chat=not clear_allergies)
     if clear_allergies:
+        cart.removed = sorted({*(cart.removed or []), *cart.allergens})
         cart.allergens = []
     db.flush()
     return cart_out(cart, user)

@@ -11,9 +11,8 @@ EGG, PEANUT = find(has="egg")["id"], find(has="peanut")["id"]
 
 
 @pytest.mark.parametrize("text", [
-    "my friend is allergic to peanuts, not me", "my friend is allergic to peanuts but I'm not",
     "is it peanut free?", "is this dish gluten free", "there's no milk at my house", "no milk at the office",
-    "my colleague was allergic to egg", "does it have no egg?", "why no egg curry?",
+    "does it have no egg?", "why no egg curry?",
 ])
 def test_these_block_nothing(text):
     assert allergies(text) == avoided(text) == set()

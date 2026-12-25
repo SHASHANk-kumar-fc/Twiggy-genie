@@ -4,6 +4,7 @@ Some fields look alike: a limit for one dish or for the order, "a veg dinner" or
 vegetarian". In tests the AI sometimes picked the wrong one, and then a limit was lost."""
 
 import re
+from collections.abc import Iterable
 
 from app.services import rules
 from app.services.food_search import understand
@@ -81,17 +82,33 @@ NO_ALLERGY_BUT = re.compile(
     rf"\b(?:not|no|never|isn't|aren't|don't have) (?:\w+ ){{0,2}}?(?:{ALLERGIC})(?: to)?(?: \w+){{0,2}}? "
     r"(?:except|but|other than|apart from|besides|only)(?: for| to)? (?!i\b|i'm|im\b|my\b|he\b|she\b|we\b)([^.;!?]+)"
 )
-SOMEONE_IS = re.compile(r"\b(?:but|while|whereas|lekin)\b [^.,;!?]*\b(?:is|am|are|do|does|has)(?: too| though)?\s*(?:[.,;!?]|$)")
+SOMEONE_IS = re.compile(
+    r"(?:\b(?:but|while|whereas|lekin|and)\b|[,.])\s*(?:[\w']+ ){1,4}?(?:is|am|are|do|does|has)(?: too| though| also)?"
+    r"\s*(?:[.,;!?]|$)|\bme too\b|\bso (?:am|do) i\b"
+)
 JOINS = re.compile(r",|&|/|\+|:|\b(?:and|or|aur|plus|also|as well as)\b|और")
 NOT_THIS = re.compile(r"\b(?:not|except|excluding|besides)\b.*")
 
 
 # "Is it peanut free?" asks about a dish. "Anything peanut free?" is a wish.
 ASKS_ABOUT_A_DISH = re.compile(r"^\s*(?:so |and |but )?(?:is|are|was|does|do|has) (?:it|this|that|these|those|they|the)\b")
-# "My friend is allergic to peanuts, not me", "my colleague was allergic to egg".
-NOT_THE_EATER = re.compile(
-    rf"[^.;!?]*\b(?:{ALLERGIC})[^.;!?]*?(?:,|\band\b|\bbut\b)\s*(?:not (?:me|i|myself|us)\b|(?:i'm|i am|im) not\s*(?=$|[.,;!?]))"
-    rf"|[^.;!?,]*(?<!\bi )\bwas (?:{ALLERGIC})[^.;!?]*"
+# "My friend is allergic to peanuts, not me", "my colleague was allergic to egg". Still blocked in
+# this chat, because the food may be for them. It only starts at that person, so an allergy of the
+# customer earlier in the sentence is not touched.
+SOMEONE = (
+    r"(?:\b(?:my|our|his|her|a|one of my)\b(?: (?!(?:my|and|i|i'm|im)\b)[\w']+){1,5}? "
+    r"|\b(?!(?:i|and|but|who)\b)\w+ (?:is|has|had|was) (?:an? |also |very |badly )?)"
+)
+SOMEONE_ELSE = re.compile(
+    rf"{SOMEONE}(?:{ALLERGIC})(?:(?!{ALLERGIC})[^.;!?])*?(?:,|\band\b|\bbut\b)\s*"
+    r"(?:not (?:me|i|myself|us)\b|(?:i'm|i am|im) not\s*(?=$|[.,;!?]))"
+    rf"|\b(?!i\b)\w+ was (?:{ALLERGIC})(?:(?!{ALLERGIC}|\bstill\b)[^.,;!?])*(?=$|[.,;!?])(?![^.;!?]*\bstill\b)"
+)
+# "Eggs are fine" takes back "no eggs today". Never an allergy, and never a question.
+ALLERGEN_WORD = "peanuts?|groundnuts?|nuts?|milk|dairy|eggs?|gluten|wheat|soya?|shellfish"
+FINE_NOW = re.compile(
+    rf"\b({ALLERGEN_WORD}) (?:is|are) (?:now |actually |totally )?(?:fine|ok|okay|alright|allowed)\b(?! for (?!me\b))"
+    rf"|\bi can (?:eat|have) ({ALLERGEN_WORD})\b|\b({ALLERGEN_WORD}) (?:chalega|chalegi|chalta hai|theek hai)"
 )
 
 
@@ -99,9 +116,21 @@ def _plain(text: str) -> str:
     return text.lower().replace("’", "'")
 
 
-def not_eating(text: str) -> set[str]:
-    """Foods in an allergy of someone who isn't eating. The AI must not save those."""
-    return {name for part in NOT_THE_EATER.findall(_plain(text)) for name in _foods(part)[0]}
+def someone_else(text: str) -> set[str]:
+    """Foods in an allergy of a person who may not be eating."""
+    return {name for m in SOMEONE_ELSE.finditer(_plain(text)) for name in _foods(m.group())[0]}
+
+
+def fine_now(text: str) -> set[str]:
+    """Foods the customer allows again."""
+    parts = re.split(r"(?<=[.!?;\n])|,|\bbut\b", _plain(text))
+    found = [m for p in parts if "?" not in p for m in FINE_NOW.finditer(p)]
+    return {name for m in found for name in _foods(next(g for g in m.groups() if g))[0]}
+
+
+def named(text: str) -> set[str]:
+    """Every tracked allergen a message names, whatever it says about it."""
+    return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", _plain(text)) for name in _foods(word)[0]}
 
 
 def avoided(text: str) -> set[str]:
@@ -123,17 +152,19 @@ def allergies(text: str) -> set[str]:
 
     Each part of a sentence is read alone. Foods count right after "allergic to" or "can't eat",
     or right before "allergy" or "could kill me"."""
-    text = NOT_THE_EATER.sub(" ", STILL_NOT.sub("not", _plain(text)))
+    others_have = someone_else(text)
+    text = SOMEONE_ELSE.sub(" , ", STILL_NOT.sub("not", _plain(text)))
     found: set[str] = set()
     # "Not allergic to anything except peanuts".
     for only in NO_ALLERGY_BUT.findall(text):
         for item in JOINS.split(only):
             names, others = _foods(re.split(rf"\b(?:{ORDERING})\b", item)[0])
             found |= names if len(others) < 2 else set()
-    # "My son isn't allergic to peanuts but my wife is".
+    # "My son isn't allergic to peanuts but my wife is", "she was allergic to peanuts, and I am too".
     if SOMEONE_IS.search(text):
         for denied in NOT_ALLERGIC.finditer(CLAUSE_END.sub(" , ", text)):
             found |= _foods(denied.group())[0]
+        found |= others_have
     # "I'm allergic. Peanuts."
     for foods in re.findall(rf"(?<!not )\b(?:{ALLERGIC})\s*[.!;:]+\s*(?:to |it's |its )?([^.!?;]+)", text):
         for item in JOINS.split(foods):
@@ -193,8 +224,15 @@ def _foods(text: str) -> tuple[set[str], set[str]]:
     return names, others
 
 
+def for_this_chat(typed: list[str]) -> set[str]:
+    """Foods that are blocked only while this chat goes on, such as "no eggs today"."""
+    for_now = set().union(*(avoided(t) | someone_else(t) for t in typed))
+    return for_now - set().union(*(allergies(t) for t in typed))
+
+
 def correct(
-    tool: str, args: dict, typed: list[str], diet: str, budget: int | None, limit: int | None
+    tool: str, args: dict, typed: list[str], diet: str, budget: int | None, limit: int | None,
+    removed: Iterable[str] = (),
 ) -> dict:
     """`typed` is every message of the customer in this chat, and `limit` the one in force."""
     args = dict(args)
@@ -212,13 +250,11 @@ def correct(
         if not was_typed and (total == budget or (limit and total > limit)):
             del args["max_total"]
 
-    # Code already saved "no eggs today" for this chat. From the AI it would become an allergy.
+    # The AI may repeat a food that the user has just removed or allowed again. This is the only
+    # case where its word is dropped, and never when the newest message names the food again.
     if extra := args.get("extra_allergens"):
-        for_now = set().union(*(avoided(t) | not_eating(t) for t in typed))
-        for_now -= set().union(*(allergies(t) for t in typed))
-        args["extra_allergens"] = [e for e in extra if not _foods(str(e))[0] or _foods(str(e))[0] - for_now]
-        if not args["extra_allergens"]:
-            del args["extra_allergens"]
+        gone = set(removed) - (named(typed[-1]) - fine_now(typed[-1]))
+        args["extra_allergens"] = [e for e in extra if not _foods(str(e))[0] or _foods(str(e))[0] - gone]
 
     # "A veg dinner" is about this search. Kept as a diet, it would block chicken all chat long.
     wanted = args.get("diet")

@@ -90,6 +90,8 @@ class Cart(Base):
     diets: Mapped[list[str]] = mapped_column(JSON, default=list)
     # "No eggs today". Unlike an allergy, it ends with the chat or after 3 hours.
     avoid: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    # What the user took off the list in this chat, so the AI can't put it back from memory.
+    removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     max_total: Mapped[int | None]
     max_eta_minutes: Mapped[int | None]
     # The first limit, if an AI raised it over MCP. Going above it needs a second yes.
