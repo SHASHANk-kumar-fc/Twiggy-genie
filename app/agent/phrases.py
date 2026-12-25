@@ -76,6 +76,21 @@ SAY = {
         "{restaurant} ka aapka order cancel ho gaya hai. ₹{fee} phir bhi dene honge.",
         "{restaurant} का आपका ऑर्डर कैंसल हो गया है। ₹{fee} फिर भी देने होंगे।",
     ),
+    "more": (
+        "These are the best 5 of {count} that fit. Say **show more** to see the rest.",
+        "{count} mein se yeh best 5 hain. Baaki dekhne ke liye **aur dikhao** boliye.",
+        "{count} में से ये सबसे अच्छे 5 हैं। बाकी देखने के लिए **और दिखाओ** लिखिए।",
+    ),
+    "rest": (
+        "Here is everything else that fits.",
+        "Yeh rahe baaki sab.",
+        "ये रहे बाकी सब।",
+    ),
+    "no more": (
+        "That was everything that fits. Tell me what to change, and I'll search again.",
+        "Bas itne hi hain. Kya badalna hai bataiye, main phir se dhoondhta hoon.",
+        "बस इतने ही हैं। क्या बदलना है बताइए, मैं फिर से ढूँढता हूँ।",
+    ),
     "kept": (
         "I kept your order. Nothing was cancelled. If you do want to cancel it, say **cancel my order**.",
         "Aapka order waisa hi hai, kuch cancel nahi hua. Cancel karna ho to **mera order cancel karo** boliye.",

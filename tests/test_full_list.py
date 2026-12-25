@@ -1,10 +1,10 @@
-"""Only the customer's own limits remove a dish. All the others are shown, and typing is enough to pick one."""
+"""The best five come first. "Show more" brings everything else that fits, and typing is enough to pick one."""
 
 import json
 
 import pytest
 
-from app.agent.choice import by_number
+from app.agent.choice import asks_for_more, by_number
 from app.agent.llm import to_chat
 from tests.data import DISHES, RESTAURANTS, find
 from tests.test_genie import genie  # noqa: F401
@@ -29,7 +29,13 @@ def should_fit(test):
 def test_everything_that_fits_is_shown_and_nothing_else(genie, new_user, text, args, test):  # noqa: F811
     user = new_user(city="Bengaluru")
     turn = genie(user, text, [("search_restaurants", args)], "Here you go!")
-    shown = [o["dish_id"] for o in options_in(turn)]
+    best = [o["dish_id"] for o in options_in(turn)]
+    assert len(best) == 5 and "show more" in turn.text
+    more = genie(user, "show more")  # there is no script: the AI isn't asked
+    event = next(e for e in more.events if e["type"] == "options")
+    shown = best + [o["dish_id"] for o in event["options"]]
+    assert event["first"] == 6 and f"of {len(shown)} that fit" in turn.text
+    assert "everything that fits" in genie(user, "more please").text
     assert set(shown) == should_fit(test) and len(shown) == len(set(shown)) > 15
 
 
@@ -41,7 +47,7 @@ def test_the_ai_and_other_apps_get_a_short_list(genie, new_user):  # noqa: F811
     assert result == user("search_restaurants")
     genie(user, "hello", "Hi!")
     sent = json.dumps(to_chat(genie.requests[-1].messages))
-    assert len(sent) < 15_000 and "(The customer sees" in sent
+    assert len(sent) < 15_000 and "that fit. Say **show more**" in sent
 
 
 def test_when_we_choose_five_are_recommended(genie, new_user):  # noqa: F811
@@ -53,7 +59,8 @@ def test_when_we_choose_five_are_recommended(genie, new_user):  # noqa: F811
 @pytest.mark.parametrize("words", ["number {}", "{}", "the {}th please", "#{}"])
 def test_any_dish_can_be_picked_by_typing_its_number(genie, new_user, words):  # noqa: F811
     user = new_user(city="Bengaluru")
-    dish = options_in(genie(user, "show me everything", [("search_restaurants", {})], "Here!"))[56]
+    genie(user, "show me everything", [("search_restaurants", {})], "Here!")
+    dish = options_in(genie(user, "show more"))[57 - 6]
     genie(user, "are they open", "Yes.")  # the list is still on the screen
     turn = genie(user, words.format(57), [("add_to_cart", {"dish_id": dish["dish_id"]})], [("preview_order", {})], "Added.")
     assert "preview" in turn.types and user("view_cart")["items"][0]["dish_id"] == dish["dish_id"]
@@ -62,9 +69,13 @@ def test_any_dish_can_be_picked_by_typing_its_number(genie, new_user, words):  #
 
 def test_a_number_allows_only_that_dish(genie, new_user):  # noqa: F811
     user = new_user(city="Bengaluru")
-    shown = options_in(genie(user, "show me everything", [("search_restaurants", {})], "Here!"))
+    genie(user, "show me everything", [("search_restaurants", {})], "Here!")
+    genie(user, "number 57", "Which one?")  # not on the screen yet
+    assert "Number 57" not in str(genie.requests[-1].messages)
+    shown = [None] * 5 + options_in(genie(user, "aur dikhao"))
     genie(user, "number 57", [("add_to_cart", {"dish_id": shown[90]["dish_id"]})], "Hm.")
     genie(user, "don't add it, but what is number 57", [("add_to_cart", {"dish_id": shown[56]["dish_id"]})], "Hm.")
+    genie(user, "number 57 is too costly", [("add_to_cart", {"dish_id": shown[56]["dish_id"]})], "Hm.")
     assert user("view_cart")["items"] == []
 
 
@@ -76,6 +87,43 @@ def test_other_numbers_pick_nothing(text):
 def test_a_new_list_replaces_the_old_one(genie, new_user):  # noqa: F811
     user = new_user(city="Bengaluru")
     genie(user, "show me everything", [("search_restaurants", {})], "Here!")
+    genie(user, "show more")
     second = options_in(genie(user, "spicy ones", [("search_restaurants", {"spice": "spicy"})], "Here!"))
-    genie(user, "number 30", "Sure.")
-    assert f"Number 30 on the customer's screen is {second[29]['name']} ({second[29]['dish_id']})" in str(genie.requests[-1].messages)
+    genie(user, "number 30", "Which one?")
+    assert "Number 30 on" not in str(genie.requests[-1].messages)
+    genie(user, "number 3", "Sure.")
+    assert f"Number 3 on the customer's screen is {second[2]['name']} ({second[2]['dish_id']})" in str(genie.requests[-1].messages)
+
+
+@pytest.mark.parametrize("text", ["show more", "more", "Show me more options please", "show me the rest", "show all", "what else?", "anything else?",
+                                  "other options", "aur dikhao", "aur options dikhao", "baaki dikhao", "और दिखाओ", "yes, show more", "show me everything",
+                                  "can you show me more?", "any more?", "kuch aur dikhao", "more dishes", "sab dikhao", "do you have more?"])
+def test_asks_for_more(text):
+    assert asks_for_more(text)
+
+
+@pytest.mark.parametrize("text", ["show me more spicy ones", "one more", "2 more", "add one more", "make it more spicy", "show me all dosas", "more cheese", "yes",
+                                  "all good", "no more", "nothing else", "anything under 200", "something else spicy", "more than 300", "aur ek dosa", "show me dosa",
+                                  "is that all", "all of them are too costly", "cancel all", "everything is fine", "remove all", "the other one"])
+def test_does_not_ask_for_more(text):
+    assert not asks_for_more(text)
+
+
+def test_an_allergy_said_in_between_counts_for_the_rest(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    genie(user, "show me everything", [("search_restaurants", {})], "Here!")
+    genie(user, "I'm allergic to dairy", "Noted.")
+    rest = {o["dish_id"] for o in options_in(genie(user, "show more"))}
+    assert rest and not rest & {d["id"] for d in DISHES if "dairy" in d["allergens"]}
+
+
+def test_more_after_we_chose(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    first = genie(user, "something spicy, you choose", [("search_restaurants", {"spice": "spicy"})],
+                  [("add_to_cart", {"dish_id": find(name="Mysore Masala Dosa")["id"]})], [("preview_order", {})], "I picked one.")
+    more = options_in(genie(user, "show more"))
+    assert not {o["dish_id"] for o in options_in(first)} & {o["dish_id"] for o in more} and len(more) > 20
+
+
+def test_show_more_without_a_list_goes_to_the_ai(genie, new_user):  # noqa: F811
+    assert "More of what" in genie(new_user(), "show more", "More of what?").text

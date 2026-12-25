@@ -92,7 +92,8 @@ aside { overflow-y: auto; align-self: start; max-height: 100%; }
 .option .soft, .past .soft, .taste, .over { display: block; }
 .over { color: var(--bad); font-size: .9rem; }
 .options p { margin: 0; }
-.options .list { display: grid; gap: .5rem; max-height: 60vh; overflow-y: auto; padding: 2px; }
+.options .list { display: grid; gap: .5rem; }
+.options .long { max-height: 60vh; overflow-y: auto; padding: 2px; }
 .taste { color: var(--good); font-size: .9rem; }
 .history { list-style: none; margin: 0; padding: 0; max-height: 60dvh; overflow-y: auto; }
 .history li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }

@@ -300,14 +300,14 @@ function stopOldPreviews() {
 const OVER_BUDGET = "Above your usual budget";
 const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
-function showOptions(options, basedOn, currentId, firstIsInPreview) {
+function showOptions({ options, based_on: basedOn, first, total }, currentId, firstIsInPreview) {
   const swapping = Boolean(currentId);
   let dropOldCart = false;
   const buttons = options.map((dish, i) => {
     const facts = [
       dish.restaurant_name, `${dish.eta_minutes} min`, `spice ${dish.spice_level}/5`];
     return el("button", { type: "button", className: "option" },
-      el("span", {}, el("strong", { textContent: firstIsInPreview ? dish.name : `${i + 1}. ${dish.name}` }),
+      el("span", {}, el("strong", { textContent: `${first + i}. ${dish.name}` }),
         el("span", { className: "soft", textContent: facts.join(", ") }),
         el("span", { className: "soft", textContent: ratings(dish.rating, dish.restaurant_rating) }),
         dish.your_taste ? el("span", { className: "taste", textContent: dish.your_taste }) : null,
@@ -341,13 +341,12 @@ function showOptions(options, basedOn, currentId, firstIsInPreview) {
     buttons.forEach((b, i) => { b.disabled = options[i].dish_id === currentId; });
   };
   buttons.forEach((b, i) => { b.onclick = () => pick(options[i]); });
-  const count = `${options.length} ${options.length === 1 ? "dish fits" : "dishes fit"}`;
-  const title = !swapping ? `${count}. Pick one` : firstIsInPreview ? "Other dishes that fit you" : `${count}. Pick one to swap in`;
+  const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : "Pick one";
   const card = add(el("div", { className: "card options" },
     el("h2", { textContent: title }),
     basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
-    el("div", { className: "list" }, ...buttons)));
-  if (!firstIsInPreview) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
+    el("div", { className: options.length > 5 ? "list long" : "list" }, ...buttons)));
+  if (first > 1) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
 }
 
 async function reviewOrder() {
@@ -692,7 +691,9 @@ async function send(text) {
         answer = null;
         said = "";
       } else if (event.type === "options") {
-        showOptions(event.options, event.based_on, event.replaces ?? shown?.items[0].dish_id, Boolean(shown));
+        showOptions(event, event.replaces ?? shown?.items[0].dish_id, Boolean(shown));
+        answer = null; // what Genie says next belongs under the dishes
+        said = "";
       } else if (event.type === "order") {
         stopOldPreviews();
         document.querySelectorAll(".options").forEach((card) => card.remove());

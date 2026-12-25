@@ -20,7 +20,7 @@ def test_invented_dishes_are_never_shown(genie, new_user):  # noqa: F811
         user, "you choose. I'm allergic to dairy", blocked(user), INVENTED,
         [("search_restaurants", {})], "Pick any of these.",
     )
-    assert "contains dairy" in turn.text and "\nPick any of these.\n\nSaved **dairy**" in turn.text
+    assert "contains dairy" in turn.text and "\nPick any of these.\n\nThese are the best 5" in turn.text and "Saved **dairy**" in turn.text
     for word in ("Tikka", "349", "Veg Biryani", "Dal Tadka", "220"):
         assert word not in turn.text
     options = next(e["options"] for e in turn.events if e["type"] == "options")

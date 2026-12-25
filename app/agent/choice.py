@@ -96,6 +96,22 @@ def by_number(text: str, shown: list[list]) -> dict[int, list]:
     return {n: shown[n - 1] for n in sorted(numbers) if 1 <= n <= len(shown)}
 
 
+# "Show more", "aur dikhao". Only as the whole message: "show me more spicy ones" is a new search.
+SHOW_MORE = re.compile(
+    r"\W*(?:(?:ok|okay|yes|please|pls|can you|could you|i want to|let me|haan)\W+)*"
+    r"(?:(?:show|give|see|list|any|want|load|i want|do you have)\W+)?(?:me\W+|us\W+)?(?:some\W+|the\W+|all\W+(?:the\W+|of\W+)?|any\W+|a few\W+)?"
+    r"(?:more|rest|others?|all|them|everything|anything else|something else|what else|full (?:list|menu)|whole (?:list|menu)|remaining|(?:more|other) (?:options?|dishes|choices|ones))"
+    r"(?:\W+(?:please|pls|options?|dishes|choices|ones|of them|do you have|is there))*\W*"
+    r"|\W*(?:(?:kuch\W+)?aur|sab|saare|baa?ki(?: ke)?)(?:\W+(?:options?|dishes|bhi|kuch))*\W+(?:dikhao|dikha do|dikhaiye|batao|bataiye|hai|hain)\W*"
+    r"|\W*(?:(?:कुछ )?और|सब|सारे|बाकी)(?: भी| डिश)? (?:दिखाओ|दिखाइए|दिखा दो|बताओ|बताइए)\W*",
+    re.IGNORECASE,
+)
+
+
+def asks_for_more(text: str) -> bool:
+    return bool(SHOW_MORE.fullmatch(text.replace("’", "'")))
+
+
 def dishes_in(texts: list[str]) -> dict[str, str]:
     """Dish ids and names in earlier tool results, which are dishes the user has seen."""
     return dict(pair for text in texts for pair in DISH.findall(text or ""))

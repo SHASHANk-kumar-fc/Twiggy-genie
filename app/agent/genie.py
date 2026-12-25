@@ -24,8 +24,8 @@ from app.agent.llm import Reply, Usage
 from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, search_all, tools_for_llm
 from app.core.db import transaction
 from app.core.errors import TwiggyError
-from app.models import Chat, User, now
-from app.services import cart_service, food_search, order_service
+from app.models import Chat, Dish, User, now
+from app.services import cart_service, catalog_service, food_search, order_service, rules
 
 log = logging.getLogger("genie")
 
@@ -35,8 +35,8 @@ LIMITS = (
 )
 MAX_STEPS = 7
 KEEP_MESSAGES = 30
-RECOMMENDED = 5  # when we choose: the one we picked, and 4 others
 TOLD_TO_THE_AI = 20  # of a long list. The customer sees all of it
+RECOMMENDED = 5  # the best ones first. "Show more" brings all the others
 OPTION_FIELDS = (
     "dish_id", "name", "price", "spice_level", "eta_minutes", "rating", "your_taste",
     "over_usual_budget",
@@ -211,6 +211,23 @@ def _save(
             chat.shown_preview = shown
 
 
+def _dishes(user_id: str, ids: list[str]) -> list[dict]:
+    """Dishes from a list we made earlier. Whatever was ruled out since then is left out."""
+    with transaction() as db:
+        user = db.get(User, user_id)
+        limits = rules.limits_for(user, cart_service.lock_cart(db, user))
+        found = {d.id: d for d in db.scalars(select(Dish).where(Dish.id.in_(ids)))}
+        options = []
+        for dish in (found[i] for i in ids if i in found):
+            out = catalog_service.dish_out(dish, user, limits)
+            if out.allowed and not (limits.max_total and dish.price > limits.max_total):
+                place = {"restaurant_name": dish.restaurant.name, "restaurant_rating": dish.restaurant.rating}
+                over = bool(user.budget and not limits.max_total and dish.price > user.budget)
+                kept = {k: v for k, v in out.model_dump().items() if k in OPTION_FIELDS}
+                options.append({**place, "quantity": 1, **kept, "over_usual_budget": over})
+        return options
+
+
 def dish_options(found: list[dict], preview: dict | None, max_total: int | None) -> list[dict]:
     """The matches from a search, best and most varied first, without the dish in the preview."""
     if preview and len(preview["items"]) != 1:
@@ -279,6 +296,8 @@ async def chat(
             and (only := await run_in_threadpool(_only_order_to_cancel, user_id))
         ):
             steps = turn.start_cancelling(only)
+        elif turn.list and choice.asks_for_more(text):
+            steps = turn.show_more()
         else:
             steps = turn.think(facts, bool(answers))
         async for event in steps:
@@ -333,8 +352,14 @@ class Turn:
         self.cart = cart  # dish ids and names, before this turn
         self.seen = choice.dishes_in([m["content"] for m in messages if m["role"] == "tool"])
         self.found: list[dict] | None = None  # this turn's search or menu, all of it
-        self.list = next((m["list"] for m in reversed(messages) if m.get("list")), [])  # last on the screen
-        self.picked = choice.by_number(self.user_text, self.list)
+        newest = next((m for m in reversed(messages) if m.get("list")), {})
+        self.list = newest.get("list", [])  # everything that fitted the last search, best first
+        self.on_screen = newest.get("on_screen", 0)  # how many of them the customer has seen
+        words = self.user_text.lower()
+        self.seen |= {
+            dish_id: name for dish_id, name, *_ in self.list[: self.on_screen] if choice.base_name(name) in words
+        }
+        self.picked = choice.by_number(self.user_text, self.list[: self.on_screen])
         self.everything: list[dict] = []
         self.must_choose = False
         self.to_cancel: dict | None = None
@@ -363,8 +388,12 @@ class Turn:
     def may_add(self, args: dict) -> bool:
         in_cart = {dish_id for dish_id, _ in self.cart}
         dish_id = str(args.get("dish_id", "")).strip().upper()
-        if dish_id in {dish[0] for dish in self.picked.values()} and not choice.STOPS.search(self.user_text):
+        refused = choice.STOPS.search(self.user_text) or choice.TURNS_DOWN.search(self.user_text)
+        if dish_id in {dish[0] for dish in self.picked.values()} and not refused:
             return True
+        named = choice.base_name(self.seen.get(dish_id, "?")) in self.user_text.lower()
+        if self.picked and not named and dish_id not in in_cart:
+            return args.get("quantity") == 0  # they said "number 57", and this is another dish
         return args.get("quantity") == 0 or choice.may_add(
             self.user_text, dish_id, in_cart, self.seen, self.found
         )
@@ -475,6 +504,41 @@ class Turn:
     async def keep_order(self) -> AsyncIterator[dict]:
         """They said "ok thanks" or "confirm my order" to "cancel it?". Keeping it is safer."""
         yield self.say(self.phrase("kept"))
+
+    def best_of(self, options: list[dict], many: int) -> dict:
+        return {
+            "type": "options", "options": options[:many], "based_on": self.based_on, "first": 1,
+            "total": len(options),
+        }
+
+    @staticmethod
+    def numbered(options: list[dict], first: int) -> str:
+        return "\n".join(
+            f"{n}. {o['name']}, {o['restaurant_name']}, ₹{o['price']}" for n, o in enumerate(options, first)
+        )
+
+    def keep_list(self, options: list[dict], on_screen: int) -> None:
+        for m in self.messages:
+            m.pop("list", None)  # only the newest list can be continued
+            m.pop("on_screen", None)
+        kept = [[o["dish_id"], o["name"], o["restaurant_name"], o["price"]] for o in options]
+        self.messages[-1] |= {"list": kept, "on_screen": min(on_screen, len(kept))}
+
+    async def show_more(self) -> AsyncIterator[dict]:
+        """The rest of the last list. The AI isn't needed for that, so it costs nothing."""
+        seen, rest = self.list[: self.on_screen], self.list[self.on_screen :]
+        options = await run_in_threadpool(_dishes, self.user_id, [dish[0] for dish in rest])
+        if not options:
+            yield self.say(self.phrase("no more"))
+            return
+        yield self.say(self.phrase("rest"))
+        self.based_on = []
+        yield self.best_of(options, len(options)) | {
+            "first": len(seen) + 1, "replaces": choice.dish_to_replace(" ".join(self.typed[-3:]), self.cart),
+        }
+        self.messages[-1]["content"] += "\n\n" + self.numbered(options[:TOLD_TO_THE_AI], len(seen) + 1)
+        shown = [dict(zip(("dish_id", "name", "restaurant_name", "price"), dish, strict=True)) for dish in seen]
+        self.keep_list([*shown, *options], len(self.list))
 
     async def show_preview(self, intro: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("preview_order", {})
@@ -740,9 +804,12 @@ class Turn:
         line = await self.settle()
         if preview:
             yield self.show(preview)
-            if options := dish_options(self.found or [], preview, self.max_total)[: RECOMMENDED - 1]:
-                yield {"type": "options", "options": options, "based_on": self.based_on}
+            options = dish_options(self.found or [], preview, self.max_total)
+            if options:
+                yield self.best_of(options, RECOMMENDED - 1)
             yield self.say("\n\n" + f"{line}\n\n{self.before_the_yes(preview)}".strip())
+            if options:
+                self.keep_list(options, RECOMMENDED - 1)
             line = ""
         elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
             replaces = choice.dish_to_replace(self.user_text, self.cart)
@@ -752,22 +819,12 @@ class Turn:
                 if line:
                     yield self.say(f"\n\n{line}")
                 return
-            yield {
-                "type": "options", "options": options, "based_on": self.based_on,
-                "replaces": replaces,
-            }
+            yield self.best_of(options, RECOMMENDED) | {"replaces": replaces}
             # Saved with the chat, so "the second one" makes sense later.
-            self.messages[-1]["content"] += "\n\n" + "\n".join(
-                f"{n}. {o['name']}, {o['restaurant_name']}, ₹{o['price']}"
-                for n, o in enumerate(options[:TOLD_TO_THE_AI], 1)
-            )
-            if len(options) > TOLD_TO_THE_AI:
-                self.messages[-1]["content"] += f"\n(The customer sees {len(options)} dishes.)"
-            for m in self.messages:
-                m.pop("list", None)  # only the newest list is on the screen
-            self.messages[-1]["list"] = [
-                [o["dish_id"], o["name"], o["restaurant_name"], o["price"]] for o in options
-            ]
+            self.messages[-1]["content"] += "\n\n" + self.numbered(options[:RECOMMENDED], 1)
+            if len(options) > RECOMMENDED:
+                yield self.say("\n\n" + self.phrase("more", count=len(options)))
+            self.keep_list(options, RECOMMENDED)
         elif self.messages[-1]["role"] != "assistant":
             yield self.say("Sorry, I lost my train of thought. Could you say that again?")
         if line:
