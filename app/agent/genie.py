@@ -5,12 +5,19 @@ from collections import Counter
 from collections.abc import AsyncIterator
 
 import openai
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
-from fastapi.concurrency import run_in_threadpool
 
 from app.agent import arguments, choice, language, llm, prompt, truth
-from app.agent.consent import is_clear_yes, is_explicit, is_yes_to_cancel, may_confirm_later, only_polite, refuses
+from app.agent.consent import (
+    is_clear_yes,
+    is_explicit,
+    is_yes_to_cancel,
+    may_confirm_later,
+    only_polite,
+    refuses,
+)
 from app.agent.llm import Reply, Usage
 from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, tools_for_llm
 from app.core.db import transaction
@@ -20,7 +27,7 @@ from app.services import cart_service, food_search, order_service
 
 log = logging.getLogger("genie")
 
-LIMITS = ("allergens", "diets", "max_total", "max_eta_minutes", "raised_from", "limits_set_at")
+LIMITS = ("allergens", "avoid", "diets", "max_total", "max_eta_minutes", "raised_from", "limits_set_at")
 MAX_STEPS = 7
 KEEP_MESSAGES = 30
 OPTION_FIELDS = (
@@ -92,11 +99,14 @@ def _load(user_id: str, chat_id: str) -> tuple:
         ], about
 
 
-def _remember(user_id: str, allergies: list[str], limit: int, minutes: int) -> None:
+def _remember(
+    user_id: str, allergies: set[str], avoid: set[str], limit: int, minutes: int
+) -> None:
     with transaction() as db:
         cart = cart_service.lock_cart(db, db.get(User, user_id))
         cart_service.remember_limits(
-            cart, allergies, max_total=limit, max_eta_minutes=minutes, typed_by_user=True
+            cart, list(allergies), max_total=limit, max_eta_minutes=minutes, typed_by_user=True,
+            avoid=avoid,
         )
 
 
@@ -375,8 +385,9 @@ class Turn:
         # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
         limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
         minutes = arguments.minutes(self.user_text)
-        if limit or allergies or minutes:
-            await run_in_threadpool(_remember, self.user_id, allergies, limit, minutes)
+        avoid = set().union(*(arguments.avoided(t) for t in self.typed))  # all through this chat
+        if limit or allergies or avoid or minutes:
+            await run_in_threadpool(_remember, self.user_id, allergies, avoid, limit, minutes)
             self.about["limit"] = limit or self.about["limit"]
         for step in range(1, MAX_STEPS + 1):
             reply = Reply()

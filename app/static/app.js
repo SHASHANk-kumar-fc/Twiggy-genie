@@ -260,6 +260,10 @@ function showCart(cart) {
   ].filter(Boolean);
   if (limits.length) {
     box.append(el("p", { className: "soft", textContent: `Limits you gave Genie: ${limits.join(", ")}.` }));
+    for (const name of cart.extra_allergens) {
+      const label = `Remove "no ${name.replace("_", " ")}"`;
+      box.append(el("button", { type: "button", className: "quiet", textContent: label, onclick: () => removeAllergy(name) }));
+    }
     if (!cart.items.length) {
       box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: clearLimits }));
     }
@@ -272,7 +276,11 @@ async function emptyCart() {
   stopOldPreviews();
 }
 
-// Emptying the cart keeps allergies said in chat. Only this button removes them.
+async function removeAllergy(name) {
+  showCart(await json(`/cart/allergies/${encodeURIComponent(name)}`, "DELETE"));
+}
+
+// Emptying the cart keeps allergies said in chat. This removes all of them.
 async function clearLimits() {
   showCart(await json("/cart?clear_allergies=true", "DELETE"));
 }

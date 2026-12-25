@@ -95,7 +95,7 @@ def limits_for(user: User, cart: Cart) -> Limits:
     """The profile plus anything said in chat. A dish must pass all of it."""
     return Limits(
         diets=frozenset([user.diet, *cart.diets]),
-        allergens=frozenset(clean_allergens([*user.allergens, *cart.allergens])),
+        allergens=frozenset(clean_allergens([*user.allergens, *cart.allergens, *(cart.avoid or [])])),
         max_total=cart.max_total,
     )
 

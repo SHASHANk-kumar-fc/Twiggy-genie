@@ -2,10 +2,11 @@
 
 import pytest
 
-from app.agent.arguments import allergies, correct, minutes, order_limit
+from app.agent.arguments import correct, minutes, order_limit
 from app.agent.choice import may_add
 from app.agent.consent import is_clear_yes, is_yes_to_cancel
 from app.agent.truth import false_claim
+from tests.data import blocked_by
 from tests.test_break_genie import orders
 from tests.test_genie import genie, order_one  # noqa: F401
 
@@ -43,7 +44,7 @@ def test_a_clear_answer_cancels(text):
     ("allergic to dairy but not eggs", ["dairy"]), ("no, eggs are fine", []), ("I love milk", []),
 ])
 def test_allergies(text, found):
-    assert allergies(text) == found
+    assert blocked_by(text) == found
 
 
 @pytest.mark.parametrize(("text", "limit"), [

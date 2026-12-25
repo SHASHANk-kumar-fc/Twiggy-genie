@@ -88,6 +88,8 @@ class Cart(Base):
     # Limits mentioned in chat. They add to the profile, never replace it.
     allergens: Mapped[list[str]] = mapped_column(JSON, default=list)
     diets: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # "No eggs today". Unlike an allergy, it ends with the chat or after 3 hours.
+    avoid: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     max_total: Mapped[int | None]
     max_eta_minutes: Mapped[int | None]
     # The first limit, if an AI raised it over MCP. Going above it needs a second yes.

@@ -12,7 +12,7 @@ SMALLEST_LIMIT = 30  # "under 2" is not a price in rupees
 FOR_EACH = re.compile(r"(?<!not )\b(each|per (dish|plate|item|person)|apiece|ek ka)\b", re.IGNORECASE)
 CORRECTED = re.compile(
     r"\b(?:sorry|i mean|i meant|actually|no wait|make (?:it|that)|rather|correction|nahi)\b"
-    r"(?: (?:no|i mean|i meant|make it|under|max|it's|wait))* ?(?:rs\.? ?|₹ ?)?(\d{2,6})\b"
+    r"(?: (?:no|i mean|i meant|make it|under|max|it's|wait))* ?(?:rs\.? ?|₹ ?)?(\d{3,6})\b"
     r"(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|is|total|instead))"
 )
 PAST = re.compile(
@@ -32,7 +32,7 @@ def order_limit(text: str) -> int:
     # "My last order was under 500, today 250 max": the first part is not about this order.
     parts = re.split(r"[;!?]|,(?!\d)|\.(?!\d)|\bbut\b", text)
     limit = understand(" , ".join(p for p in parts if not PAST.search(p))).max_price
-    # "Under 300, sorry I meant 500": the second number has no "under" of its own.
+    # "Under 300, sorry I meant 500". Below 100 it is a quantity: "make it 40 please".
     if limit and (corrected := CORRECTED.findall(text.lower().replace(",", ""))):
         limit = int(corrected[-1])
     return limit if limit >= SMALLEST_LIMIT and not FOR_EACH.search(text) else 0
@@ -64,7 +64,7 @@ CLAUSE_END = re.compile(r"[.!?;\n।]|\b(?:but|however|although|lekin|magar|thou
 )
 # "No peanuts". Only words that name an allergen: "no butter" is about taste, not all dairy.
 NO_ALLERGEN = re.compile(
-    r"(?<!not )(?<!have )(?<!there is )(?<!there are )(?<!got )\b(?:no|without|avoid|zero|nothing with|(?:don't|dont|do not) (?:want|put|add|use)) (?:any )?"
+    r"(?<!not )(?<!have )(?<!there is )(?<!there are )(?<!there's )(?<!there was )(?<!got )\b(?:no|without|avoid|zero|nothing with|(?:don't|dont|do not) (?:want|put|add|use)) (?:any )?"
     r"((?:{0})s?(?:(?:, ?| or | and | ?/ ?)(?:any |no )?(?:{0})s?)*)\b"
     r"|\b({0})s?[- ]?(?:free|less)\b|\b({0})s? (?:mat|nahi)\b"
     .format("peanut|groundnut|moongfali|tree nut|nut|milk|dairy|lactose|egg|gluten|wheat|soya?|shellfish")
@@ -73,6 +73,9 @@ NO_ALLERGEN = re.compile(
 IS_A_DISH = (
     r"\s*(?:fried|rice|biryani|curry|roll|masala|dosa|noodles?|chikki|bhurji|shakes?|omelette|sandwich|soup"
     r"|chaat|bowl|salad|korma|combo|manchurian|khichdi)\b"
+)
+AFTER_IS_ELSE = (
+    rf"\s*(?:{ALLERGIC}|problem|issue|hai\b|left\b|in my|at (?:my |our |the )?(?:home|house|office|place)\b)|{IS_A_DISH}"
 )
 NO_ALLERGY_BUT = re.compile(
     rf"\b(?:not|no|never|isn't|aren't|don't have) (?:\w+ ){{0,2}}?(?:{ALLERGIC})(?: to)?(?: \w+){{0,2}}? "
@@ -83,18 +86,45 @@ JOINS = re.compile(r",|&|/|\+|:|\b(?:and|or|aur|plus|also|as well as)\b|और")
 NOT_THIS = re.compile(r"\b(?:not|except|excluding|besides)\b.*")
 
 
-def allergies(text: str) -> list[str]:
+# "Is it peanut free?" asks about a dish. "Anything peanut free?" is a wish.
+ASKS_ABOUT_A_DISH = re.compile(r"^\s*(?:so |and |but )?(?:is|are|was|does|do|has) (?:it|this|that|these|those|they|the)\b")
+# "My friend is allergic to peanuts, not me", "my colleague was allergic to egg".
+NOT_THE_EATER = re.compile(
+    rf"[^.;!?]*\b(?:{ALLERGIC})[^.;!?]*?(?:,|\band\b|\bbut\b)\s*(?:not (?:me|i|myself|us)\b|(?:i'm|i am|im) not\s*(?=$|[.,;!?]))"
+    rf"|[^.;!?,]*(?<!\bi )\bwas (?:{ALLERGIC})[^.;!?]*"
+)
+
+
+def _plain(text: str) -> str:
+    return text.lower().replace("’", "'")
+
+
+def not_eating(text: str) -> set[str]:
+    """Foods in an allergy of someone who isn't eating. The AI must not save those."""
+    return {name for part in NOT_THE_EATER.findall(_plain(text)) for name in _foods(part)[0]}
+
+
+def avoided(text: str) -> set[str]:
+    """"No eggs today", "peanut free please": for this chat, not an allergy for good."""
+    found: set[str] = set()
+    for sentence in re.split(r"[.!?;\n]", _plain(text)):
+        if ASKS_ABOUT_A_DISH.search(sentence):
+            continue
+        for match in NO_ALLERGEN.finditer(sentence):
+            if not re.match(AFTER_IS_ELSE, sentence[match.end() :]):
+                for item in JOINS.split(next(g for g in match.groups() if g)):
+                    found |= _foods(item)[0]
+    return found
+
+
+def allergies(text: str) -> set[str]:
     """"I'm not allergic to milk but I am allergic to fish, peanuts" -> peanut. Only what our data
     tracks: anything else the AI passes on, and the user is told that we can't check it.
 
     Each part of a sentence is read alone. Foods count right after "allergic to" or "can't eat",
     or right before "allergy" or "could kill me"."""
-    text = STILL_NOT.sub("not", text.lower().replace("’", "'"))
+    text = NOT_THE_EATER.sub(" ", STILL_NOT.sub("not", _plain(text)))
     found: set[str] = set()
-    for match in NO_ALLERGEN.finditer(text):
-        if not re.match(rf"\s*(?:{ALLERGIC}|problem|issue|hai\b|left\b|at home|in my)|{IS_A_DISH}", text[match.end() :]):
-            for item in JOINS.split(next(g for g in match.groups() if g)):
-                found |= _foods(item)[0]
     # "Not allergic to anything except peanuts".
     for only in NO_ALLERGY_BUT.findall(text):
         for item in JOINS.split(only):
@@ -142,7 +172,10 @@ def allergies(text: str) -> list[str]:
     if re.search(ALLERGIC, text):
         for food in re.findall(r"(\S+) (?:se|से) (?:hai|है)", text):
             found |= _foods(food)[0]
-    return sorted(found)
+    # "I'm allergic, no peanuts please".
+    if not found and re.search(ALLERGIC, NOT_ALLERGIC.sub(" ", text)):
+        found = avoided(text)
+    return found
 
 
 ORDERING = "love|enjoy|eat|fine|okay|ok|want|order|get|give|show|add|like|please|find|need|chahiye|dikhao|do|de|make|choose|pick|so"
@@ -178,6 +211,14 @@ def correct(
         was_typed = str(total) in re.findall(r"\d+", " ".join(typed).replace(",", ""))
         if not was_typed and (total == budget or (limit and total > limit)):
             del args["max_total"]
+
+    # Code already saved "no eggs today" for this chat. From the AI it would become an allergy.
+    if extra := args.get("extra_allergens"):
+        for_now = set().union(*(avoided(t) | not_eating(t) for t in typed))
+        for_now -= set().union(*(allergies(t) for t in typed))
+        args["extra_allergens"] = [e for e in extra if not _foods(str(e))[0] or _foods(str(e))[0] - for_now]
+        if not args["extra_allergens"]:
+            del args["extra_allergens"]
 
     # "A veg dinner" is about this search. Kept as a diet, it would block chicken all chat long.
     wanted = args.get("diet")

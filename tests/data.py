@@ -24,3 +24,10 @@ def find(city="Bengaluru", is_open=True, skip=(), **wanted):
         ):
             return d
     raise LookupError(wanted)
+
+
+def blocked_by(text: str) -> list[str]:
+    """What a message blocks: an allergy, or something to avoid in this chat."""
+    from app.agent.arguments import allergies, avoided
+
+    return sorted(allergies(text) | avoided(text))

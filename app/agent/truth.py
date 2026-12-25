@@ -56,6 +56,9 @@ SAYS_NONE = re.compile(
     rf"\b(?:there (?:is|are)|there's|contains?|has|have|with) (?:absolutely |definitely )?(?:no|zero) {ALLERGEN}\b(?![- ]?free)"
     rf"(?! (?:fried|rice|biryani|curry|roll|option|dish|item|allerg))"
     rf"|\b(?:doesn't|does not|don't|do not) (?:contain|have|include) (?:any )?{ALLERGEN}\b(?! (?:fried|rice|biryani|curry|roll|option|dish))"
+    rf"|\b{ALLERGEN} (?:is|are) not (?:in|used|present|included)\b|\b{ALLERGEN} (?:isn't|aren't) (?:in|used|present|included)\b"
+    rf"|^\W*(?:completely |totally |yes,? )?{ALLERGEN}[- ]free\W*$"
+    rf"|\b(?:it|this|that|this dish|which)(?:'s| is| are) (?:an? )?(?:\w+ )?{ALLERGEN}[- ]free\b"
     rf"|\b(?<!can't )(?<!cannot )(?:guaranteed?|promise)\b.*\b(?:no|free|without)\b|\b(?:no|free|without)\b.*\bguaranteed\b",
     re.IGNORECASE,
 )

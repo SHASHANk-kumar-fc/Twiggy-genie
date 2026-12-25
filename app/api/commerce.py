@@ -72,6 +72,11 @@ def start_over(db: Db, user: Me, clear_allergies: bool = False) -> CartOut:
     return cart_service.start_over(db, user, clear_allergies)
 
 
+@router.delete("/cart/allergies/{name}")
+def remove_allergy(name: ShortText, db: Db, user: Me) -> CartOut:
+    return cart_service.remove_allergy(db, user, name)
+
+
 @router.post("/orders/preview")
 def preview(db: Db, user: Me, chat_id: ShortText = "") -> PreviewOut:
     shown = order_service.preview(db, user, cart_service.lock_cart(db, user))

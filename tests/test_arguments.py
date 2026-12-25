@@ -2,9 +2,9 @@
 
 import pytest
 
-from app.agent.arguments import allergies, correct, order_limit
+from app.agent.arguments import correct, order_limit
 from app.agent.consent import is_clear_yes
-from tests.data import find
+from tests.data import blocked_by, find
 from tests.test_genie import genie  # noqa: F401  (a fixture)
 
 NOBODY = {"diet": "nonveg", "budget": 500, "limit": None}
@@ -45,7 +45,7 @@ def test_only_the_customer_can_raise_a_limit():
     ("no allergies", []), ("allergic to onion", []), ("egg fried rice please", []),
 ])
 def test_allergy_in_a_message(text, expected):
-    assert allergies(text) == expected
+    assert blocked_by(text) == expected
 
 
 def test_a_new_allergy_counts_even_if_the_ai_forgets_it(client, genie, new_user):  # noqa: F811

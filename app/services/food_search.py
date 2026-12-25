@@ -115,7 +115,7 @@ NOT_COUNTED = (
 )
 THEN_MONEY = (
     r"(?=\s*(?:$|[^\w\s]|(?:rs|rupees|rupaye|bucks|only|left|for|in|total|per|each|and|but|please|pls|today|now"
-    r"|or|with|se|ka|hai|budget)\b))"
+    r"|or|with|se|ka|hai|budget|bhai|yaar|bro|sir|ji|boss|dude|tak|mein|me)\b))"
 )
 RUPEES = r"(?:rs\.? ?|₹ ?|rupees? |rupaye )?"
 NO = (
@@ -143,7 +143,7 @@ def understand(query: str) -> Asked:
     take(rf"{NUMBER} ?(?:m|met(?:er|re)s?|km|kms|kilomet\w+|hours?|hrs?|k?cal\w*|g|kg|grams?|stars?|people)\b")
     # "Can't spend more than 300" is a highest price, and "budget 300-400" means 400.
     text = re.sub(
-        r"\b(?:can't|cant|can ?not|won't|don't want to|do not want to) (?:go|spend|pay|do)(?: anything)? "
+        r"\b(?:can't|cant|can ?not|won't|don't|dont|do not|never|shouldn't|don't want to|do not want to) (?:go|spend|pay|do)(?: anything)? "
         r"(?:more than|over|above|beyond)\b", "under", text,
     )
     text = re.sub(rf"\b(budget\D{{0,8}}){NUMBER} ?(?:-|–|to) ?(?=\d)", r"\1", text)
@@ -158,6 +158,7 @@ def understand(query: str) -> Asked:
         rf"\b(?:under|below|within|less than|(?:not|no) (?:more than|above|over)|up ?to"
         rf"|budget(?:'s| is| of)?:?) ?{RUPEES}{NUMBER}{NOT_COUNTED}"
         rf"|\b(?:at most|max|maximum|limit(?:'s| is| of)?:?) ?{RUPEES}{NUMBER}{THEN_MONEY}"
+        rf"|\b(?:mere|mera|hamare|humare) (?:paas|budget) (?:sirf |bas |only )?{RUPEES}{NUMBER}{THEN_MONEY}"
         rf"|\bi (?:only )?have(?: only)? ?{RUPEES}{NUMBER}(?=\s*(?:$|[^\w\s]|rs\b|rupees|rupaye|bucks|only|left|to spend))"
         rf"|{NUMBER} ?{RUPEES}(?:ke andar|max(?:imum)?\b|or (?:less|under|below)\b|tops\b|at most|se kam|se niche|se neeche|se (?:zyada|jyada|upar) (?:nahi\w*|mat)|tak\b|के अंदर|से कम|तक)"
     ):

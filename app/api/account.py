@@ -5,7 +5,14 @@ from fastapi import APIRouter, Depends
 from app.core.db import Db
 from app.core.security import RateLimit, bearer_token, current_user
 from app.models import User
-from app.schemas.user import EvalProfile, LoginIn, ProfileIn, ProfileOut, SignupIn, TokenOut
+from app.schemas.user import (
+    EvalProfile,
+    LoginIn,
+    ProfileIn,
+    ProfileOut,
+    SignupIn,
+    TokenOut,
+)
 from app.services import auth_service
 
 router = APIRouter(prefix="/api")

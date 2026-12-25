@@ -11,14 +11,13 @@ import pytest
 from sqlalchemy import inspect
 from sqlalchemy import text as sql
 
-from app.agent.arguments import allergies
-from app.agent.genie import MAX_STEPS
 from app.agent import llm
+from app.agent.genie import MAX_STEPS
 from app.core.db import engine, transaction
 from app.models import Cart
 from app.seed import add_new_columns
 from app.services.auth_service import user_id_for_token
-from tests.data import DISHES, RESTAURANTS, find
+from tests.data import DISHES, RESTAURANTS, blocked_by, find
 from tests.test_genie import genie, order_one  # noqa: F401
 
 PEANUT = find(has="peanut")["id"]
@@ -262,7 +261,7 @@ def test_a_limit_the_customer_types_is_not_questioned_again(genie, new_user):
     ("extra paneer please", []), ("koi problem nahi", []),
 ])
 def test_allergies_said_in_other_words(text, found):
-    assert allergies(text) == found
+    assert blocked_by(text) == found
 
 
 def test_an_older_database_gets_the_new_columns():

@@ -36,27 +36,30 @@ def contents(cart: Cart) -> str:
     return f"{items} from {cart.items[0].dish.restaurant.name}" if items else ""
 
 
-def forget_limits(cart: Cart) -> None:
+def forget_limits(cart: Cart, same_chat: bool = False) -> None:
     """The price, time and diet were for one meal. An allergy is about a person, so it stays until
-    the user presses "Clear these limits"."""
+    the user removes it. "No eggs today" stays for as long as the same chat goes on."""
     cart.replaced = None
     cart.diets = []
     cart.max_total = cart.max_eta_minutes = cart.raised_from = None
-    cart.limits_set_at = None
+    if not (same_chat and cart.avoid):
+        cart.avoid = cart.limits_set_at = None
 
 
 def remember_limits(
     cart: Cart, extra_allergens: list[str], diet: str = "", max_total: int = 0,
-    max_eta_minutes: int = 0, typed_by_user: bool = False,
+    max_eta_minutes: int = 0, typed_by_user: bool = False, avoid: set[str] = frozenset(),
 ) -> None:
     """Saves limits said in chat, so they still apply if the AI forgets them."""
     said = rules.clean_allergens(extra_allergens)
-    if not (said or diet or max_total or max_eta_minutes):
+    if not (said or diet or max_total or max_eta_minutes or avoid):
         return
     allergens = sorted({*cart.allergens, *said})
     if len(allergens) > MAX_ALLERGIES:
         raise TwiggyError("TOO_MANY_ALLERGIES", f"At most {MAX_ALLERGIES} allergies.", 422)
     cart.allergens = allergens
+    if avoid:
+        cart.avoid = sorted({*(cart.avoid or []), *avoid})
     cart.diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
     if typed_by_user and max_total:
         cart.raised_from = None
@@ -88,7 +91,7 @@ def cart_out(cart: Cart, user: User) -> CartOut:
         total=sum(i.line_total for i in items),
         eta_minutes=max((eta(i.dish, user) for i in cart.items), default=None),
         max_total=cart.max_total,
-        extra_allergens=cart.allergens,
+        extra_allergens=sorted({*cart.allergens, *(cart.avoid or [])}),
         extra_diets=cart.diets,
         cannot_check=limits.untracked,
     )
@@ -125,7 +128,8 @@ def set_item(
         raise TwiggyError(
             "DISH_BLOCKED",
             f"{dish.name} {' and '.join(reasons)}. It can't be added. To offer "
-            "something else, search again without this dish's name.",
+            "something else, search again without this dish's name. If the user says an allergy from "
+            "this or an earlier chat is wrong, they can remove it in the cart on the Twiggy website.",
         )
     if cart.items and cart.items[0].dish.restaurant_id != dish.restaurant_id:
         if not replace_cart:
@@ -150,10 +154,19 @@ def set_item(
     return cart_out(cart, user)
 
 
+def remove_allergy(db: Session, user: User, name: str) -> CartOut:
+    """Only the website calls this. An AI has no tool for it, so it can't argue an allergy away."""
+    cart = lock_cart(db, user)
+    cart.allergens = [a for a in cart.allergens if a != name]
+    cart.avoid = [a for a in cart.avoid or [] if a != name] or None
+    db.flush()
+    return cart_out(cart, user)
+
+
 def start_over(db: Session, user: User, clear_allergies: bool) -> CartOut:
     cart = lock_cart(db, user)
     cart.items.clear()
-    forget_limits(cart)
+    forget_limits(cart, same_chat=not clear_allergies)
     if clear_allergies:
         cart.allergens = []
     db.flush()

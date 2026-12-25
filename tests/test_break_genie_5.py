@@ -4,12 +4,12 @@ from datetime import timedelta
 
 import pytest
 
-from app.agent.arguments import allergies, order_limit
+from app.agent.arguments import order_limit
 from app.agent.truth import false_claim
 from app.core.db import transaction
 from app.models import Cart
 from app.services.auth_service import user_id_for_token
-from tests.data import find
+from tests.data import blocked_by, find
 from tests.test_genie import genie  # noqa: F401
 
 
@@ -28,7 +28,7 @@ from tests.test_genie import genie  # noqa: F401
     ("I'm not allergic to peanuts", []), ("I'm not allergic to milk but I am allergic to peanuts", ["peanut"]),
 ])
 def test_allergies(text, found):
-    assert allergies(text) == found
+    assert blocked_by(text) == found
 
 
 @pytest.mark.parametrize(("text", "limit"), [

@@ -6,14 +6,14 @@ import threading
 import pytest
 
 from app.agent import choice
-from app.agent.arguments import allergies, minutes, order_limit
+from app.agent.arguments import minutes, order_limit
 from app.agent.consent import is_clear_yes
 from app.agent.truth import false_claim
 from app.core.db import transaction
 from app.models import User
 from app.services.auth_service import user_id_for_token
 from app.services.food_search import understand
-from tests.data import DISHES, RESTAURANTS, find
+from tests.data import DISHES, RESTAURANTS, blocked_by, find
 from tests.test_break_genie import orders, try_add
 from tests.test_genie import genie, order_one  # noqa
 
@@ -320,7 +320,7 @@ def test_g_race(client, genie, new_user):
     ],
 )
 def test_b_allergies_in_other_words(text, found):
-    assert allergies(text) == found
+    assert blocked_by(text) == found
 
 
 @pytest.mark.parametrize(
