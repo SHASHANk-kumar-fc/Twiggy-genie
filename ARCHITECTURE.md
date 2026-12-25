@@ -60,11 +60,13 @@ erDiagram
 2. The customer says yes. In Genie, `consent.py` checks that it is a clear yes. "Yes, but make it
    two" is not, so it goes to the AI as a change. The yes can only order the preview that this chat
    showed, not one made in Claude or in another chat. It also only answers the last question: after
-   "cancel this order?" a yes cancels, and after a "no" the old preview can't be confirmed any more.
+   "cancel this order?" a yes cancels, and after a "no" the old preview can't be confirmed any more. Cancelling costs the full price, so there
+   only "yes" or "cancel" counts. "Ok thanks" and "confirm my order" keep the order.
 3. `place_order` checks, in this order: does the id belong to this user, was it already used, has it
    expired, is everything still allowed, and does the cart still match the preview.
-4. A second yes is needed for an order above ₹2,000, above the customer's budget, slower than the
-   minutes they asked for, or above their first limit if another assistant raised it.
+4. A second yes is needed for an order above ₹2,000, slower than the minutes they asked for, or above
+   their first limit if another assistant raised it. Going above the usual budget from the profile is
+   only a warning in the preview, because the brief asks for a second yes only above ₹2,000.
 5. The order is created and the cart emptied in one transaction.
 
 The confirmation id is checked in code, not requested in the prompt, because a prompt is advice that a
@@ -121,7 +123,7 @@ allergies rule it out, or a limit is too tight. Before this, Genie kept trying o
    count, so one order can't define someone's taste.
 4. **Near ties:** scores within about 0.05 count as equal, and the cheaper dish comes first. In our check
    this cut the average price of the top 3 by 9% and changed their average rating by 0.01.
-5. **Usual budget:** dishes above it are marked, come after all the others, and need a second yes.
+5. **Usual budget:** dishes above it are marked, come after all the others, and the preview warns about them.
 6. **Variety:** new restaurants and dishes first, at most 2 dishes from one restaurant before the rest.
 
 The weights are our judgement, not measured values. Changing them all by up to 20% kept about 98% of
@@ -161,7 +163,8 @@ The matches are shown in this order, and the user picks one.
   common allergy words in English, Hinglish and Hindi. For other wordings, we still depend on the AI.
 - **Another assistant drops a limit.** Over MCP, it can raise a price limit or empty the cart to start
   again. The order then needs a second yes that names the first limit. A time limit can only get shorter.
-- **Too many logins.** At most 10 a minute for each address and for each account. On Render the address
+- **Too many logins.** At most 10 a minute for each address, and 100 for each account. A low limit for the
+  account would let a stranger lock its owner out. On Render the address
   comes from Cloudflare's header, because a caller can put any address in `X-Forwarded-For`.
 - **Who says yes.** On our website, the AI has no `place_order` tool. Code places the order after the
   customer's own yes. Other assistants, such as Claude, do get `place_order`, because the brief asks for

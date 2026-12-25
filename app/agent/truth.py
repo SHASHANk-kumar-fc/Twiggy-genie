@@ -19,7 +19,7 @@ PLACED = "proof that an order was placed"
 CANCELLED = "proof that an order was cancelled"
 STATUS = "that order status. Call track_order to see the real one"
 SPICE_SCALE = "that spice scale. It goes from 0 to 5"
-SAFE = "proof that the food is safe. Say only whether the allergen is listed"
+SAFE = "proof that the food is safe or free of an allergen. Say only whether the allergen is listed"
 # What code says if the AI makes the same claim twice.
 CLAIMS = {
     PLACED: "I haven't placed a new order. **Orders**, at the top, shows every order and its status.",
@@ -33,6 +33,8 @@ NOT_A_CLAIM = re.compile(
     re.IGNORECASE,
 )
 SAYS_PLACED = re.compile(
+    r"^\W*((great|done|okay|ok|sure|perfect|all set)\W+)?(your )?(order )?(placed|confirmed|ordered)\b"
+    r"|\bgone ahead and (placed|ordered|confirmed)\b|"
     r"\border\b.{0,30}\b(has been|have been|is|was|been|got)( now| just| successfully| already)* "
     r"(placed|confirmed)|\b(i|we)('ve| have)?( now| just| successfully)* "
     r"(placed|confirmed|ordered)\b|\border\b.{0,20}\b(ho gaya|ho gya|kar diya|laga diya)\b"
@@ -40,6 +42,7 @@ SAYS_PLACED = re.compile(
     re.IGNORECASE,
 )
 SAYS_CANCELLED = re.compile(
+    r"\bgone ahead and cancell?ed\b|^\W*(order )?cancell?ed\b|"
     r"\b(has been|have been|is|was|been|got|i|we|i've|we've|have)( now| just| successfully| already)* "
     r"cancell?ed\b|\bcancel (ho gaya|ho gya|kar diya)\b|(कैंसल|रद्द).{0,5}(हो गया|कर दिया)",
     re.IGNORECASE,
@@ -47,6 +50,12 @@ SAYS_CANCELLED = re.compile(
 SAYS_SAFE = re.compile(r"\bsafe\b|\ballergen[- ]free\b|\bsurakshit\b|सुरक्षित", re.IGNORECASE)
 
 
+PROMISES = re.compile(
+    r"\b(completely|totally|100%|fully|entirely|absolutely|guaranteed)[^.]{0,25}[- ]free\b"
+    r"|\b(won't|will not|doesn't|does not|shouldn't|can't|cannot) (trigger|cause|affect|bother|harm|hurt)\b(?=.*(allerg|reaction|\byou\b))"
+    r"|\b(no|zero) (risk|traces?|danger)\b|\bfree (from|of) (any |all )?(traces|allergens)\b",
+    re.IGNORECASE,
+)
 # What Genie may only say if a tool returned that status in this turn.
 SAYS_STATUS = {
     "OUT_FOR_DELIVERY": re.compile(r"\bon (its|the|your|their) way\b|\bout for delivery\b", re.IGNORECASE),
@@ -59,6 +68,8 @@ SPICE_OF = re.compile(r"\b\d ?(?:/|out of|of) ?(\d+)\b", re.IGNORECASE)
 def false_claim(sentence: str, results: str) -> str | None:
     """`results` is what the tools returned in this turn. Only code places and cancels orders, so
     the AI may only speak about an order that it has just looked up."""
+    if PROMISES.search(sentence.replace("’", "'")):
+        return SAFE
     if re.search(r"spic|teekha|hot", sentence, re.IGNORECASE):
         if any(top != "5" for top in SPICE_OF.findall(sentence)):
             return SPICE_SCALE

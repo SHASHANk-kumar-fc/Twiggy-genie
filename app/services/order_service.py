@@ -72,8 +72,6 @@ def _reasons_to_ask_again(cart: Cart, user: User) -> list[str]:
     reasons = []
     if total > ASK_AGAIN_ABOVE:
         reasons.append(f"The total is ₹{total}, above ₹{ASK_AGAIN_ABOVE:,}.")
-    if user.budget and total > user.budget:
-        reasons.append(f"The total is ₹{total}, above your usual budget of ₹{user.budget}.")
     if cart.raised_from and total > cart.raised_from:
         reasons.append(f"The total is ₹{total}, but the first limit was ₹{cart.raised_from}.")
     minutes = cart_out(cart, user).eta_minutes
@@ -82,6 +80,14 @@ def _reasons_to_ask_again(cart: Cart, user: User) -> list[str]:
             f"It takes about {minutes} minutes, more than the {cart.max_eta_minutes} you asked for."
         )
     return reasons
+
+
+def _warnings(cart: Cart, user: User) -> list[str]:
+    """The usual budget is a habit, not a limit. The user reads this before their one yes."""
+    total = cart_out(cart, user).total
+    if user.budget and total > user.budget:
+        return [f"The total is ₹{total}, above your usual budget of ₹{user.budget}."]
+    return []
 
 
 def preview(db: Session, user: User, cart: Cart) -> PreviewOut:
@@ -105,6 +111,7 @@ def preview(db: Session, user: User, cart: Cart) -> PreviewOut:
         delivery_address=snapshot["address"],
         eta_minutes=view.eta_minutes,
         needs_second_yes=_reasons_to_ask_again(cart, user),
+        warnings=_warnings(cart, user),
         cannot_check=view.cannot_check,
         cancel_policy=CANCEL_POLICY,
     )

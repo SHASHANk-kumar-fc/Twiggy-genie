@@ -10,7 +10,8 @@ from app.services import auth_service
 
 router = APIRouter(prefix="/api")
 Me = Annotated[User, Depends(current_user)]
-logins_per_account = RateLimit(10)
+# High, or a stranger could lock someone out with a few wrong passwords.
+logins_per_account = RateLimit(100)
 
 
 def profile_out(user: User) -> ProfileOut:

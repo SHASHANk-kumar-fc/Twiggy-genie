@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from fastapi.concurrency import run_in_threadpool
 
 from app.agent import arguments, choice, language, llm, prompt, truth
-from app.agent.consent import is_clear_yes, is_explicit, is_yes_to_cancel, may_confirm_later, refuses
+from app.agent.consent import is_clear_yes, is_explicit, is_yes_to_cancel, may_confirm_later, only_polite, refuses
 from app.agent.llm import Reply, Usage
 from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, tools_for_llm
 from app.core.db import transaction
@@ -188,6 +188,8 @@ async def chat(
         # question, so a yes to "cancel it?" can never place another order.
         if cancelling and awaiting_yes and is_yes_to_cancel(text):
             steps = turn.cancel(cancelling)
+        elif cancelling and awaiting_yes and only_polite(text):
+            steps = turn.keep_order()
         elif is_clear_yes(text) and not cancelling and (awaiting_yes or is_explicit(text)):
             if not awaiting_yes and not may_confirm_later(text, last_reply):
                 turn.shown = None  # so it shows the order again and asks, instead of placing it
@@ -330,11 +332,19 @@ class Turn:
         else:
             yield self.say(f"I couldn't cancel it. {result['message']}")
 
+    async def keep_order(self) -> AsyncIterator[dict]:
+        """They said "ok thanks" or "confirm my order" to "cancel it?". Keeping it is safer."""
+        yield self.say(
+            "I kept your order. Nothing was cancelled. If you do want to cancel it, "
+            "say **cancel my order**."
+        )
+
     async def show_preview(self, intro: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("preview_order", {})
         yield event
         if worked:
             yield self.show(result)
+            intro = " ".join([intro, *result["warnings"]])
             yield self.say(f"{intro} Say **yes** to place it, or tell me what to change.")
         elif result["error"] == "CART_EMPTY":
             yield self.say("Your cart is empty. What would you like to eat?")
@@ -488,7 +498,8 @@ class Turn:
             yield self.show(preview)
             if options := dish_options(self.found or [], preview, self.max_total):
                 yield {"type": "options", "options": options, "based_on": self.based_on}
-            yield self.say("\n\nSay **yes** to place this order, or tell me what to change.")
+            warnings = "".join(f"{w} " for w in preview["warnings"])
+            yield self.say(f"\n\n{warnings}Say **yes** to place this order, or tell me what to change.")
         elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
             replaces = choice.dish_to_replace(self.user_text, self.cart)
             options = dish_options(self.found or [], None, None)

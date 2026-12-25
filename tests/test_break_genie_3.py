@@ -359,7 +359,7 @@ def test_a_signs_that_make_a_yes_unclear(text):
 
 
 @pytest.mark.parametrize(
-    "text", ["yes :)", "yes!!", "Yes, please.", "ok… thanks", "yes 👍🏽", "haan ji 🙏"]
+    "text", ["yes :)", "yes!!", "Yes, please.", "yes thanks 🙂", "yes 👍🏽", "haan ji 🙏"]
 )
 def test_a_friendly_signs_are_fine(text):
     assert is_clear_yes(text)

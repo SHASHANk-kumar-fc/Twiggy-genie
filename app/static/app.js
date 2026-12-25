@@ -375,6 +375,7 @@ function showPreview(preview) {
     lines(preview.items, (item) => el("span", { textContent: `${item.quantity} × ${rupees(item.price)}` })),
     total(preview.total),
     el("p", { className: "soft", textContent: `To ${preview.delivery_address}, in about ${preview.eta_minutes} minutes` }),
+    ...preview.warnings.map((text) => el("p", { className: "error", textContent: text })),
     preview.cannot_check.length
       ? el("p", { className: "error", textContent: `We can't check these allergies: ${preview.cannot_check.join(", ")}. Ask the restaurant.` })
       : null,

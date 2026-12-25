@@ -126,11 +126,18 @@ def understand(query: str) -> Asked:
         text = re.sub(pattern, " ", text)
         return found
 
+    take(rf"{NUMBER} ?min\w* (?:ago|late|pehle|back|since)\b")
     if found := take(rf"{NUMBER} ?min(?:s|ute|utes)?\b"):
         asked.max_eta_minutes = int(found[-1])
     elif found := take(rf"\b(?:deliver\w*|reach\w*|arriv\w*|here) (?:it )?(?:in|within|under) {NUMBER}\b"):
         asked.max_eta_minutes = int(found[-1])
     take(rf"{NUMBER} ?(?:m|met(?:er|re)s?|km|kms|kilomet\w+|hours?|hrs?|k?cal\w*|g|kg|grams?|stars?|people)\b")
+    # "Can't spend more than 300" is a highest price, and "budget 300-400" means 400.
+    text = re.sub(
+        r"\b(?:can't|cant|can ?not|won't|don't want to|do not want to) (?:go|spend|pay|do)(?: anything)? "
+        r"(?:more than|over|above|beyond)\b", "under", text,
+    )
+    text = re.sub(rf"\b(budget\D{{0,8}}){NUMBER} ?(?:-|–|to) ?(?=\d)", r"\1", text)
     # "Not less than 300" is a lowest price. It has to be read before "less than 300".
     if found := take(
         rf"\b(?:(?:not|no|nothing|never) (?:less than|under|below|cheaper than)|at ?least|minimum|"
@@ -139,9 +146,9 @@ def understand(query: str) -> Asked:
     ):
         asked.min_price = int(found[-1])
     if found := take(
-        rf"\b(?:under|below|within|less than|(?:not|no) (?:more than|above|over)|max|maximum|up ?to"
-        rf"|budget(?: is| of)?) ?{RUPEES}{NUMBER}"
-        rf"|{NUMBER} ?{RUPEES}(?:ke andar|se kam|se (?:zyada|jyada|upar) (?:nahi\w*|mat)|tak\b|के अंदर|से कम|तक)"
+        rf"\b(?:under|below|within|less than|(?:not|no) (?:more than|above|over)|at most|max|maximum|up ?to"
+        rf"|(?:budget|limit)(?:'s| is| of)?:?|i (?:only )?have(?: only)?) ?{RUPEES}{NUMBER}"
+        rf"|{NUMBER} ?{RUPEES}(?:ke andar|max(?:imum)?\b|or (?:less|under|below)\b|tops\b|at most|se kam|se niche|se neeche|se (?:zyada|jyada|upar) (?:nahi\w*|mat)|tak\b|के अंदर|से कम|तक)"
     ):
         asked.max_price = int(found[-1])  # "under 500, no wait, under 300" means 300
     hot, sweet = "spicy|spice|teekha|teekhi|tikha|masaledar", "sweets?|desserts?|meetha|mithai"

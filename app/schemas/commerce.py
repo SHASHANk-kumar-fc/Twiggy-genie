@@ -91,6 +91,7 @@ class PreviewOut(BaseModel):
     total: int
     delivery_address: str
     eta_minutes: int
+    warnings: list[str] = Field(description="Tell the user this before asking for their yes")
     needs_second_yes: list[str] = Field(
         description="Why we will ask the user a second time, for example a total above ₹2,000"
     )

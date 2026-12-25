@@ -106,11 +106,13 @@ def test_large_order_needs_a_second_yes(new_user):
     assert user("place_order", confirmation_id=cid, second_yes=True)["result"] == "placed"
 
 
-def test_over_the_usual_budget_needs_a_second_yes(new_user):
+def test_over_the_usual_budget_is_a_warning_not_a_second_yes(new_user):
+    """The brief asks for a second yes only above ₹2,000."""
     user = new_user(budget=300)
     cid = preview(user)
-    assert "usual budget" in user("place_order", confirmation_id=cid)["message"]
-    assert user("place_order", confirmation_id=cid, second_yes=True)["result"] == "placed"
+    shown = user("preview_order")
+    assert "usual budget" in shown["warnings"][0] and shown["needs_second_yes"] == []
+    assert user("place_order", confirmation_id=cid)["result"] == "placed"
 
 
 def test_exactly_2000_does_not_ask_again(new_user, monkeypatch):

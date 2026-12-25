@@ -7,7 +7,7 @@ import re
 # The user hands the choice to Genie, or asks for something they had before.
 LEAVES_IT_TO_US = re.compile(
     r"\byou (choose|pick|decide)|\byour (choice|pick)|\bsurprise me|\bwhatever\b(?! you do)"
-    r"|\bbest (one|option)|\bkuch bhi\b|\b(tum|tumhi|aap) (chuno|choose|decide)"
+    r"|\bbest (one|option)|\b(pick|choose|get me|order|give me) anything\b|\bkuch bhi\b|\b(tum|tumhi|aap) (chuno|choose|decide)"
     r"|\b(same|again|usual|repeat|wahi)\b|\bphir se\b|\blast (order|time)",
     re.IGNORECASE,
 )
@@ -16,13 +16,20 @@ PICKS_ONE = re.compile(
     r"|\b(pehla|pehli|pehle|dusra|dusri|doosra|doosri|teesra|teesri|wala|wali)\b|#?\b[1-9]\b",
     re.IGNORECASE,
 )
-# "Don't add anything", "the first one is too costly".
-SAYS_NO = re.compile(
-    r"\b(don'?t|do not|never|mat) (add|order|pick|choose|buy|get|put|take|want)\b|\bnot (the|that|this)\b"
-    r"|\btoo (costly|expensive|much|spicy|sweet|heavy|far|slow)\b|\b(costly|mehn?ga|mahan?ga|skip)\b"
-    r"|\b(add|order) (mat|nahi)\b|\b(wala|wali|one) nahi\b",
+# "Don't add anything" always wins, even beside "you choose".
+STOPS = re.compile(
+    r"\b(don'?t|do not|never|mat) (add|order|buy|get|put|choose|pick) (anything|any|it|this|that|yet|for me|now)\b"
+    r"|\b(don'?t|do not) (you )?(choose|pick|decide)\b|\b(add|order) (mat|nahi)\b",
     re.IGNORECASE,
 )
+# "The first one is too costly" turns a dish down. Only that part of the message, though:
+# "the first one is too far, give me the second one" still picks one.
+TURNS_DOWN = re.compile(
+    r"\bnot (the|that|this)\b|(?<!not )(?<!nothing )\btoo (costly|expensive|much|spicy|sweet|heavy|far|slow)\b"
+    r"|\b(costly|mehn?ga|mahan?ga|skip|don'?t (want|like))\b|\b(wala|wali|one) nahi\b",
+    re.IGNORECASE,
+)
+PARTS = re.compile(r"[,.;!?\n]|\b(?:but|and|so|lekin)\b", re.IGNORECASE)
 SWAPS = re.compile(
     r"\b(swap|replace|instead|change|exchange|badal|badlo|jagah)\b", re.IGNORECASE
 )
@@ -45,10 +52,20 @@ def may_add(
     text = text.replace("’", "'")
     if dish_id in in_cart:
         return True
-    if SAYS_NO.search(text) and not SWAPS.search(text):
+    if STOPS.search(text):
         return False
     if LEAVES_IT_TO_US.search(text):
         return True
+    if TURNS_DOWN.search(text) and not SWAPS.search(text):
+        # The last word counts: "the second one looks good, but too costly" is a no.
+        picked = False
+        for part in PARTS.split(text):
+            if TURNS_DOWN.search(part):
+                picked = False
+            elif PICKS_ONE.search(part) or base_name(seen.get(dish_id, "?")) in part.lower():
+                picked = True
+        if not picked:
+            return False
     words = text.lower()
     if found is None:
         return dish_id in seen

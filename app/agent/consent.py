@@ -13,10 +13,13 @@ HARMLESS = {
     "just", "hai", "kar", "karo", "kardo", "dijiye", "thanks", "thank", "you", "cool",
     "great", "good", "and", "है", "करो", "दीजिए", "ऑर्डर",
 }
+# "ok" is also said to end a chat. Beside a polite word, or to a cancel question, it isn't enough.
+WEAK = {"ok", "okay", "sure", "yeah", "theek", "thik", "ठीक", "confirm", "confirmed", "proceed"}
+POLITE = {"thanks", "thank", "you", "great", "good", "cool"}
 # Hindi vowel signs are not letters to `re`, so its words need their own pattern.
 WORD = re.compile(r"[\u0900-\u0963\u0966-\u097f]+|[^\W_]+")
 # Everything else that may appear. Any other sign, such as 👎, "?" or ":(", makes it unclear.
-FRIENDLY = re.compile(r"[\s.,।…'\-]|:\)|(?<=\w)!+|[👍👌✅🙏🙂😊😀❤🏻🏼🏽🏾🏿\ufe0f\u200d]")
+FRIENDLY = re.compile(r"[\s,।'\-]|(?<!\.)\.(?!\.)|:\)|(?<=\w)!+|[👍👌✅🙏🙂😊😀❤🏻🏼🏽🏾🏿\ufe0f\u200d]")
 REFUSES = re.compile(
     r"\b(no|nope|nah|nahi|nahin|mat|not|never ?mind|don'?t|dont|cancel|stop|wait|leave it|forget it"
     r"|rehne do)\b|नहीं|मत",
@@ -47,7 +50,11 @@ def is_clear_yes(text: str) -> bool:
         return False
     if sum(w in ("ha", "haa") for w in words) > 1:  # "ha ha" is laughter; one "ha" is a yes
         return False
-    return bool(set(words) & YES) or is_explicit(text)
+    if is_explicit(text):
+        return True
+    said = set(words) & YES
+    # "yeah sure, great, thanks" may be the end of the chat, or a joke.
+    return bool(said - WEAK if POLITE & set(words) else said)
 
 
 def is_explicit(text: str) -> bool:
@@ -69,9 +76,18 @@ def may_confirm_later(text: str, last_reply: str) -> bool:
 
 
 def is_yes_to_cancel(text: str) -> bool:
-    """The answer to "cancel this order?". "yes, cancel it" and "cancel it" both count."""
-    rest = re.sub(r"\bcancel\b", "confirm", text, flags=re.IGNORECASE)
-    return "place" not in _words(text) and is_clear_yes(rest)
+    """The answer to "cancel this order?". It costs the full price, so only "yes" itself or the
+    word "cancel" counts. "Ok thanks" and "confirm my order" keep the order."""
+    words = set(_words(text))
+    if "cancel" in words:
+        return "place" not in words and is_clear_yes(re.sub(r"(?i)\bcancel\b", "confirm", text))
+    return is_clear_yes(text) and bool(words & (YES - WEAK)) and not words & {"order", "ऑर्डर", "place"}
+
+
+def only_polite(text: str) -> bool:
+    """"Ok thanks", "great": no wish of its own, so it changes nothing."""
+    words = _words(text)
+    return bool(words) and "?" not in text and all(w in YES | HARMLESS for w in words)
 
 
 def refuses(text: str) -> bool:

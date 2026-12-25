@@ -10,6 +10,10 @@ from app.services.food_search import understand
 
 SMALLEST_LIMIT = 30  # "under 2" is not a price in rupees
 FOR_EACH = re.compile(r"(?<!not )\b(each|per (dish|plate|item|person)|apiece|ek ka)\b", re.IGNORECASE)
+PAST = re.compile(
+    r"\b(last (order|time|week|month)|previous\w*|yesterday|earlier|used to|usually|pichl\w+)\b",
+    re.IGNORECASE,
+)
 # Words that show the customer speaks about themselves or someone's rule, not about one dish.
 FOLLOWS_A_DIET = re.compile(
     r"\b(i am|i'm|im|i follow|we|we're|main|hum|hoon|hun|pure|strict(ly)?|always|only)\b"
@@ -20,7 +24,9 @@ FOLLOWS_A_DIET = re.compile(
 
 def order_limit(text: str) -> int:
     """"one dosa under 400" -> 400. 0 if there is none, or if it is for each dish."""
-    limit = understand(text).max_price
+    # "My last order was under 500, today 250 max": the first part is not about this order.
+    parts = re.split(r"[;!?]|,(?!\d)|\.(?!\d)|\bbut\b", text)
+    limit = understand(" , ".join(p for p in parts if not PAST.search(p))).max_price
     return limit if limit >= SMALLEST_LIMIT and not FOR_EACH.search(text) else 0
 
 
@@ -30,17 +36,31 @@ def minutes(text: str) -> int:
     return understand(text).max_eta_minutes if said else 0
 
 
-ALLERGIC = r"(?:al+er+g|allegr|elerg|alarg)\w*|एलर्जी|intoleran\w*|anaphyla\w*"
+ALLERGIC = r"(?:al+er+g|allegr|elerg|alarg)\w*|एलर्जी|react(?:ion)?s?(?: badly| severely)?(?= to\b)|intoleran\w*|anaphyla\w*"
 CANT_EAT = r"(?:can ?not|can'?t|cant|must not|mustn't|not allowed to) (?:eat|have|digest|tolerate)"
 HARMS_ME = (
-    r"(?:could|can|would|will|may|might) (?:kill|hurt|harm) (?:me|us|him|her|them|my (?!hunger|appetite))|kills? me|makes? me (?:sick|ill)"
+    r"(?:could|can|would|will|may|might) (?:kill|hurt|harm) (?:me|us|him|her|them|my (?!hunger|appetite))|kills? me|makes? me (?:sick|ill|swell|itch\w*)"
+    r"|gives? me (?:an? )?(?:\w+ )?(?:hives|rash\w*|reactions?|itch\w*|allerg\w*)"
     r"|(?:se|से) (?:dikkat|problem|pareshani|दिक्कत|परेशानी)"
 )
 NOT_ALLERGIC = re.compile(
-    rf"\b(?:not|no|never|without|isn't|aren't|don't have) (?:\w+ ){{0,2}}?(?:{ALLERGIC})"
-    rf"|(?:{ALLERGIC}) (?:nahi|nahin|नहीं)"
+    rf"\b(?:not|no|never|without|isn't|aren't|don't have) (?:\w+ ){{0,2}}?(?:{ALLERGIC})(?: to\b[^,]*)?"
+    rf"|(?:\S+ (?:se |से ))?(?:{ALLERGIC}) (?:nahi|nahin|नहीं)"
 )
-CLAUSE_END = re.compile(r"[.!?;\n।]|\b(?:but|however|although|lekin|magar|though)\b|लेकिन|मगर")
+# In "not that I'm allergic to milk", the "I'm" must not start a new part.
+STILL_NOT = re.compile(r"\b(?:don't think|not sure|not that|not saying|doesn't mean|if) (?:i'm|i am|im)\b")
+CLAUSE_END = re.compile(r"[.!?;\n।]|\b(?:but|however|although|lekin|magar|though)\b|लेकिन|मगर"
+    # "I'm not allergic to milk, I'm allergic to peanuts", "to peanuts and not to milk"
+    r"|\b(?=(?:i'm|i am|im|he's|he is|she's|she is|we're|we are)\b)|,\s*(?=my\b)"
+    r"|(?:,|\band\b|&)\s*(?=(?:not|never|no)\b)"
+)
+# "No peanuts". Only words that name an allergen: "no butter" is about taste, not all dairy.
+NO_ALLERGEN = re.compile(
+    r"\b(?:no|without|avoid|zero|nothing with|(?:don't|dont|do not) (?:want|put|add|use)) (?:any )?"
+    r"((?:{0})s?(?:(?:, ?| or | and | ?/ ?)(?:any |no )?(?:{0})s?)*)\b"
+    r"|\b({0})s?[- ]?(?:free|less)\b|\b({0})s? (?:mat|nahi)\b"
+    .format("peanut|groundnut|moongfali|tree nut|nut|milk|dairy|lactose|egg|gluten|wheat|soya?|shellfish")
+)
 JOINS = re.compile(r",|&|/|\+|:|\b(?:and|or|aur|plus|also|as well as)\b|और")
 NOT_THIS = re.compile(r"\b(?:not|except|excluding|besides)\b.*")
 
@@ -51,10 +71,15 @@ def allergies(text: str) -> list[str]:
 
     Each part of a sentence is read alone. Foods count right after "allergic to" or "can't eat",
     or right before "allergy" or "could kill me"."""
+    text = STILL_NOT.sub("not", text.lower().replace("’", "'"))
     found: set[str] = set()
-    for part in CLAUSE_END.split(text.lower().replace("’", "'")):
-        if NOT_ALLERGIC.search(part):
-            continue
+    for match in NO_ALLERGEN.finditer(text):
+        if not re.match(rf"\s*(?:{ALLERGIC}|problem|issue)", text[match.end() :]):
+            for item in JOINS.split(next(g for g in match.groups() if g)):
+                found |= _foods(item)[0]
+    for part in CLAUSE_END.split(text):
+        # Only the denied half goes: "I don't have a milk allergy, just a peanut allergy".
+        part = NOT_ALLERGIC.sub(" ", part)
         for cue in re.finditer(rf"\b(?:{ALLERGIC})(?: to)?|{CANT_EAT}", part):
             strict = not re.match(ALLERGIC, cue.group())
             for n, item in enumerate(JOINS.split(NOT_THIS.sub("", part[cue.end() :]))):
@@ -81,10 +106,14 @@ def allergies(text: str) -> list[str]:
                 found |= names if not others else nearest
                 if others:
                     break
+    # "Doodh se allergy nahi, moongfali se hai": the second half leaves the word out.
+    if re.search(ALLERGIC, text):
+        for food in re.findall(r"(\S+) (?:se|से) (?:hai|है)", text):
+            found |= _foods(food)[0]
     return sorted(found)
 
 
-ORDERING = "want|order|get|give|show|add|like|please|find|need|chahiye|dikhao|do|de|make|choose|pick|so"
+ORDERING = "love|enjoy|eat|fine|okay|ok|want|order|get|give|show|add|like|please|find|need|chahiye|dikhao|do|de|make|choose|pick|so"
 FILLERS = {"because", "since", "as", "anymore", "at", "all", "medical", "reason", "due", "ever"}
 
 
@@ -106,7 +135,10 @@ def correct(
     args = dict(args)
     said = order_limit(typed[-1])
     if said:
-        args["max_total"] = said
+        # If the AI read a lower limit in this same message, the lower one is safer.
+        read = args.get("max_total")
+        in_text = str(read) in re.findall(r"\d+", typed[-1].replace(",", ""))
+        args["max_total"] = min(said, read) if read and in_text else said
         if args.get("max_price") == said:
             del args["max_price"]
     elif total := args.get("max_total"):
