@@ -92,6 +92,8 @@ class Cart(Base):
     max_eta_minutes: Mapped[int | None]
     # The first limit, if an AI raised it over MCP. Going above it needs a second yes.
     raised_from: Mapped[int | None]
+    # "1 x Idli from Dosa Co 1", if another assistant replaced the cart. The preview says so.
+    replaced: Mapped[str | None]
     limits_set_at: Mapped[datetime | None] = mapped_column(UtcTime)
     items: Mapped[list["CartItem"]] = relationship(
         cascade="all, delete-orphan", order_by="CartItem.dish_id"

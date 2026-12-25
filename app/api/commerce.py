@@ -68,8 +68,8 @@ def set_item(item: CartItemIn, db: Db, user: Me) -> CartOut:
 
 
 @router.delete("/cart")
-def start_over(db: Db, user: Me) -> CartOut:
-    return cart_service.start_over(db, user)
+def start_over(db: Db, user: Me, clear_allergies: bool = False) -> CartOut:
+    return cart_service.start_over(db, user, clear_allergies)
 
 
 @router.post("/orders/preview")

@@ -261,7 +261,7 @@ function showCart(cart) {
   if (limits.length) {
     box.append(el("p", { className: "soft", textContent: `Limits you gave Genie: ${limits.join(", ")}.` }));
     if (!cart.items.length) {
-      box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: emptyCart }));
+      box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: clearLimits }));
     }
   }
 }
@@ -270,6 +270,11 @@ const refreshCart = async () => showCart(await json("/cart"));
 async function emptyCart() {
   showCart(await json("/cart", "DELETE"));
   stopOldPreviews();
+}
+
+// Emptying the cart keeps allergies said in chat. Only this button removes them.
+async function clearLimits() {
+  showCart(await json("/cart?clear_allergies=true", "DELETE"));
 }
 
 // Only the newest preview can be ordered, so older ones lose their buttons.

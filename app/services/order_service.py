@@ -83,11 +83,13 @@ def _reasons_to_ask_again(cart: Cart, user: User) -> list[str]:
 
 
 def _warnings(cart: Cart, user: User) -> list[str]:
-    """The usual budget is a habit, not a limit. The user reads this before their one yes."""
-    total = cart_out(cart, user).total
+    """The usual budget is a habit, not a limit, so it needs no second yes. The user reads this before their one yes."""
+    total, warnings = cart_out(cart, user).total, []
     if user.budget and total > user.budget:
-        return [f"The total is ₹{total}, above your usual budget of ₹{user.budget}."]
-    return []
+        warnings.append(f"The total is ₹{total}, above your usual budget of ₹{user.budget}.")
+    if cart.replaced:
+        warnings.append(f"This replaced what was in your cart: {cart.replaced}.")
+    return warnings
 
 
 def preview(db: Session, user: User, cart: Cart) -> PreviewOut:
@@ -200,8 +202,7 @@ def _place(db: Session, user_id: str, confirmation_id: str, second_yes: bool) ->
     )
     db.add(order)
     cart.items.clear()
-    # The price limit was for this order. An allergy is about the person, so it stays.
-    forget_limits(cart, keep_allergies=True)
+    forget_limits(cart)
     db.flush()
     return PlaceOrderOut(result="placed", message="Order placed.", order=order_out(order))
 

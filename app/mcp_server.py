@@ -65,6 +65,10 @@ def user_id() -> str:
     return get_access_token().client_id
 
 
+def in_our_app() -> bool:
+    return get_access_token().token == ""  # see `call_tool` in app/agent/tools.py
+
+
 @contextmanager
 def user_and_cart() -> Iterator[tuple[Session, User, Cart]]:
     with tool_errors(), transaction() as db:
@@ -178,7 +182,13 @@ def add_to_cart(
     with user_and_cart() as (db, user, cart):
         if quantity == 0 and [item.dish_id for item in cart.items] == [dish_id.strip().upper()]:
             cart_service.limits_after_emptying(cart)
-        return cart_service.set_item(db, user, cart, dish_id, quantity, replace_cart)
+        before, old_place = cart_service.contents(cart), cart_service.cart_out(cart, user).restaurant_id
+        result = cart_service.set_item(db, user, cart, dish_id, quantity, replace_cart)
+        # We can't check that another assistant asked before it replaced the cart, so the preview
+        # tells the user. On our own site they picked the new dish themselves.
+        if before and result.restaurant_id not in (None, old_place) and not in_our_app():
+            cart.replaced = before
+        return result
 
 
 @mcp.tool(annotations=READS)

@@ -12,7 +12,7 @@ from app.services.geo import eta
 MAX_QUANTITY = 20
 MAX_IN_CART = 50
 MAX_ALLERGIES = 40
-LIMITS_LAST = timedelta(hours=3)
+LIMITS_LAST = timedelta(hours=3)  # about one meal. Allergies never expire
 
 
 def lock_cart(db: Session, user: User) -> Cart:
@@ -31,11 +31,18 @@ def limits_after_emptying(cart: Cart) -> None:
     cart.diets, cart.max_total = [], None
 
 
-def forget_limits(cart: Cart, keep_allergies: bool = False) -> None:
+def contents(cart: Cart) -> str:
+    items = ", ".join(f"{i.quantity} x {i.dish.name}" for i in cart.items)
+    return f"{items} from {cart.items[0].dish.restaurant.name}" if items else ""
+
+
+def forget_limits(cart: Cart) -> None:
+    """The price, time and diet were for one meal. An allergy is about a person, so it stays until
+    the user presses "Clear these limits"."""
+    cart.replaced = None
     cart.diets = []
     cart.max_total = cart.max_eta_minutes = cart.raised_from = None
-    if not keep_allergies:
-        cart.allergens, cart.limits_set_at = [], None
+    cart.limits_set_at = None
 
 
 def remember_limits(
@@ -128,6 +135,7 @@ def set_item(
                 "one restaurant. Ask the user, then send replace_cart=true to start again.",
             )
         cart.items.clear()
+        cart.replaced = None
         db.flush()
         line = None
     if sum(i.quantity for i in cart.items if i is not line) + quantity > MAX_IN_CART:
@@ -142,9 +150,11 @@ def set_item(
     return cart_out(cart, user)
 
 
-def start_over(db: Session, user: User) -> CartOut:
+def start_over(db: Session, user: User, clear_allergies: bool) -> CartOut:
     cart = lock_cart(db, user)
     cart.items.clear()
     forget_limits(cart)
+    if clear_allergies:
+        cart.allergens = []
     db.flush()
     return cart_out(cart, user)

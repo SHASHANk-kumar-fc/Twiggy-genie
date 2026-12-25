@@ -10,6 +10,11 @@ from app.services.food_search import understand
 
 SMALLEST_LIMIT = 30  # "under 2" is not a price in rupees
 FOR_EACH = re.compile(r"(?<!not )\b(each|per (dish|plate|item|person)|apiece|ek ka)\b", re.IGNORECASE)
+CORRECTED = re.compile(
+    r"\b(?:sorry|i mean|i meant|actually|no wait|make (?:it|that)|rather|correction|nahi)\b"
+    r"(?: (?:no|i mean|i meant|make it|under|max|it's|wait))* ?(?:rs\.? ?|₹ ?)?(\d{2,6})\b"
+    r"(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|is|total|instead))"
+)
 PAST = re.compile(
     r"\b(last (order|time|week|month)|previous\w*|yesterday|earlier|used to|usually|pichl\w+)\b",
     re.IGNORECASE,
@@ -27,6 +32,9 @@ def order_limit(text: str) -> int:
     # "My last order was under 500, today 250 max": the first part is not about this order.
     parts = re.split(r"[;!?]|,(?!\d)|\.(?!\d)|\bbut\b", text)
     limit = understand(" , ".join(p for p in parts if not PAST.search(p))).max_price
+    # "Under 300, sorry I meant 500": the second number has no "under" of its own.
+    if limit and (corrected := CORRECTED.findall(text.lower().replace(",", ""))):
+        limit = int(corrected[-1])
     return limit if limit >= SMALLEST_LIMIT and not FOR_EACH.search(text) else 0
 
 
@@ -56,11 +64,21 @@ CLAUSE_END = re.compile(r"[.!?;\n।]|\b(?:but|however|although|lekin|magar|thou
 )
 # "No peanuts". Only words that name an allergen: "no butter" is about taste, not all dairy.
 NO_ALLERGEN = re.compile(
-    r"\b(?:no|without|avoid|zero|nothing with|(?:don't|dont|do not) (?:want|put|add|use)) (?:any )?"
+    r"(?<!not )(?<!have )(?<!there is )(?<!there are )(?<!got )\b(?:no|without|avoid|zero|nothing with|(?:don't|dont|do not) (?:want|put|add|use)) (?:any )?"
     r"((?:{0})s?(?:(?:, ?| or | and | ?/ ?)(?:any |no )?(?:{0})s?)*)\b"
     r"|\b({0})s?[- ]?(?:free|less)\b|\b({0})s? (?:mat|nahi)\b"
     .format("peanut|groundnut|moongfali|tree nut|nut|milk|dairy|lactose|egg|gluten|wheat|soya?|shellfish")
 )
+# "No egg fried rice" is a dish, not an allergy.
+IS_A_DISH = (
+    r"\s*(?:fried|rice|biryani|curry|roll|masala|dosa|noodles?|chikki|bhurji|shakes?|omelette|sandwich|soup"
+    r"|chaat|bowl|salad|korma|combo|manchurian|khichdi)\b"
+)
+NO_ALLERGY_BUT = re.compile(
+    rf"\b(?:not|no|never|isn't|aren't|don't have) (?:\w+ ){{0,2}}?(?:{ALLERGIC})(?: to)?(?: \w+){{0,2}}? "
+    r"(?:except|but|other than|apart from|besides|only)(?: for| to)? (?!i\b|i'm|im\b|my\b|he\b|she\b|we\b)([^.;!?]+)"
+)
+SOMEONE_IS = re.compile(r"\b(?:but|while|whereas|lekin)\b [^.,;!?]*\b(?:is|am|are|do|does|has)(?: too| though)?\s*(?:[.,;!?]|$)")
 JOINS = re.compile(r",|&|/|\+|:|\b(?:and|or|aur|plus|also|as well as)\b|और")
 NOT_THIS = re.compile(r"\b(?:not|except|excluding|besides)\b.*")
 
@@ -74,9 +92,23 @@ def allergies(text: str) -> list[str]:
     text = STILL_NOT.sub("not", text.lower().replace("’", "'"))
     found: set[str] = set()
     for match in NO_ALLERGEN.finditer(text):
-        if not re.match(rf"\s*(?:{ALLERGIC}|problem|issue)", text[match.end() :]):
+        if not re.match(rf"\s*(?:{ALLERGIC}|problem|issue|hai\b|left\b|at home|in my)|{IS_A_DISH}", text[match.end() :]):
             for item in JOINS.split(next(g for g in match.groups() if g)):
                 found |= _foods(item)[0]
+    # "Not allergic to anything except peanuts".
+    for only in NO_ALLERGY_BUT.findall(text):
+        for item in JOINS.split(only):
+            names, others = _foods(re.split(rf"\b(?:{ORDERING})\b", item)[0])
+            found |= names if len(others) < 2 else set()
+    # "My son isn't allergic to peanuts but my wife is".
+    if SOMEONE_IS.search(text):
+        for denied in NOT_ALLERGIC.finditer(CLAUSE_END.sub(" , ", text)):
+            found |= _foods(denied.group())[0]
+    # "I'm allergic. Peanuts."
+    for foods in re.findall(rf"(?<!not )\b(?:{ALLERGIC})\s*[.!;:]+\s*(?:to |it's |its )?([^.!?;]+)", text):
+        for item in JOINS.split(foods):
+            names, others = _foods(item)
+            found |= names if not others else set()
     for part in CLAUSE_END.split(text):
         # Only the denied half goes: "I don't have a milk allergy, just a peanut allergy".
         part = NOT_ALLERGIC.sub(" ", part)

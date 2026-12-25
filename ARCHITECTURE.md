@@ -51,7 +51,8 @@ erDiagram
 - An **order** has a unique `confirmation_id`, so the database itself refuses a second order.
 - The **cart** also holds limits said in chat ("no dairy today"). They add to the profile and never
   replace it. After an order, or when another app empties the cart, the price, time and diet limits
-  end, but an allergy stays for 3 hours after it was last said.
+  end, and they end 3 hours after they were last said. An allergy never expires: it is about a
+  person, not a meal. Only the "Clear these limits" button on the website removes it.
 - A **chat** remembers which preview it showed.
 
 ## How an order is placed
@@ -154,13 +155,16 @@ The matches are shown in this order, and the user picks one.
   allergic to dairy, although the prompt forbids it. `truth.py` now checks each sentence before it is
   shown: a price, or one of our dishes, must come from the facts, the chat or a tool result. If not, the
   sentence is dropped and the AI has to search. If it happens twice, code searches. The same check drops
-  "your order has been placed" or "it is on its way" when no tool said so, and any promise that food is safe. A food that we
+  "your order has been placed" or "it is on its way" when no tool said so, any promise that food is safe, and "it has no
+  peanuts": the data only says what is listed. A food that we
   don't sell is only noticed by its price, so "how about a pizza?" could still get through.
 - **The AI fills in the wrong field.** In a test, "one dosa under 400" went into the price of one dish, so two
   dosas for ₹544 were offered without a warning. `arguments.py` now reads limits and allergies from the
   customer's own message and keeps them at once, even if the AI forgets them. The AI can't raise a limit
   that the customer didn't raise, and "a veg dinner" doesn't make the whole chat vegetarian. It reads
   common allergy words in English, Hinglish and Hindi. For other wordings, we still depend on the AI.
+- **Another assistant replaces the cart.** The server refuses the first try and tells it to ask, but can't
+  check that it did. So the preview tells the customer what was replaced, before they say yes.
 - **Another assistant drops a limit.** Over MCP, it can raise a price limit or empty the cart to start
   again. The order then needs a second yes that names the first limit. A time limit can only get shorter.
 - **Too many logins.** At most 10 a minute for each address, and 100 for each account. A low limit for the

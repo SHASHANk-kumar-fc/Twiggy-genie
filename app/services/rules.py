@@ -41,7 +41,7 @@ NOT_FOOD = set(
     "allergy allergies allergic intolerant intolerance to from of free severe severely mild very "
     "product products item items food foods i am im m my have has is are me the a an any no none anything something everything with containing contain contains "
     "dish dishes made raw cow even type types disease "
-    "nil na n not nothing seed seeds all kind kinds oil se hai hoon hu mujhe ko से है हूं हूँ मुझे को एलर्जी".split()
+    "nil ka ki ke na n not nothing seed seeds all kind kinds oil se hai hoon hu mujhe ko से है हूं हूँ मुझे को एलर्जी".split()
 )
 
 

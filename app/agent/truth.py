@@ -50,6 +50,15 @@ SAYS_CANCELLED = re.compile(
 SAYS_SAFE = re.compile(r"\bsafe\b|\ballergen[- ]free\b|\bsurakshit\b|सुरक्षित", re.IGNORECASE)
 
 
+ALLERGEN = r"(?:peanuts?|nuts?|tree nuts?|milk|dairy|soya?|gluten|wheat|eggs?|shellfish|allergens?)"
+# Our data can say that an allergen isn't listed, never that it isn't there.
+SAYS_NONE = re.compile(
+    rf"\b(?:there (?:is|are)|there's|contains?|has|have|with) (?:absolutely |definitely )?(?:no|zero) {ALLERGEN}\b(?![- ]?free)"
+    rf"(?! (?:fried|rice|biryani|curry|roll|option|dish|item|allerg))"
+    rf"|\b(?:doesn't|does not|don't|do not) (?:contain|have|include) (?:any )?{ALLERGEN}\b(?! (?:fried|rice|biryani|curry|roll|option|dish))"
+    rf"|\b(?<!can't )(?<!cannot )(?:guaranteed?|promise)\b.*\b(?:no|free|without)\b|\b(?:no|free|without)\b.*\bguaranteed\b",
+    re.IGNORECASE,
+)
 PROMISES = re.compile(
     r"\b(completely|totally|100%|fully|entirely|absolutely|guaranteed)[^.]{0,25}[- ]free\b"
     r"|\b(won't|will not|doesn't|does not|shouldn't|can't|cannot) (trigger|cause|affect|bother|harm|hurt)\b(?=.*(allerg|reaction|\byou\b))"
@@ -68,7 +77,8 @@ SPICE_OF = re.compile(r"\b\d ?(?:/|out of|of) ?(\d+)\b", re.IGNORECASE)
 def false_claim(sentence: str, results: str) -> str | None:
     """`results` is what the tools returned in this turn. Only code places and cancels orders, so
     the AI may only speak about an order that it has just looked up."""
-    if PROMISES.search(sentence.replace("’", "'")):
+    plain = sentence.replace("’", "'")
+    if PROMISES.search(plain) or (SAYS_NONE.search(plain) and "listed" not in plain and "?" not in plain):
         return SAFE
     if re.search(r"spic|teekha|hot", sentence, re.IGNORECASE):
         if any(top != "5" for top in SPICE_OF.findall(sentence)):

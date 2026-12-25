@@ -108,6 +108,15 @@ def words(text: str) -> set[str]:
 
 # At most 6 digits, and never part of a longer number. An endless number once took minutes to read.
 NUMBER = r"(?<!\d)(\d{1,6})(?!\d)"
+# "Max 50 plates" and "I have 40 guests" are not prices.
+NOT_COUNTED = (
+    r"(?! ?(?:plates?|guests?|people|persons?|friends|kids|members?|items?|pieces?|pcs|orders?|dishes|portions?"
+    r"|servings?|boxes|packets?|students|employees|colleagues|log|ml|litres?)\b)"
+)
+THEN_MONEY = (
+    r"(?=\s*(?:$|[^\w\s]|(?:rs|rupees|rupaye|bucks|only|left|for|in|total|per|each|and|but|please|pls|today|now"
+    r"|or|with|se|ka|hai|budget)\b))"
+)
 RUPEES = r"(?:rs\.? ?|₹ ?|rupees? |rupaye )?"
 NO = (
     r"(?:not|non|no|nothing|never|without|avoid|(?:don't|dont|do not) (?:want|like|need|give me))"
@@ -146,8 +155,10 @@ def understand(query: str) -> Asked:
     ):
         asked.min_price = int(found[-1])
     if found := take(
-        rf"\b(?:under|below|within|less than|(?:not|no) (?:more than|above|over)|at most|max|maximum|up ?to"
-        rf"|(?:budget|limit)(?:'s| is| of)?:?|i (?:only )?have(?: only)?) ?{RUPEES}{NUMBER}"
+        rf"\b(?:under|below|within|less than|(?:not|no) (?:more than|above|over)|up ?to"
+        rf"|budget(?:'s| is| of)?:?) ?{RUPEES}{NUMBER}{NOT_COUNTED}"
+        rf"|\b(?:at most|max|maximum|limit(?:'s| is| of)?:?) ?{RUPEES}{NUMBER}{THEN_MONEY}"
+        rf"|\bi (?:only )?have(?: only)? ?{RUPEES}{NUMBER}(?=\s*(?:$|[^\w\s]|rs\b|rupees|rupaye|bucks|only|left|to spend))"
         rf"|{NUMBER} ?{RUPEES}(?:ke andar|max(?:imum)?\b|or (?:less|under|below)\b|tops\b|at most|se kam|se niche|se neeche|se (?:zyada|jyada|upar) (?:nahi\w*|mat)|tak\b|के अंदर|से कम|तक)"
     ):
         asked.max_price = int(found[-1])  # "under 500, no wait, under 300" means 300
