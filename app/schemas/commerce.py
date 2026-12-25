@@ -15,6 +15,9 @@ class DishOut(BaseModel):
     eta_minutes: int
     allowed: bool = True
     blocked_because: list[str] = []
+    your_taste: str = ""
+    over_usual_budget: bool = False
+    rank: int = Field(default=0, description="1 = best match in this search")
 
 
 class RestaurantOut(BaseModel):
@@ -26,6 +29,7 @@ class RestaurantOut(BaseModel):
     city: str
     cuisine: str
     rating: float
+    price_band: int = Field(description="1 = cheap, 2 = normal, 3 = expensive")
     is_open: bool
 
 
@@ -37,11 +41,17 @@ class SearchResult(BaseModel):
     restaurants: list[RestaurantMatch]
     dishes_found: int
     dishes_hidden: dict[str, int] = Field(
-        description="Matching dishes left out because of the user's diet or allergies, by reason"
+        description="Matching dishes left out, by reason: diet, allergies or a stated limit"
     )
     cannot_check: list[str] = Field(
         description="Allergens our data does not track. Tell the user we can't confirm these."
     )
+    based_on: list[str] = Field(description="What we used to choose and rank these dishes")
+    unknown_words: list[str] = Field(default=[], description="Words we ignored. See note")
+    dishes_here: list[str] = Field(
+        default=[], description="When a search goes wrong: every dish this user can order now"
+    )
+    note: str = Field(default="", description="What went wrong with this search, and what to do next")
 
 
 class MenuResult(BaseModel):
@@ -83,6 +93,7 @@ class PreviewOut(BaseModel):
         description="Why we will ask the user a second time, for example a total above ₹2,000"
     )
     cannot_check: list[str]
+    cancel_policy: str
 
 
 OrderStatus = Literal[
@@ -99,6 +110,8 @@ class OrderOut(BaseModel):
     delivery_address: str
     eta_minutes: int
     placed_at: str
+    can_cancel: bool
+    cancel_fee_charged: int
 
 
 class PlaceOrderOut(BaseModel):

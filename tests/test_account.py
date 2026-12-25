@@ -1,4 +1,10 @@
+import asyncio
+import json
 import uuid
+
+from sqlalchemy import event
+
+from app.core.db import engine
 
 PROFILE = {
     "name": "Meera", "address": "12 MG Road", "city": "Pune", "diet": "jain",
@@ -79,3 +85,30 @@ def test_demo_logins_from_the_readme_work(client):
     for email in ("meera@example.com", "ravi@example.com"):
         login = {"email": email, "password": "twiggy-demo"}
         assert client.post("/api/login", json=login).status_code == 200
+
+
+def test_changes_are_saved_before_the_reply_is_sent(client):
+    """A judge may use the token at once, so its user must already be in the database."""
+    steps = []
+
+    async def receive():
+        return {"type": "http.request", "body": json.dumps({"diet": "veg", "city": "Pune"}).encode()}
+
+    async def send(message):
+        steps.append(message["type"])
+
+    def saved(_):
+        steps.append("saved")
+
+    request = {
+        "type": "http", "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": "/api/eval/token", "raw_path": b"/api/eval/token", "root_path": "", "query_string": b"",
+        "headers": [(b"content-type", b"application/json")],
+        "client": ("test", 1), "server": ("localhost", 80),
+    }
+    event.listen(engine, "commit", saved)
+    try:
+        asyncio.run(client.app(request, receive, send))
+    finally:
+        event.remove(engine, "commit", saved)
+    assert steps[:2] == ["saved", "http.response.start"]

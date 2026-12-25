@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from tests.data import find
+
 ACCEPT = {"Accept": "application/json, text/event-stream"}
 LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
 TOOLS = {
@@ -51,3 +53,27 @@ def test_unknown_ids_give_clear_errors(new_user):
     assert user.error("add_to_cart", dish_id="D9999", quantity=1) == "DISH_NOT_FOUND"
     assert user.error("track_order") == "ORDER_NOT_FOUND"
     assert user.error("preview_order") == "CART_EMPTY"
+
+
+def test_food_from_another_city_is_refused(client, new_user):
+    user = new_user(city="Bengaluru")
+    far = find(city="Pune")
+    assert user.error("add_to_cart", dish_id=far["id"], quantity=1) == "OUT_OF_CITY"
+    menu = user("get_menu", restaurant_id=far["restaurant_id"])
+    assert not any(d["allowed"] for d in menu["dishes"])
+
+
+def test_a_cart_from_the_old_city_cannot_be_ordered_after_moving(client, new_user):
+    user = new_user(city="Bengaluru")
+    user("add_to_cart", dish_id=find()["id"], quantity=1)
+    shown = user("preview_order")["confirmation_id"]
+    profile = {"name": "T", "address": "New home", "city": "Pune", "diet": "nonveg"}
+    assert client.put("/api/me", json=profile, headers=user.headers).status_code == 200
+    assert user.error("place_order", confirmation_id=shown) == "OUT_OF_CITY"
+    assert user.error("preview_order") == "OUT_OF_CITY"
+
+
+def test_tools_say_which_ones_are_final(new_user):
+    hints = {t["name"]: t["annotations"] for t in new_user().raw("tools/list")["tools"]}
+    assert {n for n, h in hints.items() if h["readOnlyHint"]} == {"view_cart", "track_order"}
+    assert {n for n, h in hints.items() if h.get("destructiveHint")} == {"place_order", "cancel_order"}

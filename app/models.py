@@ -89,6 +89,9 @@ class Cart(Base):
     allergens: Mapped[list[str]] = mapped_column(JSON, default=list)
     diets: Mapped[list[str]] = mapped_column(JSON, default=list)
     max_total: Mapped[int | None]
+    max_eta_minutes: Mapped[int | None]
+    # The first limit, if an AI raised it over MCP. Going above it needs a second yes.
+    raised_from: Mapped[int | None]
     limits_set_at: Mapped[datetime | None] = mapped_column(UtcTime)
     items: Mapped[list["CartItem"]] = relationship(
         cascade="all, delete-orphan", order_by="CartItem.dish_id"
@@ -136,11 +139,15 @@ class Order(Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(UtcTime)
 
 
-class Conversation(Base):
-    __tablename__ = "conversations"
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
+class Chat(Base):
+    __tablename__ = "chats"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str]
     messages: Mapped[list[dict]] = mapped_column(JSON, default=list)
     # True only when our last message ended by asking "place this order?"
     awaiting_yes: Mapped[bool] = mapped_column(default=False)
+    # The preview this chat showed last: {"id": ..., "asked": did we ask "are you sure?" here}.
+    # A yes in this chat can only order this one, not a preview made in Claude or another chat.
+    shown_preview: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    updated_at: Mapped[datetime] = mapped_column(UtcTime, default=now)

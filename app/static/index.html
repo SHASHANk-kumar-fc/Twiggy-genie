@@ -11,6 +11,8 @@
   <header id="top">
     <strong class="brand">Twiggy <span>Genie</span></strong>
     <nav id="nav" hidden>
+      <button type="button" id="place" class="quiet" aria-label="Change delivery address"></button>
+      <button type="button" id="open-orders" class="quiet">Orders</button>
       <button type="button" id="open-profile" class="quiet">Profile</button>
       <button type="button" id="open-connect" class="quiet">Connect your AI</button>
       <button type="button" id="logout" class="quiet">Log out</button>
@@ -18,8 +20,15 @@
   </header>
 
   <main id="welcome" hidden>
+    <section class="intro">
+      <h1>Tell Genie what you feel like eating</h1>
+      <p>It finds a dish that fits your diet, allergies and budget. Nothing is ordered until you say yes.</p>
+      <h2 id="cities-title">Where should we deliver?</h2>
+      <div id="cities" class="row" role="group" aria-labelledby="cities-title"></div>
+      <p class="soft">We deliver only in these 6 cities.</p>
+    </section>
     <section class="card account">
-      <h1 id="account-title">Log in</h1>
+      <h2 id="account-title">Log in</h2>
       <form id="account-form">
         <label>Email <input name="email" type="email" autocomplete="email" required></label>
         <label>Password
@@ -35,6 +44,11 @@
 
   <main id="app" hidden>
     <section class="chat" aria-label="Chat with Genie">
+      <div class="row chat-bar">
+        <button type="button" id="new-chat" class="quiet">New chat</button>
+        <button type="button" id="open-chats" class="quiet">Past chats</button>
+        <button type="button" id="open-browse" class="quiet">Browse and filter</button>
+      </div>
       <div id="messages" aria-live="polite"></div>
       <form id="chat-form">
         <label class="hidden" for="chat-input">Message</label>
@@ -62,6 +76,75 @@
     </form>
   </dialog>
 
+  <dialog id="browse-dialog" class="wide">
+    <div id="browse-search">
+      <h2>Browse</h2>
+      <form id="browse-form">
+        <fieldset class="row">
+          <legend class="hidden">Show</legend>
+          <label class="choice"><input type="radio" name="show" value="dishes" checked> Dishes</label>
+          <label class="choice"><input type="radio" name="show" value="restaurants"> Restaurants</label>
+        </fieldset>
+        <label>Search <input name="query" maxlength="60" placeholder="Dosa, biryani, dessert"></label>
+        <div class="filters">
+          <label>Dish rating
+            <select name="min_rating">
+              <option value="0">Any</option><option value="3.5">3.5 or more</option>
+              <option value="4">4 or more</option><option value="4.5">4.5 or more</option>
+            </select>
+          </label>
+          <label>Restaurant rating
+            <select name="min_restaurant_rating">
+              <option value="0">Any</option><option value="3.5">3.5 or more</option>
+              <option value="4">4 or more</option><option value="4.5">4.5 or more</option>
+            </select>
+          </label>
+          <label>Price level
+            <select name="price_level">
+              <option value="">Any</option><option value="cheap">Cheap</option>
+              <option value="expensive">Expensive</option>
+            </select>
+          </label>
+          <label>Most for one dish, in ₹
+            <input name="max_price" type="number" min="1" max="10000" placeholder="Any">
+          </label>
+          <label>Sort by
+            <select name="sort_by">
+              <option value="best">Best for you</option><option value="rating">Dish rating</option>
+              <option value="restaurant_rating">Restaurant rating</option>
+              <option value="price">Lowest price</option><option value="eta">Fastest</option>
+            </select>
+          </label>
+        </div>
+      </form>
+      <p id="browse-note" class="soft" aria-live="polite"></p>
+    </div>
+    <ul id="browse-list" class="history"></ul>
+    <p class="error" role="alert"></p>
+    <div class="row"><button type="button" class="quiet close">Close</button></div>
+  </dialog>
+
+  <dialog id="chats-dialog">
+    <h2>Past chats</h2>
+    <ul id="chat-list" class="history"></ul>
+    <div class="row"><button type="button" class="quiet close">Close</button></div>
+  </dialog>
+
+  <dialog id="orders-dialog">
+    <h2>Your orders</h2>
+    <ul id="order-list" class="history"></ul>
+    <div class="row"><button type="button" class="quiet close">Close</button></div>
+  </dialog>
+
+  <dialog id="check-dialog">
+    <h2>Is this right?</h2>
+    <dl id="check-list"></dl>
+    <div class="row">
+      <button type="button" id="check-yes" class="main">Yes, create my account</button>
+      <button type="button" class="quiet close">Change something</button>
+    </div>
+  </dialog>
+
   <dialog id="connect-dialog">
     <h2>Use Twiggy from Claude, Cursor or MCP Inspector</h2>
     <p>Server address</p>
@@ -78,7 +161,8 @@
     <label>Name <input name="name" maxlength="80" required></label>
     <label>Address <input name="address" minlength="3" maxlength="200" autocomplete="street-address" required></label>
     <label>City
-      <select name="city">
+      <select name="city" required>
+        <option value="">Choose your city</option>
         <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
         <option>Hyderabad</option><option>Pune</option><option>Chennai</option>
       </select>

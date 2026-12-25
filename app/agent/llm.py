@@ -65,23 +65,28 @@ def to_input(messages: list[dict]) -> list[dict]:
 
 
 async def stream(
-    instructions: str, messages: list[dict], tools: list[dict], usage: Usage, reply: Reply
+    instructions: str, messages: list[dict], tools: list[dict], usage: Usage, reply: Reply,
+    must_answer: bool = False,
 ) -> AsyncIterator[str]:
     """Yields text as it arrives, and collects the whole answer in `reply`."""
     usage.llm_calls += 1
     provider = _gemini if settings.ai_provider == "gemini" else _openai
-    async for piece in provider(instructions, messages, tools, usage, reply):
+    # "none" makes the AI answer with what it already knows, instead of calling another tool.
+    tool_choice = "none" if must_answer else "auto"
+    async for piece in provider(instructions, messages, tools, tool_choice, usage, reply):
         yield piece
 
 
 async def _openai(
-    instructions: str, messages: list[dict], tools: list[dict], usage: Usage, reply: Reply
+    instructions: str, messages: list[dict], tools: list[dict], tool_choice: str,
+    usage: Usage, reply: Reply,
 ) -> AsyncIterator[str]:
     events = await client.responses.create(
         model=settings.openai_model,
         instructions=instructions,
         input=to_input(messages),
         tools=tools,
+        tool_choice=tool_choice,
         reasoning={"effort": settings.openai_reasoning_effort},
         stream=True,
         # Keep no copy at OpenAI. The model's reasoning then comes to us encrypted instead.
@@ -121,13 +126,15 @@ def to_chat(messages: list[dict]) -> list[dict]:
 
 
 async def _gemini(
-    instructions: str, messages: list[dict], tools: list[dict], usage: Usage, reply: Reply
+    instructions: str, messages: list[dict], tools: list[dict], tool_choice: str,
+    usage: Usage, reply: Reply,
 ) -> AsyncIterator[str]:
     fields = ("name", "description", "parameters")
     chunks = await client.chat.completions.create(
         model=settings.gemini_model,
         messages=[{"role": "system", "content": instructions}, *to_chat(messages)],
         tools=[{"type": "function", "function": {k: t[k] for k in fields}} for t in tools],
+        tool_choice=tool_choice,
         reasoning_effort="low",
         stream=True,
         stream_options={"include_usage": True},

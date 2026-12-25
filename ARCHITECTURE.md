@@ -26,7 +26,7 @@ functions, so a rule can't be missing from one of them.
 | --- | --- |
 | `app/services` | All business logic. `rules.py` holds every food rule. |
 | `app/mcp_server.py` | The 8 tools. Each is a few lines that call a service. |
-| `app/agent` | Genie: `consent.py` spots a yes, `genie.py` runs the loop, `llm.py` calls the model. |
+| `app/agent` | Genie: `consent.py` spots a yes, `choice.py` lets the user pick first, `genie.py` runs the loop, `llm.py` calls the model. |
 | `app/api` | Accounts, cart and orders, and the chat stream. |
 | `app/static` | The website, in plain HTML, CSS and JavaScript. |
 | `evals` | Talks to the running app and checks the real cart and orders. |
@@ -37,7 +37,7 @@ functions, so a rule can't be missing from one of them.
 erDiagram
     USER ||--o{ AUTH_TOKEN : "logs in with"
     USER ||--|| CART : has
-    USER ||--o| CONVERSATION : has
+    USER ||--o{ CHAT : has
     USER ||--o{ PREVIEW : sees
     USER ||--o{ ORDER : places
     RESTAURANT ||--o{ DISH : serves
@@ -50,34 +50,117 @@ erDiagram
   id is the confirmation id.
 - An **order** has a unique `confirmation_id`, so the database itself refuses a second order.
 - The **cart** also holds limits said in chat ("no dairy today"). They add to the profile and never
-  replace it.
+  replace it. After an order, or when another app empties the cart, the price, time and diet limits
+  end, but an allergy stays for 3 hours after it was last said.
+- A **chat** remembers which preview it showed.
 
 ## How an order is placed
 
 1. `preview_order` checks the cart, saves the preview and returns its id, valid for 10 minutes.
 2. The customer says yes. In Genie, `consent.py` checks that it is a clear yes. "Yes, but make it
-   two" is not, so it goes to the AI as a change.
+   two" is not, so it goes to the AI as a change. The yes can only order the preview that this chat
+   showed, not one made in Claude or in another chat.
 3. `place_order` checks, in this order: does the id belong to this user, was it already used, has it
    expired, is everything still allowed, and does the cart still match the preview.
-4. An order above ₹2,000, above the customer's budget, or from another city needs a second yes.
+4. A second yes is needed for an order above ₹2,000, above the customer's budget, slower than the
+   minutes they asked for, or above their first limit if another assistant raised it.
 5. The order is created and the cart emptied in one transaction.
 
 The confirmation id is checked in code, not requested in the prompt, because a prompt is advice that a
 model can ignore or be talked out of. Genie never receives `place_order` as a tool at all.
 
-## When Genie asks and when it acts
+## Cancelling
 
-The prompt says to act when the request is enough to find a good dish, and to ask one short question
-when it isn't ("something nice"). A wrong guess costs little, because nothing is ordered before the
-preview and the yes.
+A cancelled order is still charged in full, and it can't be cancelled once it is out for delivery. The
+brief doesn't set a rule, so this one is ours. We can't see when a kitchen starts cooking, so one flat
+rule is fairer than guessing. Every preview says it before the customer orders. The website asks again
+before cancelling, and code stops Genie from cancelling until it has given the same warning. No money
+moves, because payments are simulated.
+
+## When Genie offers, acts or asks
+
+- **Offers** when several dishes match: it shows them and leaves the cart alone until the user picks.
+- **Acts** when the choice is clear: the user picked, said "you choose", repeated an order, or only one
+  dish matches. Nothing is ordered before the preview and the yes.
+- **Asks** one short question when it can't tell what to search for ("something nice").
+
+`choice.py` enforces this in code. If the AI tries to add a dish the user hasn't picked, the call is
+refused, the cart stays as it was, and the matches are shown instead. After 6 rounds of tools, the AI
+has to answer with what it knows. `language.py` picks the reply language, so English isn't answered in
+Hinglish.
+
+## How dishes are chosen
+
+Two parts that don't know about each other:
+
+- `food_search.py` finds the food that was asked for. The AI understands the sentence, in any language, and
+  puts each part in its own field: restaurant name, food type, cuisine, spice, diet, price. So a restaurant
+  called Sweet Corner is never read as a wish for dessert. The dataset doesn't say what is a snack or a
+  dessert, so short lists in this file do.
+- `recommender.py` gets those dishes, removes the ones that break a constraint, and puts the rest in order
+  with the formula in `ranking.py`. It never sees the user's words.
+
+So the search can improve without touching the formula, and each can be tested alone.
+
+Some wishes fit no field: "it's raining and I have a cold". The AI knows which food suits that, but not
+what we sell. So when a search doesn't understand a word or finds nothing, it also returns `dishes_here`,
+the dishes this user can order now. The AI picks from that list, and a second search gets the real prices.
+
+Spice is one field with words, `mild` or `spicy`. With two numbers, the AI once sent "at most 4" for
+"teekha", and a mild dosa was ordered.
+
+This is in the search and not in Genie's prompt, so other assistants get it too. When a search finds
+nothing, its `note` says why: a word isn't known, the city doesn't have the food, the user's diet or
+allergies rule it out, or a limit is too tight. Before this, Genie kept trying other words and sometimes dropped a limit silently.
+
+1. **Must fit:** open, in the user's city, and allowed by their diet, allergies and any limit they gave.
+2. **Ranking:** `0.45 dish rating + 0.20 restaurant rating + 0.20 price + 0.15 delivery time`, each from
+   0 to 1. A part that doesn't apply is left out, and the other weights are scaled up.
+3. **Past orders** add up to 0.25. The weight grows with the number of orders, and cancelled ones don't
+   count, so one order can't define someone's taste.
+4. **Near ties:** scores within about 0.05 count as equal, and the cheaper dish comes first. In our check
+   this cut the average price of the top 3 by 9% and changed their average rating by 0.01.
+5. **Usual budget:** dishes above it are marked, come after all the others, and need a second yes.
+6. **Variety:** new restaurants and dishes first, at most 2 dishes from one restaurant before the rest.
+
+The weights are our judgement, not measured values. Changing them all by up to 20% kept about 98% of
+the top 5 in our check. Scaling the ratings mattered more: they run from 3.0 to 4.9, so dividing by 5
+would make them nearly equal, and price and speed would decide instead.
+
+"Expensive" and "cheap" without a price use two filters. The **dish price is hard**: only the dearer or
+cheaper half of the matching dishes stays. The restaurant's **price band is soft**: it is a
+small part of the ranking (0.10). A band 3 restaurant still sells a dish for ₹136, so the band alone would
+mislead. Asking for something expensive also goes above the usual budget, but never above a limit given in
+the chat.
+
+Users can also set a minimum rating for dishes, for restaurants, or both.
+
+The matches are shown in this order, and the user picks one.
 
 ## Safety
 
 - **Allergies.** Everyday words are mapped to the dataset's words ("milk" becomes dairy). A dish with
   missing allergen data is blocked. The dataset doesn't track some allergens, such as fish. Results
   say so in `cannot_check`, and Genie says it can't confirm them.
-- **Instructions hidden in data.** Some restaurant descriptions contain orders to the AI. No tool ever
-  returns descriptions. If one got through another way, the AI still couldn't place an order.
+- **Instructions hidden in data.** Eight restaurant descriptions contain orders to the AI. No tool ever
+  returns descriptions. The AI does need names, so a name that is too long or has unusual characters is
+  replaced by its id when the data is loaded. A short trap in plain words could still get through. It
+  might make the AI say something false, but diet, allergies, address and confirmation are checked in
+  code, not by the AI.
+- **Food that doesn't exist.** In a test with the real AI, Genie offered three made-up dishes to someone
+  allergic to dairy, although the prompt forbids it. `truth.py` now checks each sentence before it is
+  shown: a price, or one of our dishes, must come from the facts, the chat or a tool result. If not, the
+  sentence is dropped and the AI has to search. If it happens twice, code searches. A food that we don't
+  sell is only noticed by its price, so "how about a pizza?" could still get through.
+- **The AI fills in the wrong field.** In a test, "one dosa under 400" went into the price of one dish, so two
+  dosas for ₹544 were offered without a warning. `arguments.py` now reads limits and allergies from the
+  customer's own message and keeps them at once, even if the AI forgets them. The AI can't raise a limit
+  that the customer didn't raise, and "a veg dinner" doesn't make the whole chat vegetarian. It reads
+  common allergy words in English, Hinglish and Hindi. For other wordings, we still depend on the AI.
+- **Who says yes.** On our website, the AI has no `place_order` tool. Code places the order after the
+  customer's own yes. Other assistants, such as Claude, do get `place_order`, because the brief asks for
+  it. There the server checks that the confirmation id is real, unexpired and matches the cart, but it
+  can't know whether a person said yes. It can only tell the assistant to ask first.
 - **Users.** The user always comes from the token, never from a tool argument. Another user's order is
   reported as not found. Tokens are stored only as hashes.
 
@@ -98,4 +181,7 @@ preview and the yes.
 
 - Restaurants use the dataset's `is_open` value, not the current time.
 - One cart holds food from one restaurant.
+- With other assistants, the server can't prove that a person approved the order (see Safety).
+- The ₹2,000 check is for each order. Someone can still place two smaller orders, with a preview and a
+  yes for each.
 - The dataset has no stock information, so a dish can't be sold out.

@@ -7,6 +7,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy.orm import Session
 
@@ -17,7 +18,7 @@ from app.core.security import UserTokenVerifier
 from app.models import Cart, User
 from app.schemas.commerce import CartOut, MenuResult, OrderOut, PlaceOrderOut, PreviewOut, SearchResult
 from app.services import cart_service, catalog_service, order_service, rules
-from app.services.catalog_service import Filters
+from app.services.recommender import Wishes
 
 mcp = MCPServer(
     name="twiggy",
@@ -45,6 +46,9 @@ MaxTotal = Annotated[
     int, Field(ge=0, description="The user's limit in rupees for the whole order. 0 = none")
 ]
 
+# Lowest and highest spice level, 0 = any. Words, because the AI once mixed up two number fields.
+SPICE = {"": (0, 0), "mild": (0, 2), "spicy": (4, 0)}
+
 
 @contextmanager
 def tool_errors() -> Iterator[None]:
@@ -67,9 +71,22 @@ def user_and_cart() -> Iterator[tuple[Session, User, Cart]]:
         yield db, user, cart_service.lock_cart(db, user)
 
 
-@mcp.tool()
+# Search and menu count as a change, because they remember a limit or an allergy said in the chat.
+# Hints for the assistant's own screens, for example which calls to ask the user about.
+# They protect nothing: the real checks are in the services.
+READS = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+CHANGES = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+)
+IS_FINAL = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
+)
+
+
+@mcp.tool(annotations=CHANGES)
 def search_restaurants(
-    query: Annotated[str, Field(description="Dish, cuisine or restaurant name")] = "",
+    query: Annotated[str, Field(description="Only a dish or ingredient, in English letters: dosa, paneer. Everything "
+          "else the user said goes in its own field")] = "",
     cuisine: Annotated[
         str,
         Field(
@@ -77,13 +94,38 @@ def search_restaurants(
             "Street Food, Healthy, Desserts"
         ),
     ] = "",
+    restaurant_name: Annotated[
+        str, Field(description="Only if the user names a restaurant: 'from Sweet Corner 85'")
+    ] = "",
+    dish_names: Annotated[
+        list[str], Field(description="Dishes you chose from dishes_here in an earlier result")
+    ] = [],
+    food_type: Annotated[
+        Literal["", "meal", "breakfast", "snack", "dessert", "light"],
+        Field(description="meal = lunch or dinner, dessert = anything sweet"),
+    ] = "",
     veg_only: bool = False,
-    max_price: Annotated[int, Field(ge=0, description="Highest price of one dish. 0 = any")] = 0,
-    min_rating: Annotated[float, Field(ge=0, le=5)] = 0,
+    max_price: Annotated[int, Field(
+        ge=0, description="Only for a price of each dish: 'under 200 each'. For 'under 300' use max_total"
+    )] = 0,
+    min_price: Annotated[int, Field(ge=0, description="Lowest price of one dish. 0 = any")] = 0,
+    price_level: Annotated[
+        Literal["", "cheap", "expensive"],
+        Field(description="Only if the user says cheap or expensive without giving a price"),
+    ] = "",
+    min_rating: Annotated[float, Field(ge=0, le=5, description="Of the dish. 0 = any")] = 0,
+    min_restaurant_rating: Annotated[
+        float, Field(ge=0, le=5, description="Of the restaurant. 0 = any")
+    ] = 0,
     max_eta_minutes: Annotated[int, Field(ge=0, description="0 = any")] = 0,
-    min_spice: Annotated[int, Field(ge=0, le=5, description="Spicy means 4 or more")] = 0,
-    max_spice: Annotated[int, Field(ge=0, le=5, description="Mild means 2 or less. 0 = any")] = 0,
-    sort_by: Literal["rating", "price", "eta"] = "rating",
+    spice: Annotated[
+        Literal["", "mild", "spicy"],
+        Field(description="spicy = hot, fiery, teekha. mild = not spicy, less spicy"),
+    ] = "",
+    sort_by: Annotated[
+        Literal["best", "rating", "restaurant_rating", "price", "eta"],
+        Field(description="best = dish and restaurant rating plus what the user likes"),
+    ] = "best",
     limit: Annotated[int, Field(ge=1, le=20)] = 5,
     extra_allergens: Allergens = [],
     diet: Diet = "",
@@ -91,15 +133,16 @@ def search_restaurants(
 ) -> SearchResult:
     """Find open restaurants in the user's city with dishes that match and that the user can eat."""
     with user_and_cart() as (db, user, cart):
-        cart_service.remember_limits(cart, extra_allergens, diet, max_total)
-        filters = Filters(
-            query, cuisine, veg_only, max_price, min_rating, max_eta_minutes,
-            min_spice, max_spice, sort_by, limit,
+        cart_service.remember_limits(cart, extra_allergens, diet, max_total, max_eta_minutes)
+        wishes = Wishes(
+            veg_only, max_price, min_price, price_level, min_rating, min_restaurant_rating,
+            max_eta_minutes, *SPICE[spice], sort_by,
         )
-        return catalog_service.search(db, user, rules.limits_for(user, cart), filters)
+        limits = rules.limits_for(user, cart)
+        return catalog_service.search(db, user, limits, query, cuisine, wishes, limit, restaurant_name, food_type, dish_names)
 
 
-@mcp.tool()
+@mcp.tool(annotations=CHANGES)
 def get_menu(
     restaurant_id: Annotated[str, Field(description="For example R001")],
     extra_allergens: Allergens = [],
@@ -112,7 +155,7 @@ def get_menu(
         return catalog_service.menu(db, user, rules.limits_for(user, cart), restaurant_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=CHANGES)
 def add_to_cart(
     dish_id: Annotated[str, Field(description="For example D0001")],
     quantity: Annotated[
@@ -132,17 +175,20 @@ def add_to_cart(
         cart_service.remember_limits(cart, extra_allergens, diet, max_total)
     # A separate transaction, so the allergy is remembered even if the dish is refused.
     with user_and_cart() as (db, user, cart):
+        if quantity == 0 and [item.dish_id for item in cart.items] == [dish_id.strip().upper()]:
+            # An emptied cart is a fresh start. Other apps have no button for that.
+            cart_service.forget_limits(cart, keep_allergies=True)
         return cart_service.set_item(db, user, cart, dish_id, quantity, replace_cart)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS)
 def view_cart() -> CartOut:
     """Show the cart, its total and the limits being applied."""
     with user_and_cart() as (_, user, cart):
         return cart_service.cart_out(cart, user)
 
 
-@mcp.tool()
+@mcp.tool(annotations=CHANGES)
 def preview_order(
     extra_allergens: Allergens = [], diet: Diet = "", max_total: MaxTotal = 0
 ) -> PreviewOut:
@@ -153,7 +199,7 @@ def preview_order(
         return order_service.preview(db, user, cart)
 
 
-@mcp.tool()
+@mcp.tool(annotations=IS_FINAL)
 def place_order(
     confirmation_id: Annotated[str, Field(description="From preview_order")],
     second_yes: Annotated[
@@ -167,7 +213,7 @@ def place_order(
         return order_service.place_order(user_id(), confirmation_id, second_yes)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS)
 def track_order(
     order_id: Annotated[str, Field(description="Leave empty for the newest order")] = "",
 ) -> OrderOut:
@@ -176,9 +222,10 @@ def track_order(
         return order_service.order_out(order_service.get_order(db, user, order_id))
 
 
-@mcp.tool()
+@mcp.tool(annotations=IS_FINAL)
 def cancel_order(order_id: str) -> OrderOut:
-    """Cancel an order. Works until the restaurant starts preparing it."""
+    """Cancel an order that is not out for delivery yet. There is no refund: the user still pays
+    the full amount, so tell them that and get a yes before calling this."""
     with user_and_cart() as (db, user, _):
         return order_service.cancel_order(db, user, order_id)
 

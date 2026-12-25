@@ -1,42 +1,120 @@
 import json
 import logging
+from collections import Counter
 from collections.abc import AsyncIterator
 
 import openai
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 from fastapi.concurrency import run_in_threadpool
 
-from app.agent import llm, prompt
+from app.agent import arguments, choice, language, llm, prompt, truth
 from app.agent.consent import is_clear_yes, is_explicit
 from app.agent.llm import Reply, Usage
 from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, tools_for_llm
 from app.core.db import transaction
-from app.models import Conversation, User
-from app.services import cart_service, order_service
+from app.core.errors import TwiggyError
+from app.models import Chat, User, now
+from app.services import cart_service, food_search, order_service
 
 log = logging.getLogger("genie")
 
-MAX_STEPS = 8
+LIMITS = ("allergens", "diets", "max_total", "max_eta_minutes", "raised_from", "limits_set_at")
+MAX_STEPS = 7
 KEEP_MESSAGES = 30
+OPTION_FIELDS = (
+    "dish_id", "name", "price", "spice_level", "eta_minutes", "rating", "your_taste",
+    "over_usual_budget",
+)
 NOT_FOR_AI = {
     "error": "NOT_ALLOWED",
     "message": "Only the app places orders, after the user says yes. Call preview_order.",
 }
+ASK_BEFORE_CANCEL = {
+    "error": "ASK_FIRST",
+    "message": "Nothing was cancelled. Tell the user they still pay the full amount if they "
+    "cancel, ask if they are sure, and wait for their answer.",
+}
+USER_MUST_CHOOSE = {
+    "error": "USER_MUST_CHOOSE",
+    "message": "Nothing was added, because the user has not picked a dish. The app is showing "
+    "them the matches. Write one friendly sentence that asks them to pick, and stop.",
+}
+SEARCH_FIRST = {
+    "error": "SEARCH_FIRST",
+    "message": "Nothing was added. The user has not seen this dish. Search for it first.",
+}
 NEEDS_NEW_PREVIEW = {"CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_INVALID"}
 
 
-def _load(user_id: str) -> tuple[list[dict], bool, str, tuple[str, bool] | None]:
-    """The chat so far, whether we just asked for a yes, the facts, and the open preview."""
+def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
+    """Returns the chat to use: a given one, a "new" one, or by default the latest."""
+    with transaction() as db:
+        mine = select(Chat.id).where(Chat.user_id == user_id)
+        if chat_id and chat_id != "new":
+            if found := db.scalar(mine.where(Chat.id == chat_id)):
+                return found
+            raise TwiggyError("CHAT_NOT_FOUND", "No such chat.", 404)
+        if not chat_id and (latest := db.scalar(mine.order_by(Chat.updated_at.desc()).limit(1))):
+            return latest
+        # Limits said in an old chat end with it, unless food chosen under them is in the cart.
+        cart = cart_service.lock_cart(db, db.get(User, user_id))
+        if not cart.items:
+            cart_service.forget_limits(cart)
+        chat = Chat(user_id=user_id, title=text[:60])
+        db.add(chat)
+        db.flush()
+        return chat.id
+
+
+def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> None:
+    """The website showed a preview in this chat, so a "yes" typed there now answers it."""
+    mine = update(Chat).where(Chat.user_id == user_id)
+    db.execute(mine.values(awaiting_yes=False))
+    shown = {"id": preview_id, "asked": False}
+    db.execute(mine.where(Chat.id == chat_id).values(awaiting_yes=True, shown_preview=shown))
+
+
+def _load(user_id: str, chat_id: str) -> tuple:
+    """The chat so far, whether we just asked for a yes, the facts, the preview it showed, the cart."""
     with transaction() as db:
         user = db.get(User, user_id)
-        chat = db.get(Conversation, user_id)
+        chat = db.get(Chat, chat_id)
         cart = cart_service.cart_out(cart_service.lock_cart(db, user), user)
-        facts = prompt.context(user, cart, order_service.recent_orders(db, user, 3))
-        saved = order_service.open_preview(db, user)
-        waiting = (saved.id, saved.asked_again_at is not None) if saved else None
-        return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, waiting
+        facts = prompt.context(
+            user, cart, order_service.recent_orders(db, user, 3),
+            food_search.open_cuisines(db, user.city),
+        )
+        shown = chat.shown_preview if chat else None
+        about = {"diet": user.diet, "budget": user.budget, "limit": cart.max_total}
+        return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, shown, [
+            (item.dish_id, item.name) for item in cart.items
+        ], about
 
 
-def _save(user_id: str, messages: list[dict], awaiting_yes: bool) -> None:
+def _remember(user_id: str, allergies: list[str], limit: int) -> None:
+    with transaction() as db:
+        cart = cart_service.lock_cart(db, db.get(User, user_id))
+        cart_service.remember_limits(cart, allergies, max_total=limit, typed_by_user=True)
+
+
+def _limits(user_id: str, put_back: dict | None = None) -> dict:
+    """Emptying the cart clears the limits. In a chat, "remove that, show me another" must not."""
+    with transaction() as db:
+        cart = cart_service.lock_cart(db, db.get(User, user_id))
+        for name, value in (put_back or {}).items():
+            setattr(cart, name, value)
+        return {name: getattr(cart, name) for name in LIMITS}
+
+
+def _dish_names() -> set[str]:
+    with transaction() as db:
+        return food_search.known_words(db)["dishes"]
+
+
+def _save(
+    user_id: str, chat_id: str, messages: list[dict], awaiting_yes: bool, shown: dict | None
+) -> None:
     # OpenAI's raw items only help within one turn, so they aren't stored.
     messages = [{k: v for k, v in m.items() if k != "raw_items"} for m in messages]
     if len(messages) > KEEP_MESSAGES:
@@ -45,18 +123,60 @@ def _save(user_id: str, messages: list[dict], awaiting_yes: bool) -> None:
         first = next((i for i, m in enumerate(messages) if m["role"] == "user"), len(messages))
         messages = messages[first:]
     with transaction() as db:
-        db.merge(Conversation(user_id=user_id, messages=messages, awaiting_yes=awaiting_yes))
+        if awaiting_yes:
+            # A "yes" may only answer the newest question, not one in an older chat.
+            db.execute(update(Chat).where(Chat.user_id == user_id).values(awaiting_yes=False))
+        if chat := db.get(Chat, chat_id, populate_existing=True):
+            chat.messages, chat.awaiting_yes, chat.updated_at = messages, awaiting_yes, now()
+            chat.shown_preview = shown
 
 
-async def chat(user_id: str, text: str) -> AsyncIterator[dict]:
-    """Handles one message. Yields events: text, tool, preview, order, done."""
-    messages, awaiting_yes, facts, waiting = await run_in_threadpool(_load, user_id)
-    turn = Turn(user_id, [*messages, {"role": "user", "content": text}])
+def dish_options(found: list[dict], preview: dict | None, max_total: int | None) -> list[dict]:
+    """The matches from a search, best and most varied first, without the dish in the preview."""
+    if preview and len(preview["items"]) != 1:
+        return []
+    chosen = preview["items"][0] if preview else {"dish_id": "", "name": "", "quantity": 1}
+    from_place = Counter([preview["restaurant_name"]] if preview else [])
+    dishes_seen = {choice.base_name(chosen["name"])}
+    matches = sorted(
+        ((place, dish) for place in found for dish in place["dishes"]),
+        key=lambda match: (match[1]["over_usual_budget"], match[1]["rank"]),
+    )
+    options = []
+    for place, dish in matches:
+        too_much = max_total and dish["price"] * chosen["quantity"] > max_total
+        if dish["dish_id"] == chosen["dish_id"] or not dish["allowed"] or too_much:
+            continue
+        # New places and dishes first, then more of the same, at most 2 from one restaurant.
+        # Whatever is left, and everything above the usual budget, goes to the end.
+        name = choice.base_name(dish["name"])
+        repeats = (
+            0 if not from_place[place["name"]] and name not in dishes_seen
+            else 1 if from_place[place["name"]] < 2 else 2
+        )
+        from_place[place["name"]] += 1
+        dishes_seen.add(name)
+        option = {
+            "restaurant_name": place["name"], "restaurant_rating": place["rating"],
+            "quantity": chosen["quantity"],
+        }
+        option |= {k: dish[k] for k in OPTION_FIELDS}
+        options.append((dish["over_usual_budget"], repeats, option))
+    return [option for *_, option in sorted(options, key=lambda o: o[:2])]
+
+
+async def chat(user_id: str, chat_id: str, text: str) -> AsyncIterator[dict]:
+    """Handles one message. Yields events: chat, text, tool, preview, options, order, done."""
+    messages, awaiting_yes, facts, shown, cart, about = await run_in_threadpool(
+        _load, user_id, chat_id
+    )
+    turn = Turn(user_id, [*messages, {"role": "user", "content": text}], cart, about, shown)
     problem = None
+    yield {"type": "chat", "chat_id": chat_id}
     try:
         # Code decides whether to order. The AI is not asked.
         if is_clear_yes(text) and (awaiting_yes or is_explicit(text)):
-            steps = turn.place(waiting)
+            steps = turn.place()
         else:
             steps = turn.think(facts)
         async for event in steps:
@@ -72,7 +192,9 @@ async def chat(user_id: str, text: str) -> AsyncIterator[dict]:
             "I couldn't reach the AI service. Your cart is saved, and you can still edit it "
             "and order with the buttons."
         )
-    await run_in_threadpool(_save, user_id, turn.messages, turn.awaiting_yes)
+    await run_in_threadpool(
+        _save, user_id, chat_id, turn.messages, turn.awaiting_yes, turn.shown
+    )
     yield {
         "type": "done", "tool_calls": turn.tool_count, "usage": vars(turn.usage),
         "problem": problem,
@@ -82,7 +204,10 @@ async def chat(user_id: str, text: str) -> AsyncIterator[dict]:
 class Turn:
     """One user message and everything Genie does about it."""
 
-    def __init__(self, user_id: str, messages: list[dict]) -> None:
+    def __init__(
+        self, user_id: str, messages: list[dict], cart: list[tuple[str, str]], about: dict,
+        shown: dict | None,
+    ) -> None:
         self.user_id = user_id
         self.messages = messages
         self.user_index = len(messages) - 1
@@ -90,6 +215,16 @@ class Turn:
         self.usage = Usage()
         self.tool_count = 0
         self.awaiting_yes = False
+        self.shown = shown  # the preview this chat showed last, see Chat.shown_preview
+        self.about = about  # the customer's diet, usual budget and limit
+        self.typed = [m["content"] for m in messages if m["role"] == "user"]
+        self.cart = cart  # dish ids and names, before this turn
+        self.seen = choice.dishes_in([m["content"] for m in messages if m["role"] == "tool"])
+        self.found: list[dict] | None = None  # this turn's search or menu
+        self.must_choose = False
+        self.based_on: list[str] = []
+        self.max_total: int | None = None
+        self.cart_changed = False
 
     def say(self, text: str) -> dict:
         last = self.messages[-1]
@@ -99,6 +234,19 @@ class Turn:
             self.messages.append({"role": "assistant", "content": text})
         return {"type": "text", "text": text}
 
+    def warned_about_cancelling(self) -> bool:
+        """Did the previous turn say there is no refund? The AI can't skip that warning."""
+        before = self.messages[: self.user_index]
+        start = max((i for i, m in enumerate(before) if m["role"] == "user"), default=0)
+        return any(m["role"] == "tool" and "ASK_FIRST" in m["content"] for m in before[start:])
+
+    def may_add(self, args: dict) -> bool:
+        in_cart = {dish_id for dish_id, _ in self.cart}
+        dish_id = str(args.get("dish_id", "")).strip().upper()
+        return args.get("quantity") == 0 or choice.may_add(
+            self.user_text, dish_id, in_cart, self.seen, self.found
+        )
+
     async def run_tool(self, name: str, args: dict) -> tuple[dict, bool, dict]:
         self.tool_count += 1
         worked, result = await call_tool(self.user_id, name, args)
@@ -107,20 +255,26 @@ class Turn:
             event["message"] = result["message"]
         return event, worked, result
 
-    async def place(self, waiting: tuple[str, bool] | None) -> AsyncIterator[dict]:
+    def show(self, preview: dict) -> dict:
+        self.awaiting_yes = True
+        self.shown = {"id": preview["confirmation_id"], "asked": False}
+        return {"type": "preview", "preview": preview}
+
+    async def place(self) -> AsyncIterator[dict]:
         """The user said a clear yes, so order what they were shown."""
-        if waiting:
-            confirmation_id, asked_again = waiting
-            event, worked, result = await self.run_tool(
-                "place_order", {"confirmation_id": confirmation_id, "second_yes": asked_again}
-            )
+        if self.shown:
+            event, worked, result = await self.run_tool("place_order", {
+                "confirmation_id": self.shown["id"], "second_yes": self.shown["asked"],
+            })
             yield event
             if worked and result["result"] == "needs_second_yes":
                 reasons = result["message"].split(" Nothing was ordered.")[0]
                 self.awaiting_yes = True
+                self.shown = self.shown | {"asked": True}
                 yield self.say(f"{reasons} Are you sure? Say **yes** again to place this order.")
                 return
             if worked:
+                self.shown = None
                 order = result["order"]
                 yield {"type": "order", "order": order}
                 yield self.say(
@@ -138,35 +292,84 @@ class Turn:
         event, worked, result = await self.run_tool("preview_order", {})
         yield event
         if worked:
-            yield {"type": "preview", "preview": result}
-            self.awaiting_yes = True
+            yield self.show(result)
             yield self.say(f"{intro} Say **yes** to place it, or tell me what to change.")
         elif result["error"] == "CART_EMPTY":
             yield self.say("Your cart is empty. What would you like to eat?")
         else:
             yield self.say(f"I can't place this order yet. {result['message']}")
 
+    async def show_real_dishes(self, shown: str, preview: dict | None) -> AsyncIterator[dict]:
+        """The AI made something up twice, so code searches. Known limits still apply."""
+        self.messages.append({"role": "assistant", "content": shown})
+        if preview:
+            return
+        event, worked, result = await self.run_tool("search_restaurants", {})
+        yield event
+        if worked and result["restaurants"]:
+            self.found, self.based_on = result["restaurants"], result["based_on"]
+            yield self.say("\n\nHere is what I found that fits you.")
+        else:
+            yield self.say("\n\nI couldn't find anything else that fits you right now.")
+
     async def think(self, facts: str) -> AsyncIterator[dict]:
         """Lets the AI search, fill the cart and preview, or ask a question."""
         tools = await tools_for_llm()
+        dish_names = await run_in_threadpool(_dish_names)
         preview = None
         retried = False
-        for _ in range(MAX_STEPS):
+        shown, correction = "", ""  # set after the AI made something up
+        facts = f"{facts}\nReply in {language.of(self.typed)}."
+        # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
+        limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
+        if limit or allergies:
+            await run_in_threadpool(_remember, self.user_id, allergies, limit)
+            self.about["limit"] = limit or self.about["limit"]
+        for step in range(1, MAX_STEPS + 1):
             reply = Reply()
             request = [
                 *self.messages[: self.user_index],
                 {"role": "user", "content": f"{facts}\n\n[Customer]\n{self.user_text}"},
                 *self.messages[self.user_index + 1 :],
             ]
-            async for piece in llm.stream(prompt.SYSTEM, request, tools, self.usage, reply):
-                yield {"type": "text", "text": piece}
+            if correction:
+                request += [{"role": "assistant", "content": shown}] if shown else []
+                request.append({"role": "user", "content": correction})
+            known = "\n".join([facts, *(m["content"] or "" for m in self.messages)])
+            waiting, said, invented = "", "", None
+            async for piece in llm.stream(
+                prompt.SYSTEM, request, tools, self.usage, reply, must_answer=step == MAX_STEPS
+            ):
+                waiting += piece
+                while not invented and (end := truth.SENTENCE_END.search(waiting)):
+                    sentence, waiting = waiting[: end.end()], waiting[end.end() :]
+                    if not (invented := truth.made_up(sentence, known, dish_names)):
+                        said += sentence
+                        yield {"type": "text", "text": sentence}
+            if not invented and waiting:
+                if not (invented := truth.made_up(waiting, known, dish_names)):
+                    said += waiting
+                    yield {"type": "text", "text": waiting}
+
+            shown += said
+            if invented:
+                log.warning("Not shown, because no tool returned it: %s", invented)
+                if correction or step == MAX_STEPS:
+                    async for event in self.show_real_dishes(shown, preview):
+                        yield event
+                    break
+                correction = truth.CORRECTION.format(what=invented)
+                continue
 
             if not reply.text and not reply.tool_calls:
                 if retried or preview:
+                    if shown:
+                        self.messages.append({"role": "assistant", "content": shown})
                     break
                 retried = True
                 continue
-            self.messages.append(reply.as_message())
+            self.messages.append(reply.as_message() | {"content": shown or None})
+            shown = ""
             if not reply.tool_calls:
                 break
 
@@ -179,14 +382,35 @@ class Turn:
                     worked, result = False, {"error": "BAD_ARGUMENTS", "message": "Send JSON."}
                     args = {}
                 else:
+                    args = arguments.correct(name, args, self.typed, **self.about)
                     if name in ONLY_CODE_MAY_CALL:
                         worked, result = False, NOT_FOR_AI
+                    elif name == "cancel_order" and not self.warned_about_cancelling():
+                        worked, result = False, ASK_BEFORE_CANCEL
+                    elif name == "add_to_cart" and not self.may_add(args):
+                        self.must_choose = self.found is not None
+                        worked, result = False, USER_MUST_CHOOSE if self.found else SEARCH_FIRST
+                    elif name == "preview_order" and self.must_choose:
+                        worked, result = False, USER_MUST_CHOOSE
                     else:
+                        emptying = name == "add_to_cart" and args.get("quantity") == 0
+                        limits = await run_in_threadpool(_limits, self.user_id) if emptying else {}
                         event, worked, result = await self.run_tool(name, args)
+                        if emptying:
+                            await run_in_threadpool(_limits, self.user_id, limits)
                         yield event
+                if worked and name == "search_restaurants" and result["restaurants"]:
+                    self.based_on = result["based_on"]
+                    # A search for restaurants is answered with restaurants, not dish cards.
+                    by_place = args.get("sort_by") == "restaurant_rating"
+                    self.found = [] if by_place else result["restaurants"]
+                elif worked and name == "get_menu":
+                    self.found = [result["restaurant"] | {"dishes": result["dishes"]}]
                 if name == "preview_order":
                     preview = result if worked else None
                 elif name == "add_to_cart":
+                    self.max_total = result.get("max_total")
+                    self.cart_changed |= worked
                     preview = None  # the cart changed, so an earlier preview is out of date
                 self.messages.append(
                     {
@@ -199,8 +423,24 @@ class Turn:
             return
 
         if preview:
-            yield {"type": "preview", "preview": preview}
-            self.awaiting_yes = True
+            yield self.show(preview)
+            if options := dish_options(self.found or [], preview, self.max_total):
+                yield {"type": "options", "options": options, "based_on": self.based_on}
             yield self.say("\n\nSay **yes** to place this order, or tell me what to change.")
+        elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
+            replaces = choice.dish_to_replace(self.user_text, self.cart)
+            options = dish_options(self.found or [], None, None)
+            options = [o for o in options if o["dish_id"] != replaces]
+            if not options:
+                return
+            yield {
+                "type": "options", "options": options, "based_on": self.based_on,
+                "replaces": replaces,
+            }
+            # Saved with the chat, so "the second one" makes sense later.
+            self.messages[-1]["content"] += "\n\n" + "\n".join(
+                f"{n}. {o['name']}, {o['restaurant_name']}, ₹{o['price']}"
+                for n, o in enumerate(options, 1)
+            )
         elif self.messages[-1]["role"] != "assistant":
             yield self.say("Sorry, I lost my train of thought. Could you say that again?")

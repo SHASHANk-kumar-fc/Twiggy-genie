@@ -136,14 +136,25 @@ def test_cancelling(new_user):
     assert user("cancel_order", order_id=order_id)["status"] == "CANCELLED"
     assert user("cancel_order", order_id=order_id)["status"] == "CANCELLED"
 
-    late = user("place_order", confirmation_id=preview(user))["order"]["order_id"]
-    shift(Order, late, placed_at=now() - timedelta(seconds=130))
-    assert user.error("cancel_order", order_id=late) == "TOO_LATE_TO_CANCEL"
+
+def test_cancelling_charges_the_full_amount(new_user):
+    user = new_user()
+    order = user("place_order", confirmation_id=preview(user))["order"]
+    assert order["can_cancel"] and order["cancel_fee_charged"] == 0
+    done = user("cancel_order", order_id=order["order_id"])
+    assert done["cancel_fee_charged"] == order["total"] and not done["can_cancel"]
 
 
-def test_limits_are_cleared_after_ordering(new_user):
+def test_no_cancelling_once_out_for_delivery(new_user):
+    user = new_user()
+    order_id = user("place_order", confirmation_id=preview(user))["order"]["order_id"]
+    shift(Order, order_id, placed_at=now() - timedelta(seconds=250))
+    assert user.error("cancel_order", order_id=order_id) == "TOO_LATE_TO_CANCEL"
+
+
+def test_only_allergies_stay_after_ordering(new_user):
     user = new_user()
     user("search_restaurants", max_total=400, extra_allergens=["peanut"])
     user("place_order", confirmation_id=preview(user))
     cart = user("view_cart")
-    assert cart["max_total"] is None and cart["extra_allergens"] == []
+    assert cart["max_total"] is None and cart["extra_allergens"] == ["peanut"]

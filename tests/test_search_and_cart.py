@@ -1,4 +1,4 @@
-from tests.data import find
+from tests.data import DISHES, RESTAURANTS, find
 
 
 def dishes(result):
@@ -8,7 +8,7 @@ def dishes(result):
 def test_filters_are_respected(new_user):
     user = new_user(diet="veg", allergens=["peanut"])
     result = user(
-        "search_restaurants", max_price=300, max_eta_minutes=30, min_spice=4, limit=20
+        "search_restaurants", max_price=300, max_eta_minutes=30, spice="spicy", limit=20
     )
     assert dishes(result)
     for r in result["restaurants"]:
@@ -78,3 +78,125 @@ def test_website_and_mcp_share_one_cart(client, new_user):
     user("add_to_cart", dish_id="D0001", quantity=1)
     client.put("/api/cart/items", json={"dish_id": "D0001", "quantity": 4}, headers=user.headers)
     assert user("view_cart")["items"][0]["quantity"] == 4
+
+
+def all_dishes(result):
+    return [(place["cuisine"], dish) for place in result["restaurants"] for dish in place["dishes"]]
+
+
+def test_dishes_above_the_usual_budget_come_last_and_are_marked(new_user):
+    user = new_user(budget=300, diet="veg")
+    found = user("search_restaurants", query="dosa", limit=20)
+    dishes = sorted((d for _, d in all_dishes(found)), key=lambda d: d["rank"])
+    over = [d["price"] > 300 for d in dishes]
+    assert True in over and False in over and over == sorted(over)
+    assert [d["over_usual_budget"] for d in dishes] == over
+    assert "your usual ₹300 budget" in found["based_on"]
+
+
+def test_based_on_never_claims_an_allergen_we_cannot_check(new_user):
+    found = new_user(allergens=["fish", "peanut"])("search_restaurants")
+    assert "no peanut" in found["based_on"] and "no fish" not in found["based_on"]
+    assert found["cannot_check"] == ["fish"]
+
+
+def test_limit_said_in_chat_replaces_the_usual_budget(new_user):
+    found = new_user(budget=150)("search_restaurants", max_total=300, sort_by="rating")
+    assert all(d["price"] <= 300 for _, d in all_dishes(found))
+    assert max(d["price"] for _, d in all_dishes(found)) > 150
+    assert found["dishes_hidden"]["costs more than the ₹300 limit"] > 0
+
+
+def order_dish(user, dish_id):
+    user("add_to_cart", dish_id=dish_id, quantity=1)
+    return user("place_order", confirmation_id=user("preview_order")["confirmation_id"])["order"]
+
+
+def share_of(cuisine, result):
+    top = sorted(all_dishes(result), key=lambda m: m[1]["rank"])[:5]
+    return sum(c == cuisine for c, _ in top)
+
+
+def test_past_orders_change_the_ranking_step_by_step(new_user):
+    user = new_user()
+    before = user("search_restaurants", limit=20)
+    assert "your past orders" not in before["based_on"]
+    cuisine = min({c for c, _ in all_dishes(before)}, key=lambda c: share_of(c, before))
+    dish = next(d for c, d in all_dishes(before) if c == cuisine)
+    for _ in range(6):
+        order_dish(user, dish["dish_id"])
+    after = user("search_restaurants", limit=20)
+    assert share_of(cuisine, after) > share_of(cuisine, before)
+    liked = next(d for c, d in all_dishes(after) if c == cuisine)
+    assert liked["your_taste"] == f"You have ordered {cuisine} before"
+
+
+def test_cancelled_orders_teach_nothing(new_user):
+    user = new_user()
+    user("cancel_order", order_id=order_dish(user, "D0001")["order_id"])
+    assert "your past orders" not in user("search_restaurants")["based_on"]
+
+
+def test_taste_never_beats_an_allergy(new_user):
+    user = new_user()
+    dish = find(has="dairy")
+    user("add_to_cart", dish_id=dish["id"], quantity=1)
+    user("place_order", confirmation_id=user("preview_order")["confirmation_id"])
+    found = user("search_restaurants", extra_allergens=["dairy"], limit=20)
+    assert all("dairy" not in d["allergens"] for _, d in all_dishes(found))
+
+
+def test_dish_and_restaurant_ratings_are_separate_filters(client, new_user):
+    user = new_user()
+    dishes = user("search_restaurants", min_rating=4.5, limit=20)
+    assert all(d["rating"] >= 4.5 for _, d in all_dishes(dishes))
+    assert any(r["rating"] < 4.5 for r in dishes["restaurants"])
+    places = user("search_restaurants", min_restaurant_rating=4.5, limit=20)["restaurants"]
+    assert places and all(r["rating"] >= 4.5 for r in places)
+    web = client.get("/api/restaurants?min_restaurant_rating=4.5&limit=20", headers=user.headers)
+    assert [r["name"] for r in web.json()["restaurants"]] == [r["name"] for r in places]
+
+
+def test_best_restaurants_still_follow_diet_allergies_and_budget(new_user):
+    user = new_user(diet="veg", allergens=["dairy"], budget=250)
+    found = user("search_restaurants", sort_by="restaurant_rating", limit=20)
+    # Restaurants with something inside the budget come first, best rated on top.
+    order = [(r["dishes"][0]["over_usual_budget"], -r["rating"]) for r in found["restaurants"]]
+    assert len(order) > 1 and order == sorted(order)
+    for _, dish in all_dishes(found):
+        assert dish["veg_type"] == "veg" and "dairy" not in dish["allergens"]
+        assert dish["over_usual_budget"] == (dish["price"] > 250)
+
+
+def test_dish_price_is_hard_and_price_band_is_soft(new_user):
+    user = new_user()
+    dosas = [d["price"] for _, d in all_dishes(user("search_restaurants", query="dosa", limit=20))]
+    dear = user("search_restaurants", query="dosa", price_level="expensive", limit=20)
+    cheap = user("search_restaurants", query="dosa", price_level="cheap", limit=20)
+    # Hard: every "expensive" dosa costs at least as much as every "cheap" one.
+    lowest_dear = min(d["price"] for _, d in all_dishes(dear))
+    assert lowest_dear >= max(d["price"] for _, d in all_dishes(cheap)) > min(dosas)
+    # Soft: other bands are still there, only lower down.
+    bands = [r["price_band"] for r in dear["restaurants"]]
+    assert bands[0] == 3 and len(set(bands)) > 1
+
+
+def test_a_named_price_always_wins_over_a_price_level(new_user):
+    found = new_user()("search_restaurants", price_level="expensive", max_price=200, min_price=150)
+    assert found["restaurants"]
+    assert all(150 <= d["price"] <= 200 for _, d in all_dishes(found))
+
+
+def test_expensive_goes_above_the_usual_budget_but_not_a_chat_limit_or_allergy(new_user):
+    user = new_user(budget=150, allergens=["dairy"])
+    found = user("search_restaurants", price_level="expensive", limit=20)
+    assert max(d["price"] for _, d in all_dishes(found)) > 150
+    assert all("dairy" not in d["allergens"] for _, d in all_dishes(found))
+    limited = user("search_restaurants", price_level="expensive", max_total=300, limit=20)
+    assert all(d["price"] <= 300 for _, d in all_dishes(limited))
+
+
+def test_a_dish_name_never_falls_back_to_a_restaurant_name(new_user):
+    """Bengaluru has a restaurant called Dosa Junction that sells desserts."""
+    found = new_user(diet="veg", allergens=["peanut"])("search_restaurants", query="dosa", max_price=100)
+    assert found["restaurants"] == []

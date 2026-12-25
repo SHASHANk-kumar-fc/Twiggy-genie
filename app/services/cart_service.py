@@ -7,7 +7,7 @@ from app.core.errors import TwiggyError
 from app.models import Cart, CartItem, Dish, User, now
 from app.schemas.commerce import CartLine, CartOut
 from app.services import rules
-from app.services.catalog_service import eta
+from app.services.geo import eta
 
 MAX_QUANTITY = 20
 LIMITS_LAST = timedelta(hours=3)
@@ -21,21 +21,30 @@ def lock_cart(db: Session, user: User) -> Cart:
     return cart
 
 
-def forget_limits(cart: Cart) -> None:
-    cart.allergens, cart.diets = [], []
-    cart.max_total = cart.limits_set_at = None
+def forget_limits(cart: Cart, keep_allergies: bool = False) -> None:
+    cart.diets = []
+    cart.max_total = cart.max_eta_minutes = cart.raised_from = None
+    if not keep_allergies:
+        cart.allergens, cart.limits_set_at = [], None
 
 
 def remember_limits(
-    cart: Cart, extra_allergens: list[str], diet: str = "", max_total: int = 0
+    cart: Cart, extra_allergens: list[str], diet: str = "", max_total: int = 0,
+    max_eta_minutes: int = 0, typed_by_user: bool = False,
 ) -> None:
     """Saves limits said in chat, so they still apply if the AI forgets them."""
-    allergens = sorted({*cart.allergens, *rules.clean_allergens(extra_allergens)})
-    diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
-    new_max = max_total or cart.max_total
-    if (allergens, diets, new_max) != (cart.allergens, cart.diets, cart.max_total):
-        cart.allergens, cart.diets, cart.max_total = allergens, diets, new_max
-        cart.limits_set_at = now()
+    said = rules.clean_allergens(extra_allergens)
+    if not (said or diet or max_total or max_eta_minutes):
+        return
+    cart.allergens = sorted({*cart.allergens, *said})
+    cart.diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
+    if typed_by_user and max_total:
+        cart.raised_from = None
+    elif cart.max_total and max_total > cart.max_total:
+        cart.raised_from = min(cart.raised_from or cart.max_total, cart.max_total)
+    cart.max_total = max_total or cart.max_total
+    cart.max_eta_minutes = max_eta_minutes or cart.max_eta_minutes
+    cart.limits_set_at = now()  # also when it is only repeated, so the 3 hours start again
 
 
 def cart_out(cart: Cart, user: User) -> CartOut:
@@ -84,6 +93,7 @@ def set_item(
         raise TwiggyError(
             "DISH_NOT_FOUND", "No dish has this id. Use search_restaurants or get_menu.", 404
         )
+    rules.check_city(dish.restaurant, user)
     if not dish.restaurant.is_open:
         raise TwiggyError(
             "RESTAURANT_CLOSED", f"{dish.restaurant.name} is closed. Suggest another restaurant."
@@ -92,7 +102,8 @@ def set_item(
     if reasons:
         raise TwiggyError(
             "DISH_BLOCKED",
-            f"{dish.name} {' and '.join(reasons)}. It can't be added. Offer another dish.",
+            f"{dish.name} {' and '.join(reasons)}. It can't be added. To offer "
+            "something else, search again without this dish's name.",
         )
     if cart.items and cart.items[0].dish.restaurant_id != dish.restaurant_id:
         if not replace_cart:

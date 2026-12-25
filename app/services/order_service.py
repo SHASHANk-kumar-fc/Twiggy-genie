@@ -13,6 +13,11 @@ from app.services.cart_service import cart_out, forget_limits, lock_cart
 
 CONFIRMATION_LASTS = timedelta(minutes=10)
 ASK_AGAIN_ABOVE = 2000
+CAN_CANCEL = ("PLACED", "ACCEPTED", "PREPARING")
+CANCEL_POLICY = (
+    "If you cancel, you still pay the full amount. "
+    "You can't cancel once the food is out for delivery."
+)
 
 # The simulator: seconds after ordering when each stage starts. The stage is
 # worked out from the clock, so a server restart can't leave an order stuck.
@@ -44,6 +49,8 @@ def _check_cart(cart: Cart, user: User) -> None:
         raise TwiggyError("CART_EMPTY", "The cart is empty. Add a dish first.")
     if not cart.items[0].dish.restaurant.is_open:
         raise TwiggyError("RESTAURANT_CLOSED", f"{view.restaurant_name} has closed.")
+    # The customer may have moved in their profile after filling the cart.
+    rules.check_city(cart.items[0].dish.restaurant, user)
     for item in view.items:
         if item.blocked_because:
             raise TwiggyError(
@@ -66,9 +73,13 @@ def _reasons_to_ask_again(cart: Cart, user: User) -> list[str]:
         reasons.append(f"The total is ₹{total}, above ₹{ASK_AGAIN_ABOVE:,}.")
     if user.budget and total > user.budget:
         reasons.append(f"The total is ₹{total}, above your usual budget of ₹{user.budget}.")
-    city = cart.items[0].dish.restaurant.city
-    if city != user.city:
-        reasons.append(f"The restaurant is in {city}, but your address is in {user.city}.")
+    if cart.raised_from and total > cart.raised_from:
+        reasons.append(f"The total is ₹{total}, but the first limit was ₹{cart.raised_from}.")
+    minutes = cart_out(cart, user).eta_minutes
+    if cart.max_eta_minutes and minutes > cart.max_eta_minutes:
+        reasons.append(
+            f"It takes about {minutes} minutes, more than the {cart.max_eta_minutes} you asked for."
+        )
     return reasons
 
 
@@ -94,6 +105,7 @@ def preview(db: Session, user: User, cart: Cart) -> PreviewOut:
         eta_minutes=view.eta_minutes,
         needs_second_yes=_reasons_to_ask_again(cart, user),
         cannot_check=view.cannot_check,
+        cancel_policy=CANCEL_POLICY,
     )
 
 
@@ -180,7 +192,8 @@ def _place(db: Session, user_id: str, confirmation_id: str, second_yes: bool) ->
     )
     db.add(order)
     cart.items.clear()
-    forget_limits(cart)
+    # The price limit was for this order. An allergy is about the person, so it stays.
+    forget_limits(cart, keep_allergies=True)
     db.flush()
     return PlaceOrderOut(result="placed", message="Order placed.", order=order_out(order))
 
@@ -193,11 +206,14 @@ def status_of(order: Order) -> str:
 
 
 def order_out(order: Order) -> OrderOut:
+    status = status_of(order)
     return OrderOut(
-        order_id=order.id, status=status_of(order), restaurant_name=order.restaurant_name,
+        order_id=order.id, status=status, restaurant_name=order.restaurant_name,
         items=[CartLine(**i) for i in order.items], total=order.total,
         delivery_address=order.delivery_address, eta_minutes=order.eta_minutes,
         placed_at=order.placed_at.isoformat(timespec="seconds"),
+        can_cancel=status in CAN_CANCEL,
+        cancel_fee_charged=order.total if order.cancelled_at else 0,
     )
 
 
@@ -224,10 +240,19 @@ def get_order(db: Session, user: User, order_id: str = "", lock: bool = False) -
 
 
 def cancel_order(db: Session, user: User, order_id: str) -> OrderOut:
+    """Stops the order. The full amount is still charged, as every preview says."""
+    if not order_id.strip():
+        raise TwiggyError(
+            "ORDER_ID_NEEDED",
+            "Say which order. track_order without an id shows the newest one: ask the user if "
+            "that is the one to cancel.", 422,
+        )
     order = get_order(db, user, order_id, lock=True)
-    if status_of(order) not in ("PLACED", "ACCEPTED", "CANCELLED"):
+    if order.cancelled_at:
+        return order_out(order)
+    if status_of(order) not in CAN_CANCEL:
         raise TwiggyError(
             "TOO_LATE_TO_CANCEL", f"The order is {status_of(order)}, so it can't be cancelled."
         )
-    order.cancelled_at = order.cancelled_at or now()
+    order.cancelled_at = now()
     return order_out(order)

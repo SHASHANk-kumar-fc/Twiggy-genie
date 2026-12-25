@@ -1,6 +1,8 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -38,3 +40,8 @@ def transaction() -> Iterator[Session]:
 def get_db() -> Iterator[Session]:
     with transaction() as db:
         yield db
+
+
+# The save happens before the reply is sent, so a new token works at once. FastAPI 0.118
+# and later save after the reply unless this says Depends(get_db, scope="function").
+Db = Annotated[Session, Depends(get_db)]

@@ -44,6 +44,24 @@ async function readEvents(reply, onEvent) {
 // ---------- Account ----------
 
 let signingUp = false;
+let me = null;
+
+const cityNames = [...$("#profile-template").content.querySelectorAll("[name=city] option")]
+  .map((option) => option.value).filter(Boolean);
+$("#cities").append(...cityNames.map((city) =>
+  el("button", { type: "button", className: "quiet", textContent: city, onclick: () => chooseCity(city) })));
+
+function chooseCity(city) {
+  if (!signingUp) $("#switch-form").click();
+  const select = $("#account-form [name=city]");
+  select.value = city;
+  select.dispatchEvent(new Event("change"));
+  $("#account-form [name=email]").focus();
+}
+
+function markCity(city) {
+  for (const b of $("#cities").children) b.setAttribute("aria-pressed", b.textContent === city);
+}
 
 function profileFields() {
   const fields = $("#profile-template").content.cloneNode(true);
@@ -79,8 +97,43 @@ $("#switch-form").onclick = () => {
   $("#switch-form").textContent = signingUp ? "Have an account? Log in" : "New here? Create an account";
   $("#account-form [name=password]").autocomplete = signingUp ? "new-password" : "current-password";
   $("#signup-fields").hidden = !signingUp;
-  $("#signup-fields").replaceChildren(...(signingUp ? [profileFields()] : []));
+  $("#signup-fields").replaceChildren();
+  $("#account-form .error").textContent = "";
+  markCity("");
+  if (!signingUp) return;
+  const again = el("input", {
+    name: "again", type: "password", minLength: 8, autocomplete: "new-password", required: true,
+  });
+  $("#signup-fields").append(el("label", {}, "Password again ", again), profileFields());
+  $("#signup-fields [name=city]").onchange = (event) => markCity(event.target.value);
 };
+
+// Shows the details that decide what we deliver and where, before the account is made.
+function checkDetails(data) {
+  const diets = Object.fromEntries(
+    [...$("#account-form [name=diet]").options].map((o) => [o.value, o.textContent]));
+  const rows = {
+    "Deliver to": `${data.address}, ${data.city}`,
+    Diet: diets[data.diet],
+    Allergies: data.allergens.join(", ") || "None",
+    Budget: data.budget ? `${rupees(data.budget)} for one order` : "No limit",
+  };
+  $("#check-list").replaceChildren(...Object.entries(rows).flatMap(([name, value]) =>
+    [el("dt", { textContent: name }), el("dd", { textContent: value })]));
+  const other = cityNames.find((c) => c !== data.city && data.address.toLowerCase().includes(c.toLowerCase()));
+  if (other) {
+    $("#check-list").append(el("dd", {
+      className: "error", textContent: `Your address mentions ${other}, but you chose ${data.city}.`,
+    }));
+  }
+  const dialog = $("#check-dialog");
+  dialog.returnValue = "";
+  $("#check-yes").onclick = () => dialog.close("yes");
+  dialog.showModal();
+  return new Promise((done) => {
+    dialog.addEventListener("close", () => done(dialog.returnValue === "yes"), { once: true });
+  });
+}
 
 async function submit(form, work) {
   const button = form.querySelector(".main");
@@ -100,23 +153,40 @@ $("#account-form").onsubmit = (event) => {
   const form = event.target;
   submit(form, async () => {
     const data = signingUp ? readProfile(form) : Object.fromEntries(new FormData(form));
+    if (signingUp) {
+      if (data.again !== data.password) throw new Error("The two passwords are different.");
+      delete data.again;
+      if (!(await checkDetails(data))) return;
+    }
+    const isNew = signingUp;
     ({ token } = await json(signingUp ? "/signup" : "/login", "POST", data));
     localStorage.setItem("token", token);
+    if (signingUp) $("#switch-form").click();
     form.reset();
+    delete form.dataset.lat;
     await start();
+    bubble("genie", isNew
+      ? `Your account is ready, ${me.name}. You're logged in.`
+      : `You're logged in. Welcome back, ${me.name}!`);
   });
 };
 
 function logOut() {
-  token = null;
+  token = me = null;
   localStorage.removeItem("token");
   $("#app").hidden = $("#nav").hidden = true;
   $("#welcome").hidden = false;
 }
 $("#logout").onclick = async () => { await api("/logout", "POST").catch(() => {}); logOut(); };
 
-$("#open-profile").onclick = async () => {
-  const me = await json("/me");
+function showPlace(profile) {
+  me = profile;
+  $("#place").textContent = `Delivering to ${me.city}`;
+  $("#place").title = `${me.address}, ${me.city}`;
+}
+
+$("#open-profile").onclick = $("#place").onclick = async () => {
+  showPlace(await json("/me"));
   $("#profile-fields").replaceChildren(profileFields());
   const form = $("#profile-form");
   for (const key of ["name", "address", "city", "diet", "budget"]) form.elements[key].value = me[key] ?? "";
@@ -126,7 +196,7 @@ $("#open-profile").onclick = async () => {
 $("#profile-form").onsubmit = (event) => {
   event.preventDefault();
   submit(event.target, async () => {
-    await api("/me", "PUT", readProfile(event.target));
+    showPlace(await json("/me", "PUT", readProfile(event.target)));
     $("#profile-dialog").close();
     await refreshCart();
   });
@@ -180,8 +250,8 @@ function showCart(cart) {
         change(item, -1, "One less", "−"), String(item.quantity), change(item, 1, "One more", "+"))),
       total(cart.total),
       el("div", { className: "row" },
-        el("button", { type: "button", className: "main", textContent: "Review order", onclick: reviewOrder }),
-        el("button", { type: "button", className: "quiet", textContent: "Start over", onclick: startOver })),
+        el("button", { type: "button", className: "main", textContent: "Checkout", onclick: reviewOrder }),
+        el("button", { type: "button", className: "quiet", textContent: "Empty cart", onclick: emptyCart })),
     );
   }
   const limits = [
@@ -189,30 +259,92 @@ function showCart(cart) {
     cart.max_total ? `up to ${rupees(cart.max_total)}` : null,
   ].filter(Boolean);
   if (limits.length) {
-    box.append(el("p", { className: "soft", textContent: `Also following from this chat: ${limits.join(", ")}.` }));
+    box.append(el("p", { className: "soft", textContent: `Limits you gave Genie: ${limits.join(", ")}.` }));
     if (!cart.items.length) {
-      box.append(el("button", { type: "button", className: "quiet", textContent: "Start over", onclick: startOver }));
+      box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: emptyCart }));
     }
   }
 }
 const refreshCart = async () => showCart(await json("/cart"));
 
-async function startOver() {
+async function emptyCart() {
   showCart(await json("/cart", "DELETE"));
-  await api("/chat", "DELETE");
-  welcome();
+  stopOldPreviews();
+}
+
+// Only the newest preview can be ordered, so older ones lose their buttons.
+function stopOldPreviews() {
+  document.querySelectorAll(".preview .row").forEach((row) => row.remove());
+}
+
+// Dishes from a search. The first pick goes into the cart, a later one replaces it.
+const FIRST_OPTIONS = 3;
+const OVER_BUDGET = "Above your usual budget";
+const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
+
+function showOptions(options, basedOn, currentId, firstIsInPreview) {
+  const swapping = Boolean(currentId);
+  let dropOldCart = false;
+  const buttons = options.map((dish, i) => {
+    const facts = [
+      dish.restaurant_name, `${dish.eta_minutes} min`, `spice ${dish.spice_level}/5`];
+    return el("button", { type: "button", className: "option" },
+      el("span", {}, el("strong", { textContent: firstIsInPreview ? dish.name : `${i + 1}. ${dish.name}` }),
+        el("span", { className: "soft", textContent: facts.join(", ") }),
+        el("span", { className: "soft", textContent: ratings(dish.rating, dish.restaurant_rating) }),
+        dish.your_taste ? el("span", { className: "taste", textContent: dish.your_taste }) : null,
+        dish.over_usual_budget ? el("span", { className: "over", textContent: OVER_BUDGET }) : null),
+      el("span", { textContent: rupees(dish.price) }));
+  });
+  const pick = async (dish) => {
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const { items } = await json("/cart");
+      const old = items.find((i) => i.dish_id === currentId);
+      // Without asking, we only take out the dish that is being swapped.
+      const replaceCart = dropOldCart || (items.length === 1 && Boolean(old));
+      let cart = await json("/cart/items", "PUT", {
+        dish_id: dish.dish_id, quantity: old?.quantity ?? dish.quantity, replace_cart: replaceCart,
+      });
+      if (currentId && currentId !== dish.dish_id && cart.items.some((i) => i.dish_id === currentId)) {
+        cart = await json("/cart/items", "PUT", { dish_id: currentId, quantity: 0 });
+      }
+      currentId = dish.dish_id;
+      showCart(cart);
+      await reviewOrder();
+    } catch (e) {
+      if (e.code === "DIFFERENT_RESTAURANT") {
+        dropOldCart = true;
+        bubble("genie", "Your cart has food from another restaurant, and one order comes from one restaurant. Pick again to replace your cart.");
+      } else {
+        bubble("genie", e.message);
+      }
+    }
+    buttons.forEach((b, i) => { b.disabled = options[i].dish_id === currentId; });
+  };
+  buttons.forEach((b, i) => { b.onclick = () => pick(options[i]); });
+  buttons.slice(FIRST_OPTIONS).forEach((b) => { b.hidden = true; });
+  const more = options.length > FIRST_OPTIONS ? el("button", {
+    type: "button", className: "link", textContent: `Show ${options.length - FIRST_OPTIONS} more`,
+    onclick: () => { buttons.forEach((b) => { b.hidden = false; }); more.remove(); },
+  }) : null;
+  const title = !swapping ? "Pick one" : firstIsInPreview ? "Other dishes that fit you" : "Pick one to swap in";
+  add(el("div", { className: "card options" },
+    el("h2", { textContent: title }),
+    basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
+    ...buttons, more));
 }
 
 async function reviewOrder() {
   try {
-    showPreview(await json("/orders/preview", "POST"));
+    showPreview(await json(`/orders/preview?chat_id=${chatId}`, "POST"));
   } catch (e) {
     bubble("genie", e.message);
   }
 }
 
 function showPreview(preview) {
-  document.querySelectorAll(".preview .row").forEach((row) => row.remove());
+  stopOldPreviews();
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
   confirm.onclick = async () => {
@@ -229,6 +361,7 @@ function showPreview(preview) {
         return;
       }
       confirm.parentElement.remove();
+      document.querySelectorAll(".options").forEach((card) => card.remove());
       bubble("genie", `Done! Your order from ${reply.order.restaurant_name} is placed.`);
       follow(reply.order);
     } catch (e) {
@@ -245,6 +378,7 @@ function showPreview(preview) {
     preview.cannot_check.length
       ? el("p", { className: "error", textContent: `We can't check these allergies: ${preview.cannot_check.join(", ")}. Ask the restaurant.` })
       : null,
+    el("p", { className: "soft", textContent: preview.cancel_policy }),
     el("div", { className: "row" }, confirm)));
 }
 
@@ -261,16 +395,25 @@ async function follow(order) {
     el("div", { className: "soft", textContent: `${order.restaurant_name}, ${rupees(order.total)}` }),
     status, cancel);
   $("#orders").prepend(card);
-  let last;
+  let last, sure = false;
   const show = (now) => {
     status.className = `status ${now.status}`;
     status.textContent = STATUS[now.status];
-    cancel.hidden = !["PLACED", "ACCEPTED"].includes(now.status);
+    if (now.status === "CANCELLED") {
+      status.textContent = `Cancelled, ${rupees(now.cancel_fee_charged)} charged`;
+    }
+    cancel.hidden = !now.can_cancel;
     if (last && last !== now.status) bubble("genie", `${STATUS[now.status]}: ${now.restaurant_name}`);
     last = now.status;
   };
   show(order);
   cancel.onclick = async () => {
+    // The first click shows what it costs, the second one cancels.
+    if (!sure) {
+      sure = true;
+      cancel.textContent = `Yes, cancel. I still pay ${rupees(order.total)}`;
+      return;
+    }
     try {
       show(await json(`/orders/${order.order_id}/cancel`, "POST"));
     } catch (e) {
@@ -282,7 +425,173 @@ async function follow(order) {
   }
 }
 
+const when = (time) => new Date(time).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+$("#open-orders").onclick = async () => {
+  const orders = await json("/orders");
+  $("#order-list").replaceChildren(...orders.map((order) => el("li", {},
+    el("div", {},
+      el("strong", { textContent: order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ") }),
+      el("div", { className: "soft", textContent: `${order.restaurant_name}, ${when(order.placed_at)}` }),
+      el("div", { className: `status ${order.status}`, textContent: STATUS[order.status] })),
+    el("span", { textContent: rupees(order.total) }))));
+  if (!orders.length) $("#order-list").append(el("li", { className: "soft", textContent: "No orders yet." }));
+  $("#orders-dialog").showModal();
+};
+
+// ---------- Browse ----------
+
+const browse = $("#browse-dialog");
+const browseError = (text) => { browse.querySelector(".error").textContent = text; };
+
+const priceBand = (place) => "₹".repeat(place.price_band);
+
+function dishRow(dish, place, showPlace = true) {
+  const button = el("button", {
+    type: "button", className: "quiet", textContent: "Add", ariaLabel: `Add ${dish.name}`, disabled: !dish.allowed,
+  });
+  let replace = false;
+  button.onclick = async () => {
+    browseError("");
+    button.disabled = true;
+    try {
+      const inCart = (await json("/cart")).items.find((i) => i.dish_id === dish.dish_id);
+      const quantity = (inCart?.quantity ?? 0) + 1;
+      showCart(await json("/cart/items", "PUT", { dish_id: dish.dish_id, quantity, replace_cart: replace }));
+      replace = false;
+      button.textContent = `${quantity} in cart, add 1 more`;
+    } catch (e) {
+      if (e.code === "DIFFERENT_RESTAURANT") {
+        replace = true;
+        button.textContent = "Replace my cart";
+        browseError("Your cart has food from another restaurant. One order comes from one restaurant.");
+      } else {
+        browseError(e.message);
+      }
+    }
+    button.disabled = false;
+  };
+  const facts = [
+    showPlace ? place.name : null, rupees(dish.price), `${dish.eta_minutes} min`, `spice ${dish.spice_level}/5`];
+  return el("li", {},
+    el("div", {},
+      el("strong", { textContent: dish.name }),
+      el("div", { className: "soft", textContent: facts.filter(Boolean).join(", ") }),
+      el("div", { className: "soft", textContent: showPlace ? ratings(dish.rating, place.rating) : `★ ${dish.rating}` }),
+      dish.your_taste ? el("div", { className: "taste", textContent: dish.your_taste }) : null,
+      dish.over_usual_budget ? el("div", { className: "over", textContent: OVER_BUDGET }) : null,
+      dish.allowed ? null : el("div", { className: "blocked", textContent: `Not for you: ${dish.blocked_because.join(", ")}` })),
+    button);
+}
+
+async function showMenu(place) {
+  browseError("");
+  const { dishes } = await json(`/restaurants/${place.restaurant_id}/menu`);
+  dishes.sort((a, b) => b.allowed - a.allowed || b.rating - a.rating);
+  $("#browse-search").hidden = true;
+  $("#browse-list").replaceChildren(
+    el("li", {},
+      el("div", {},
+        el("h2", { textContent: place.name }),
+        el("div", { className: "soft", textContent: `★ ${place.rating}, ${priceBand(place)}, ${place.cuisine}` })),
+      el("button", { type: "button", className: "quiet", textContent: "Back", onclick: runBrowse })),
+    ...dishes.map((dish) => dishRow(dish, place, false)));
+  $("#browse-list").scrollTop = 0;
+}
+
+let browseCount = 0;
+async function runBrowse() {
+  const mine = ++browseCount;
+  const { show, ...filters } = Object.fromEntries(new FormData($("#browse-form")));
+  filters.max_price ||= 0;
+  browseError("");
+  $("#browse-search").hidden = false;
+  try {
+    const found = await json(`/restaurants?${new URLSearchParams({ ...filters, limit: 20 })}`);
+    if (mine !== browseCount) return; // a newer search has started
+    const places = found.restaurants;
+    let rows;
+    if (show === "restaurants") {
+      rows = places.map((place) => el("li", {},
+        el("div", {},
+          el("strong", { textContent: place.name }),
+          el("div", { className: "soft", textContent: `★ ${place.rating}, ${priceBand(place)}, ${place.cuisine}` }),
+          el("div", { className: "soft", textContent: `For you: ${place.dishes.map((d) => d.name).join(", ")}` })),
+        el("button", {
+          type: "button", className: "quiet", textContent: "Menu", ariaLabel: `Menu of ${place.name}`,
+          onclick: () => showMenu(place).catch((e) => browseError(e.message)),
+        })));
+    } else {
+      const dishes = places.flatMap((place) => place.dishes.map((dish) => ({ dish, place })));
+      const by = {
+        best: (a, b) => a.dish.rank - b.dish.rank, restaurant_rating: (a, b) => a.dish.rank - b.dish.rank,
+        rating: (a, b) => b.dish.rating - a.dish.rating, price: (a, b) => a.dish.price - b.dish.price,
+        eta: (a, b) => a.dish.eta_minutes - b.dish.eta_minutes,
+      }[filters.sort_by];
+      const overLast = (a, b) => a.dish.over_usual_budget - b.dish.over_usual_budget;
+      dishes.sort((a, b) => overLast(a, b) || by(a, b));
+      rows = dishes.map(({ dish, place }) => dishRow(dish, place));
+    }
+    $("#browse-note").textContent = found.based_on.length ? `Only what fits you: ${found.based_on.join(", ")}` : "";
+    $("#browse-list").replaceChildren(...rows);
+    if (!rows.length) {
+      const why = Object.entries(found.dishes_hidden).map(([reason, n]) => `${n}: ${reason}`).join("; ");
+      $("#browse-list").append(el("li", {
+        className: "soft", textContent: `Nothing matches. ${why ? `Left out: ${why}.` : "Try a lower rating."}` }));
+    }
+    $("#browse-list").scrollTop = 0;
+  } catch (e) {
+    browseError(e.message);
+  }
+}
+$("#open-browse").onclick = () => { browse.showModal(); runBrowse(); };
+$("#browse-form").onchange = runBrowse;
+$("#browse-form").onsubmit = (event) => { event.preventDefault(); runBrowse(); };
+
 // ---------- Chat ----------
+
+let chatId = "new";
+
+function newChat() {
+  if (busy) return;
+  chatId = "new";
+  welcome();
+  $("#chat-input").focus();
+}
+$("#new-chat").onclick = newChat;
+
+$("#open-chats").onclick = async () => {
+  const list = $("#chat-list");
+  const empty = () => list.children.length
+    || list.append(el("li", { className: "soft", textContent: "No past chats yet." }));
+  list.replaceChildren(...(await json("/chats")).map((chat) => {
+    const row = el("li", {},
+      el("button", { type: "button", className: "past", onclick: () => openChat(chat.chat_id) },
+        el("strong", { textContent: chat.title }),
+        el("span", { className: "soft", textContent: when(chat.updated_at) })),
+      el("button", {
+        type: "button", className: "quiet", textContent: "Delete", ariaLabel: `Delete chat: ${chat.title}`,
+        onclick: async () => {
+          await api(`/chats/${chat.chat_id}`, "DELETE");
+          row.remove();
+          empty();
+          if (chatId === chat.chat_id) newChat();
+        },
+      }));
+    return row;
+  }));
+  empty();
+  $("#chats-dialog").showModal();
+};
+
+async function openChat(id) {
+  if (busy) return;
+  const past = await json(`/chats/${id}`);
+  chatId = id;
+  $("#messages").replaceChildren();
+  for (const message of past) bubble(message.role === "user" ? "user" : "genie", message.text.trim());
+  $("#chats-dialog").close();
+}
 
 const TOOL_WORDS = {
   search_restaurants: "Searched restaurants", get_menu: "Opened a menu", add_to_cart: "Changed the cart",
@@ -325,10 +634,11 @@ async function send(text) {
   $("#messages .examples")?.remove();
   bubble("user", text);
 
-  let steps, trace, answer, said = "";
+  let steps, trace, answer, shown, said = "";
   const waiting = add(el("div", { className: "trace", textContent: "Genie is thinking…" }));
   try {
-    await readEvents(await api("/chat", "POST", { message: text }), (event) => {
+    await readEvents(await api("/chat", "POST", { message: text, chat_id: chatId }), (event) => {
+      if (event.type === "chat") chatId = event.chat_id;
       if (event.type === "tool") {
         if (!trace) {
           steps = el("ol");
@@ -351,10 +661,14 @@ async function send(text) {
         setText(answer, said.trimStart());
       } else if (event.type === "preview") {
         showPreview(event.preview);
+        shown = event.preview;
         answer = null;
         said = "";
+      } else if (event.type === "options") {
+        showOptions(event.options, event.based_on, event.replaces ?? shown?.items[0].dish_id, Boolean(shown));
       } else if (event.type === "order") {
-        document.querySelectorAll(".preview .row").forEach((row) => row.remove());
+        stopOldPreviews();
+        document.querySelectorAll(".options").forEach((card) => card.remove());
         follow(event.order);
       }
     });
@@ -382,15 +696,16 @@ $("#chat-form").onsubmit = (event) => {
 // ---------- Start ----------
 
 async function start() {
-  const [cart, orders, past] = await Promise.all([json("/cart"), json("/orders"), json("/chat")]);
+  const [profile, cart, orders] = await Promise.all([json("/me"), json("/cart"), json("/orders")]);
+  showPlace(profile);
   $("#welcome").hidden = true;
   $("#app").hidden = $("#nav").hidden = false;
   showCart(cart);
   $("#orders").replaceChildren();
+  chatId = "new";
   welcome();
-  if (past.length) $("#messages .examples")?.remove();
-  for (const message of past) bubble(message.role === "user" ? "user" : "genie", message.text.trim());
-  orders.slice(0, 3).reverse().forEach(follow);
+  // Only orders on their way. The others are under "Orders".
+  orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).reverse().forEach(follow);
   $("#messages").scrollTop = $("#messages").scrollHeight;
 }
 

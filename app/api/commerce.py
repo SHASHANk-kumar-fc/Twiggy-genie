@@ -1,9 +1,9 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
 
-from app.core.db import get_db
+from app.agent import genie
+from app.core.db import Db
 from app.core.security import current_user, current_user_id
 from app.models import User
 from app.schemas.commerce import (
@@ -17,10 +17,9 @@ from app.schemas.commerce import (
     SearchResult,
 )
 from app.services import cart_service, catalog_service, order_service, rules
-from app.services.catalog_service import Filters
+from app.services.recommender import Wishes
 
 router = APIRouter(prefix="/api")
-Db = Annotated[Session, Depends(get_db)]
 Me = Annotated[User, Depends(current_user)]
 
 
@@ -32,17 +31,22 @@ def search(
     cuisine: str = "",
     veg_only: bool = False,
     max_price: Annotated[int, Query(ge=0)] = 0,
+    min_price: Annotated[int, Query(ge=0)] = 0,
+    price_level: Literal["", "cheap", "expensive"] = "",
     min_rating: Annotated[float, Query(ge=0, le=5)] = 0,
+    min_restaurant_rating: Annotated[float, Query(ge=0, le=5)] = 0,
     max_eta_minutes: Annotated[int, Query(ge=0)] = 0,
-    sort_by: Literal["rating", "price", "eta"] = "rating",
+    sort_by: Literal["best", "rating", "restaurant_rating", "price", "eta"] = "best",
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
 ) -> SearchResult:
     cart = cart_service.lock_cart(db, user)
-    filters = Filters(
-        query=query, cuisine=cuisine, veg_only=veg_only, max_price=max_price,
-        min_rating=min_rating, max_eta_minutes=max_eta_minutes, sort_by=sort_by, limit=limit,
+    wishes = Wishes(
+        veg_only=veg_only, max_price=max_price, min_price=min_price, price_level=price_level,
+        min_rating=min_rating, min_restaurant_rating=min_restaurant_rating,
+        max_eta_minutes=max_eta_minutes, sort_by=sort_by,
     )
-    return catalog_service.search(db, user, rules.limits_for(user, cart), filters)
+    limits = rules.limits_for(user, cart)
+    return catalog_service.search(db, user, limits, query, cuisine, wishes, limit)
 
 
 @router.get("/restaurants/{restaurant_id}/menu")
@@ -68,8 +72,10 @@ def start_over(db: Db, user: Me) -> CartOut:
 
 
 @router.post("/orders/preview")
-def preview(db: Db, user: Me) -> PreviewOut:
-    return order_service.preview(db, user, cart_service.lock_cart(db, user))
+def preview(db: Db, user: Me, chat_id: str = "") -> PreviewOut:
+    shown = order_service.preview(db, user, cart_service.lock_cart(db, user))
+    genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
+    return shown
 
 
 @router.post("/orders")
@@ -79,7 +85,7 @@ def place(data: PlaceOrderIn, user_id: Annotated[str, Depends(current_user_id)])
 
 @router.get("/orders")
 def orders(db: Db, user: Me) -> list[OrderOut]:
-    return [order_service.order_out(o) for o in order_service.recent_orders(db, user)]
+    return [order_service.order_out(o) for o in order_service.recent_orders(db, user, 50)]
 
 
 @router.get("/orders/{order_id}")

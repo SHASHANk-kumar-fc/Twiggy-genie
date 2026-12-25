@@ -37,9 +37,13 @@ and choose **Connect your AI**. That token works for 45 days.
 | Restaurants, menus, cart and orders API | Done |
 | MCP server with 8 tools | Done |
 | Allergy, diet and spending rules, checked in code | Done |
-| Order only after a preview and a yes, never twice | Done |
+| Order only after a preview, and in Genie only after your clear yes. Never twice | Done |
 | Genie web chat, with streaming and visible tool steps | Done |
+| Cancelling, with the full amount charged | Done |
 | Reordering from past orders | Done |
+| Suggestions ranked by diet, allergies, budget and past orders | Done |
+| Browse and filter by rating, price and price level | Done |
+| Past chats and order history | Done |
 | Live order status in the chat (simulated deliveries) | Done |
 | Evals script | Done, first full run pending |
 
@@ -75,9 +79,10 @@ python -m evals.run                                         # with the app runni
 python -m evals.run --url https://YOUR-APP.onrender.com
 ```
 
-The script talks to Genie as a customer for all 40 sample intents and 8 longer chats of our own. It
+The script talks to Genie as a customer for all 40 sample intents and 14 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
-own rules. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
+own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
+There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
 `PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
 **Results:** not run yet.

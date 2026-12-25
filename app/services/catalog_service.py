@@ -1,6 +1,5 @@
-import re
-from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,47 +13,25 @@ from app.schemas.commerce import (
     RestaurantOut,
     SearchResult,
 )
-from app.services import rules
-from app.services.geo import travel_minutes
+from app.services import food_search, recommender, rules, taste_service
+from app.services.food_search import Asked
+from app.services.geo import eta
+from app.services.recommender import Wishes
 from app.services.rules import Limits
-
-IGNORED_WORDS = {"a", "an", "the", "some", "food", "dish", "please", "for", "with", "and", "of"}
-
-
-@dataclass(frozen=True)
-class Filters:
-    query: str = ""
-    cuisine: str = ""
-    veg_only: bool = False
-    max_price: int = 0  # 0 means no limit, for all of these
-    min_rating: float = 0
-    max_eta_minutes: int = 0
-    min_spice: int = 0
-    max_spice: int = 0
-    sort_by: str = "rating"
-    limit: int = 5
-
-
-def words(text: str) -> set[str]:
-    """Lowercase words without a plural s, so 'Biryanis' matches 'biryani'."""
-    found = re.findall(r"[a-z]+", text.lower())
-    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in found}
-
-
-def eta(dish: Dish, user: User) -> int:
-    r = dish.restaurant
-    return dish.prep_minutes + travel_minutes(r.lat, r.lng, user.lat, user.lng)
+from app.services.taste_service import Taste
 
 
 def restaurant_out(r: Restaurant) -> RestaurantOut:
     return RestaurantOut(
         restaurant_id=r.id, name=r.name, city=r.city, cuisine=r.cuisine,
-        rating=r.rating, is_open=r.is_open,
+        rating=r.rating, price_band=r.price_band, is_open=r.is_open,
     )
 
 
 def dish_out(dish: Dish, user: User, limits: Limits) -> DishOut:
     reasons = rules.why_blocked(dish, limits)
+    if dish.restaurant.city != user.city:
+        reasons.append(f"is in {dish.restaurant.city}, not in {user.city}")
     return DishOut(
         dish_id=dish.id, name=dish.name, price=dish.price, veg_type=dish.veg_type,
         jain_friendly=dish.jain_friendly, spice_level=dish.spice_level,
@@ -63,67 +40,112 @@ def dish_out(dish: Dish, user: User, limits: Limits) -> DishOut:
     )
 
 
-def _matches(dish: Dish, user: User, f: Filters, wanted: set[str]) -> bool:
-    r = dish.restaurant
-    return (
-        wanted <= words(f"{dish.name} {r.name} {r.cuisine}")
-        and (not f.cuisine or words(f.cuisine) <= words(r.cuisine))
-        and (not f.veg_only or dish.veg_type == "veg")
-        and (not f.max_price or dish.price <= f.max_price)
-        and dish.rating >= f.min_rating
-        and dish.spice_level >= f.min_spice
-        and (not f.max_spice or dish.spice_level <= f.max_spice)
-        and (not f.max_eta_minutes or eta(dish, user) <= f.max_eta_minutes)
+def search(
+    db: Session, user: User, limits: Limits, query: str, cuisine: str, wishes: Wishes, limit: int,
+    restaurant_name: str = "", food_type: str = "", dish_names: Iterable[str] = (),
+) -> SearchResult:
+    found, asked = food_search.find(
+        db, user.city, query, cuisine, restaurant_name, food_type, dish_names
     )
+    typed_wishes = wishes
+    limits = asked.add_to_limits(limits)
+    wishes = asked.add_to_wishes(wishes)
+    taste = taste_service.learn(db, user)
+    # "Jain food" should not start with a dessert, unless this user often orders them.
+    named = asked.names or asked.kinds or cuisine or asked.place or asked.dish_names
+    if wishes.sort_by == "best" and not named and "Desserts" not in taste.cuisines:
+        wishes = replace(wishes, sweets_last=True)
+    best = recommender.recommend(found, user, limits, wishes, taste)
 
-
-def search(db: Session, user: User, limits: Limits, f: Filters) -> SearchResult:
-    wanted = words(f.query) - IGNORED_WORDS
-    # "Biryani House 7" also names a restaurant, so keep its number.
-    number = re.search(r"\d+", f.query)
-    dishes = db.scalars(
-        select(Dish).join(Dish.restaurant).where(Restaurant.city == user.city, Restaurant.is_open)
-    )
-    matches = [
-        d for d in dishes
-        if _matches(d, user, f, wanted)
-        and (number is None or number.group() in re.findall(r"\d+", d.restaurant.name))
-    ]
-    # "chicken biryani" should not return a chicken bowl from Biryani House,
-    # so if any dish name matches fully, keep only those.
-    named = [d for d in matches if wanted <= words(d.name)]
-    matches = named or matches
-
-    allowed, hidden = [], Counter()
-    for dish in matches:
-        reasons = rules.why_blocked(dish, limits)
-        hidden.update(reasons)
-        if not reasons:
-            allowed.append(dish)
-
-    order = {
-        "price": lambda d: (d.price, -d.rating),
-        "eta": lambda d: (eta(d, user), -d.rating),
-        "rating": lambda d: (-d.rating, d.price),
-    }.get(f.sort_by, lambda d: (-d.rating, d.price))
-    allowed.sort(key=order)
-
+    rank = {d.id: n for n, d in enumerate(best.dishes, 1)}
     groups: dict[str, list[Dish]] = {}
-    for dish in allowed:
-        if dish.restaurant_id in groups or len(groups) < f.limit:
+    for dish in best.dishes:
+        if dish.restaurant_id in groups or len(groups) < limit:
             groups.setdefault(dish.restaurant_id, []).append(dish)
+
+    def shown(dish: Dish) -> DishOut:
+        extra = {
+            "your_taste": taste.reason(dish),
+            "over_usual_budget": best.over_budget(dish),
+            "rank": rank[dish.id],
+        }
+        return dish_out(dish, user, limits).model_copy(update=extra)
 
     return SearchResult(
         restaurants=[
             RestaurantMatch(
-                **restaurant_out(ds[0].restaurant).model_dump(),
-                dishes=[dish_out(d, user, limits) for d in ds[:3]],
+                **restaurant_out(dishes[0].restaurant).model_dump(),
+                dishes=[shown(d) for d in dishes[:3]],
             )
-            for ds in groups.values()
+            for dishes in groups.values()
         ],
-        dishes_found=len(allowed),
-        dishes_hidden=dict(hidden),
+        dishes_found=len(best.dishes),
+        dishes_hidden=best.hidden,
         cannot_check=limits.untracked,
+        based_on=best.based_on,
+        unknown_words=sorted(asked.unknown),
+        dishes_here=(
+            _dishes_here(db, user, limits, typed_wishes) if asked.unknown or not best.dishes else []
+        ),
+        note=_note(db, user, limits, asked, found, bool(best.dishes)),
+    )
+
+
+def _dishes_here(db: Session, user: User, limits: Limits, wishes: Wishes) -> list[str]:
+    """The kinds of dishes this user can order now. The AI knows that khichdi suits a rainy
+    day, but not that we sell it."""
+    everything, _ = food_search.find(db, user.city)
+    fits = recommender.recommend(everything, user, limits, wishes, Taste())
+    return sorted({food_search.base_name(d) for d in fits.dishes})
+
+
+UNKNOWN_WORDS = (
+    "We don't know these words: {}. If a field fits (spice, food_type, cuisine, restaurant_name, "
+    "price_level), search again with it. If one is a dish, tell the user we don't have it. If they "
+    "describe a mood or a quality, choose up to 4 dishes from dishes_here that suit it, search again "
+    "with dish_names, and say it is your suggestion, because our data can't confirm it."
+)
+
+
+def _note(
+    db: Session, user: User, limits: Limits, asked: Asked, found: list[Dish], any_left: bool
+) -> str:
+    """Tells the AI what went wrong, so it can fix the search or answer the user."""
+    notes = []
+    if asked.unknown:
+        notes.append(UNKNOWN_WORDS.format(", ".join(sorted(asked.unknown))))
+    if not any_left and not asked.understood_nothing:
+        notes.append(_why_nothing(db, user, limits, asked, found))
+    return " ".join(notes)
+
+
+def _why_nothing(db: Session, user: User, limits: Limits, asked: Asked, found: list[Dish]) -> str:
+    if asked.place and not asked.place_is_open:
+        return (
+            f"No open restaurant in {user.city} is called '{asked.place}'. Tell the user, and offer "
+            "to search for the food in other restaurants."
+        )
+    if not found:
+        open_here = food_search.open_cuisines(db, user.city)
+        food = " ".join(sorted(asked.names | asked.kinds)) or asked.cuisine or "non-veg food"
+        where = asked.place or f"No open restaurant in {user.city}"
+        return (
+            f"{where} {'does not have' if asked.place else 'has'} this: {food}. "
+            f"Tell the user, and offer something else. Open here: {', '.join(open_here)}."
+        )
+    # Everything except the diet and allergies is dropped, to see how close we can get.
+    rules_only = replace(limits, max_total=None)
+    can_eat = recommender.recommend(found, user, rules_only, Wishes(sort_by="price"), Taste())
+    if not can_eat.dishes:
+        return (
+            f"{user.city} has this food, but the user's diet or allergies rule out every dish. "
+            "Tell the user why, then search again without this food and offer what it finds."
+        )
+    d = can_eat.dishes[0]
+    return (
+        f"{user.city} has this food, but nothing fits every limit. Tell the user which limit is "
+        f"the problem. The cheapest is {d.name} from {d.restaurant.name}: ₹{d.price}, "
+        f"spice {d.spice_level} of 5, {eta(d, user)} minutes. Don't drop a limit without saying so."
     )
 
 

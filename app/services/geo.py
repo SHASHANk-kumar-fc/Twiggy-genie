@@ -1,5 +1,7 @@
 import math
 
+from app.models import Dish, User
+
 CITY_CENTRES = {
     "Bengaluru": (12.968, 77.587),
     "Mumbai": (19.059, 72.878),
@@ -27,3 +29,9 @@ def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 def travel_minutes(lat1: float, lng1: float, lat2: float, lng2: float) -> int:
     return math.ceil(distance_km(lat1, lng1, lat2, lng2) / SPEED_KMH * 60)
+
+
+def eta(dish: Dish, user: User) -> int:
+    """Minutes until delivery: cooking time plus travel."""
+    r = dish.restaurant
+    return dish.prep_minutes + travel_minutes(r.lat, r.lng, user.lat, user.lng)

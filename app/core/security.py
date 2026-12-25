@@ -5,9 +5,8 @@ from typing import Annotated
 from fastapi import Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from mcp.server.auth.provider import AccessToken
-from sqlalchemy.orm import Session
 
-from app.core.db import get_db, transaction
+from app.core.db import Db, transaction
 from app.core.errors import TwiggyError
 from app.models import User
 from app.services import auth_service
@@ -33,9 +32,7 @@ def bearer_token(request: Request) -> str:
     return token
 
 
-def current_user(
-    token: Annotated[str, Depends(bearer_token)], db: Annotated[Session, Depends(get_db)]
-) -> User:
+def current_user(token: Annotated[str, Depends(bearer_token)], db: Db) -> User:
     user_id = auth_service.user_id_for_token(db, token)
     user = db.get(User, user_id) if user_id else None
     if user is None:

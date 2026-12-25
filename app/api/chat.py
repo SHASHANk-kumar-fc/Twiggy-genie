@@ -7,23 +7,24 @@ from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent import genie
 from app.core.config import settings
-from app.core.db import get_db, transaction
+from app.core.db import Db, transaction
 from app.core.errors import TwiggyError
 from app.core.security import RateLimit, current_user_id
-from app.models import Conversation, User
+from app.models import Chat, User
 from app.services import order_service
 
 router = APIRouter(prefix="/api")
-Db = Annotated[Session, Depends(get_db)]
 MyId = Annotated[str, Depends(current_user_id)]
 
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
+    chat_id: str | None = None  # "new" starts a chat. Empty continues the latest one.
 
 
 async def _sse(events: AsyncIterator[dict]) -> AsyncIterator[str]:
@@ -41,23 +42,39 @@ def stream(events: AsyncIterator[dict]) -> StreamingResponse:
 async def chat(data: ChatIn, user_id: MyId) -> StreamingResponse:
     if not settings.ai_key:
         raise TwiggyError("NO_AI_KEY", f"{settings.ai_provider.upper()}_API_KEY is not set on the server.", 503)
-    return stream(genie.chat(user_id, data.message.strip()))
+    text = data.message.strip()
+    chat_id = await run_in_threadpool(genie.open_chat, user_id, data.chat_id, text)
+    return stream(genie.chat(user_id, chat_id, text))
 
 
-@router.get("/chat")
-def history(db: Db, user_id: MyId) -> list[dict]:
-    chat = db.get(Conversation, user_id)
+def _my_chat(db: Session, user_id: str, chat_id: str) -> Chat:
+    chat = db.get(Chat, chat_id)
+    if chat is None or chat.user_id != user_id:
+        raise TwiggyError("CHAT_NOT_FOUND", "No such chat.", 404)
+    return chat
+
+
+@router.get("/chats")
+def chats(db: Db, user_id: MyId) -> list[dict]:
+    rows = db.execute(
+        select(Chat.id, Chat.title, Chat.updated_at)
+        .where(Chat.user_id == user_id).order_by(Chat.updated_at.desc()).limit(50)
+    )
+    return [{"chat_id": r.id, "title": r.title, "updated_at": r.updated_at.isoformat()} for r in rows]
+
+
+@router.get("/chats/{chat_id}")
+def read_chat(chat_id: str, db: Db, user_id: MyId) -> list[dict]:
     return [
         {"role": m["role"], "text": m["content"]}
-        for m in (chat.messages if chat else [])
+        for m in _my_chat(db, user_id, chat_id).messages
         if m["role"] in ("user", "assistant") and m["content"]
     ]
 
 
-@router.delete("/chat")
-def forget(db: Db, user_id: MyId) -> dict[str, bool]:
-    if chat := db.get(Conversation, user_id):
-        db.delete(chat)
+@router.delete("/chats/{chat_id}")
+def delete_chat(chat_id: str, db: Db, user_id: MyId) -> dict[str, bool]:
+    db.delete(_my_chat(db, user_id, chat_id))
     return {"ok": True}
 
 

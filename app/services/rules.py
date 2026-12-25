@@ -4,21 +4,41 @@ import re
 from dataclasses import dataclass
 
 from app.core.errors import TwiggyError
-from app.models import Cart, Dish, User
+from app.models import Cart, Dish, Restaurant, User
 
 DIETS = ("veg", "jain", "eggetarian", "nonveg")
 TRACKED = {"peanut", "dairy", "soy", "gluten", "egg", "tree_nut", "shellfish"}
 
 # What people say -> what the dataset calls it.
-SAME_AS = {
-    "milk": ["dairy"], "lactose": ["dairy"], "cheese": ["dairy"], "paneer": ["dairy"],
-    "butter": ["dairy"], "ghee": ["dairy"], "curd": ["dairy"], "cream": ["dairy"],
-    "cashew": ["tree_nut"], "almond": ["tree_nut"], "walnut": ["tree_nut"],
-    "pistachio": ["tree_nut"], "hazelnut": ["tree_nut"], "nut": ["tree_nut", "peanut"],
-    "groundnut": ["peanut"], "wheat": ["gluten"], "maida": ["gluten"], "soya": ["soy"],
-    "soybean": ["soy"], "prawn": ["shellfish"], "shrimp": ["shellfish"],
-    "crab": ["shellfish"], "lobster": ["shellfish"], "seafood": ["shellfish", "fish"],
+SAME_AS = {name: [name] for name in TRACKED} | {
+    word: names
+    for words, names in [
+        ("milk lactose cheese paneer butter ghee curd dahi yogurt cream khoya doodh "
+         "दूध पनीर दही घी मक्खन", ["dairy"]),
+        ("cashew almond walnut pistachio hazelnut pecan kaju badam akhrot pista "
+         "काजू बादाम अखरोट पिस्ता", ["tree_nut"]),
+        ("groundnut moongfali mungfali moongphali मूंगफली मूँगफली", ["peanut"]),
+        ("nut", ["tree_nut", "peanut"]),
+        ("wheat maida atta गेहूं मैदा आटा", ["gluten"]),
+        ("soya soybean सोया", ["soy"]),
+        ("anda अंडा अंडे", ["egg"]),
+        ("prawn shrimp crab lobster crustacean jhinga jheenga झींगा", ["shellfish"]),
+        ("seafood", ["shellfish", "fish"]),
+    ]
+    for word in words.split()
 }
+# Two words with one meaning. Without this, "peanut butter" would also mean dairy.
+TWO_WORDS = {
+    "tree nut": "tree_nut", "ground nut": "groundnut", "shell fish": "shellfish",
+    "sea food": "seafood", "peanut butter": "peanut", "cashew nut": "cashew",
+    "soy milk": "soy", "almond milk": "almond", "coconut milk": "coconut",
+}
+# Words around an allergy that aren't food.
+NOT_FOOD = set(
+    "allergy allergies allergic intolerant intolerance to from of free severe severely mild very "
+    "product products item items food foods i am im m my have has is are me the a an any no none "
+    "nil na n not nothing seed seeds all kind kinds oil se hai hoon hu mujhe ko से है हूं हूँ मुझे को एलर्जी".split()
+)
 
 
 @dataclass(frozen=True)
@@ -34,16 +54,25 @@ class Limits:
 
 
 def clean_allergens(words: list[str]) -> list[str]:
+    """"allergic to peanuts, milk" -> dairy, peanut. A word we don't know is kept as it is,
+    so the user is told that we can't check it."""
     found: set[str] = set()
-    for word in words:
-        key = re.sub(r"[^a-z]+", "_", word.lower()).strip("_")
-        key = re.sub(r"_(allergy|allergies|free)$", "", key)
-        if not key or key in ("none", "no"):
-            continue
-        singular = key[:-1] if key.endswith("s") else key
-        name = key if key in TRACKED or key in SAME_AS else singular
-        found.update(SAME_AS.get(name, [name]))
+    for text in words:
+        for part in re.split(r"[,;/&+()\n]|\b(?:and|or|aur)\b|और", text.lower().replace("_", " ")):
+            # Hindi vowel signs are not letters to `re`, so they are listed.
+            every = re.findall(r"(?:[^\W\d_]|[\u0900-\u0963])+", part)
+            phrase = " ".join(_singular(w) for w in every if w not in NOT_FOOD)
+            for two, one in TWO_WORDS.items():
+                phrase = re.sub(rf"\b{two}\b", one, phrase)
+            names = phrase.split()
+            found.update(name for w in names for name in SAME_AS.get(w, []))
+            if unknown := [w for w in names if w not in SAME_AS]:
+                found.add("_".join(unknown))
     return sorted(found)
+
+
+def _singular(word: str) -> str:
+    return word[:-1] if word.endswith("s") and not word.endswith("ss") else word
 
 
 def clean_diet(diet: str) -> str:
@@ -58,9 +87,18 @@ def limits_for(user: User, cart: Cart) -> Limits:
     """The profile plus anything said in chat. A dish must pass all of it."""
     return Limits(
         diets=frozenset([user.diet, *cart.diets]),
-        allergens=frozenset([*user.allergens, *cart.allergens]),
+        allergens=frozenset(clean_allergens([*user.allergens, *cart.allergens])),
         max_total=cart.max_total,
     )
+
+
+def check_city(restaurant: Restaurant, user: User) -> None:
+    if restaurant.city != user.city:
+        raise TwiggyError(
+            "OUT_OF_CITY",
+            f"{restaurant.name} is in {restaurant.city} and can't deliver to {user.city}. "
+            f"Search for restaurants in {user.city}.",
+        )
 
 
 def fits_diet(dish: Dish, diet: str) -> bool:
@@ -73,6 +111,12 @@ def fits_diet(dish: Dish, diet: str) -> bool:
     return True
 
 
+def _named(allergen: str, dish_name: str) -> bool:
+    """Whole words only, or an allergy to ice would block every rice dish."""
+    word = re.escape(allergen.replace("_", " "))
+    return bool(re.search(rf"\b{word}(s|es)?\b", dish_name.lower()))
+
+
 def why_blocked(dish: Dish, limits: Limits) -> list[str]:
     """Empty list = allowed. It means nothing is listed, not that it is safe."""
     reasons = [f"does not fit a {d} diet" for d in sorted(limits.diets) if not fits_diet(dish, d)]
@@ -81,6 +125,6 @@ def why_blocked(dish: Dish, limits: Limits) -> list[str]:
     for allergen in sorted(limits.allergens):
         if allergen in (dish.allergens or []):
             reasons.append(f"contains {allergen}")
-        elif allergen not in TRACKED and allergen.replace("_", " ") in dish.name.lower():
+        elif allergen not in TRACKED and _named(allergen, dish.name):
             reasons.append(f"has {allergen} in its name")
     return reasons
