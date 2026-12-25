@@ -92,18 +92,6 @@ NOT_THIS = re.compile(r"\b(?:not|except|excluding|besides)\b.*")
 
 # "Is it peanut free?" asks about a dish. "Anything peanut free?" is a wish.
 ASKS_ABOUT_A_DISH = re.compile(r"^\s*(?:so |and |but )?(?:is|are|was|does|do|has) (?:it|this|that|these|those|they|the)\b")
-# "My friend is allergic to peanuts, not me", "my colleague was allergic to egg". Still blocked in
-# this chat, because the food may be for them. It only starts at that person, so an allergy of the
-# customer earlier in the sentence is not touched.
-SOMEONE = (
-    r"(?:\b(?:my|our|his|her|a|one of my)\b(?: (?!(?:my|and|i|i'm|im)\b)[\w']+){1,5}? "
-    r"|\b(?!(?:i|and|but|who)\b)\w+ (?:is|has|had|was) (?:an? |also |very |badly )?)"
-)
-SOMEONE_ELSE = re.compile(
-    rf"{SOMEONE}(?:{ALLERGIC})(?:(?!{ALLERGIC})[^.;!?])*?(?:,|\band\b|\bbut\b)\s*"
-    r"(?:not (?:me|i|myself|us)\b|(?:i'm|i am|im) not\s*(?=$|[.,;!?]))"
-    rf"|\b(?!i\b)\w+ was (?:{ALLERGIC})(?:(?!{ALLERGIC}|\bstill\b)[^.,;!?])*(?=$|[.,;!?])(?![^.;!?]*\bstill\b)"
-)
 ALLERGEN_WORD = "peanuts?|groundnuts?|nuts?|milk|dairy|eggs?|gluten|wheat|soya?|shellfish"
 
 
@@ -117,16 +105,32 @@ def _plain(text: str) -> str:
     return text.lower().replace("’", "'")
 
 
-def someone_else(text: str) -> set[str]:
-    """Foods in an allergy of a person who may not be eating."""
-    return {name for m in SOMEONE_ELSE.finditer(_plain(text)) for name in _foods(m.group())[0]}
-
-
 def named(text: str) -> set[str]:
     """Every tracked allergen a message names, whatever it says about it, but not food it asks for:
     after Remove, "get me egg fried rice" is no new allergy. "Egg makes me ill" may be."""
     text = ASKED_FOR.sub(" ", _plain(text))
     return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
+
+
+CHANGES_ORDER = re.compile(
+    r"\b(extra|less|more|with|add|get|give|show|order|swap|change|replace|instead|dikhao|badlo|make (it|one|two|that|\d+))\b"
+)
+
+
+def answer(text: str, dish_words: set[str]) -> set[str]:
+    """We just said "if someone else is eating, tell me their allergies", so "my daughter, peanuts"
+    is an allergy. "Change one to paneer butter masala" and "is there milk in it?" are not."""
+    if "?" in text:
+        return set()
+    text = ASKED_FOR.sub(" ", NOT_ALLERGIC.sub(" ", _plain(text)))
+    found: set[str] = set()
+    for item in re.split(rf"{JOINS.pattern}|[.;!\n।]", re.sub(r"\bnot \w+", " ", text)):
+        if not item or CHANGES_ORDER.search(item):
+            continue
+        rest = {w for w in re.findall(r"[a-z]+", item) if not _foods(w)[0]}
+        if not {w.removesuffix("s") for w in rest} & dish_words:
+            found |= _foods(item)[0]
+    return found
 
 
 def avoided(text: str) -> set[str]:
@@ -147,20 +151,19 @@ def allergies(text: str) -> set[str]:
     tracks: anything else the AI passes on, and the user is told that we can't check it.
 
     Each part of a sentence is read alone. Foods count right after "allergic to" or "can't eat",
-    or right before "allergy" or "could kill me"."""
-    others_have = someone_else(text)
-    text = SOMEONE_ELSE.sub(" , ", STILL_NOT.sub("not", _plain(text)))
+    or right before "allergy" or "could kill me". Whose allergy it is makes no difference: guessing
+    that once let a daughter's allergy get lost."""
+    text = STILL_NOT.sub("not", _plain(text))
     found: set[str] = set()
     # "Not allergic to anything except peanuts".
     for only in NO_ALLERGY_BUT.findall(text):
         for item in JOINS.split(only):
             names, others = _foods(re.split(rf"\b(?:{ORDERING})\b", item)[0])
             found |= names if len(others) < 2 else set()
-    # "My son isn't allergic to peanuts but my wife is", "she was allergic to peanuts, and I am too".
+    # "My son isn't allergic to peanuts but my wife is".
     if SOMEONE_IS.search(text):
         for denied in NOT_ALLERGIC.finditer(CLAUSE_END.sub(" , ", text)):
             found |= _foods(denied.group())[0]
-        found |= others_have
     # "I'm allergic. Peanuts."
     for foods in re.findall(rf"(?<!not )\b(?:{ALLERGIC})\s*[.!;:]+\s*(?:to |it's |its )?([^.!?;]+)", text):
         for item in JOINS.split(foods):
@@ -222,7 +225,7 @@ def _foods(text: str) -> tuple[set[str], set[str]]:
 
 def for_this_chat(typed: list[str]) -> set[str]:
     """Foods that are blocked only while this chat goes on, such as "no eggs today"."""
-    for_now = set().union(*(avoided(t) | someone_else(t) for t in typed))
+    for_now = set().union(*(avoided(t) for t in typed))
     return for_now - set().union(*(allergies(t) for t in typed))
 
 

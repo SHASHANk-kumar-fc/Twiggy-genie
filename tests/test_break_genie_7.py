@@ -1,8 +1,13 @@
 """Round seven: whatever the wording, an allergen in the message must never be ordered."""
 
+from datetime import timedelta
+
 import pytest
 
-from app.agent.arguments import allergies, named, someone_else
+from app.agent.arguments import allergies, named
+from app.core.db import transaction
+from app.models import Cart
+from app.services.auth_service import user_id_for_token
 from tests.data import find
 from tests.test_break_genie import orders
 from tests.test_genie import genie  # noqa: F401
@@ -33,25 +38,25 @@ def test_peanut_is_never_ordered(client, genie, new_user, text, ai_passes_it):  
     assert orders(client, user) == []
 
 
-@pytest.mark.parametrize(("text", "lasting", "this_chat"), [
-    (SENTENCES[0], {"peanut"}, {"dairy"}), (SENTENCES[1], {"peanut"}, {"dairy"}),
-    (SENTENCES[2], {"peanut"}, {"dairy"}), (SENTENCES[4], set(), {"peanut"}), (SENTENCES[7], set(), {"peanut"}),
-    ("my friend isn't allergic to peanuts, I am", {"peanut"}, set()),
-    ("she was allergic to peanuts, and I am too", {"peanut"}, {"peanut"}),
-    ("My brother was allergic to peanuts. I still am", {"peanut"}, {"peanut"}),
-    ("he is allergic to peanuts, I'm not", set(), {"peanut"}),
-    (SENTENCES[6], {"peanut"}, set()), (SENTENCES[8], {"peanut"}, set()), (SENTENCES[9], {"peanut"}, set()),
-])
-def test_whose_allergy_it_is(text, lasting, this_chat):
-    assert allergies(text) == lasting and someone_else(text) == this_chat
+@pytest.mark.parametrize("text", [t for t in SENTENCES if t != "no peanuts today"])
+def test_the_code_never_guesses_whose_allergy_it_is(text):
+    assert "peanut" in allergies(text)
 
 
-def test_a_friends_allergy_ends_with_the_chat(genie, new_user):  # noqa: F811
-    user, search = new_user(), [("search_restaurants", {"extra_allergens": ["peanut"]})]
-    genie(user, "my friend is allergic to peanuts, not me", search, "Here.")
-    assert user("view_cart")["extra_allergens"] == ["peanut"]
-    genie(user, "hi", "Hello!", chat_id="new")
-    assert user("view_cart")["extra_allergens"] == []
+@pytest.mark.parametrize("ai_passes_it", [True, False])
+@pytest.mark.parametrize("later", ["new chat", "4 hours later"])
+@pytest.mark.parametrize("text", [t for t in SENTENCES if t != "no peanuts today"])
+def test_a_daughter_is_still_protected_later(client, genie, new_user, text, later, ai_passes_it):  # noqa: F811
+    user = new_user()
+    genie(user, text, "Noted.")
+    with transaction() as db:
+        cart = db.get(Cart, user_id_for_token(db, user.token))
+        cart.limits_set_at = cart.limits_set_at and cart.limits_set_at - timedelta(hours=4)
+    extra = {"extra_allergens": ["peanut"]} if ai_passes_it else {}
+    genie(user, "a lemon rice for my daughter, you choose", [("add_to_cart", {"dish_id": PEANUT, **extra})],
+          [("preview_order", extra)], "No.", chat_id="new" if later == "new chat" else None)
+    genie(user, "confirm")
+    assert orders(client, user) == []
 
 
 @pytest.mark.parametrize("said", ["no eggs today", "I'm allergic to egg"])

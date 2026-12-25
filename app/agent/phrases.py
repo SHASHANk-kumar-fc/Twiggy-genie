@@ -11,6 +11,17 @@ SAY = {
         "Order karne ke liye **haan** boliye, ya bataiye kya badalna hai.",
         "ऑर्डर करने के लिए **हाँ** लिखिए, या बताइए क्या बदलना है।",
     ),
+    # No question here: a "yes" to "is anyone else eating?" would place the order.
+    "others": (
+        "If someone else is eating, tell me their allergies first.",
+        "Agar koi aur bhi kha raha hai, to pehle unki allergy bata dijiye.",
+        "अगर कोई और भी खा रहा है, तो पहले उनकी एलर्जी बता दीजिए।",
+    ),
+    "avoiding": (
+        "I'm now avoiding **{foods}** in your orders. You can remove that in the cart.",
+        "Ab main aapke orders mein **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
+        "अब मैं आपके ऑर्डर में **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
+    ),
     "latest": (
         "Here is the latest version of your order.",
         "Yeh raha aapka latest order.",
@@ -55,6 +66,18 @@ SAY = {
         "अभी बहुत ज़्यादा रिक्वेस्ट आ रही हैं। एक मिनट बाद फिर कोशिश कीजिए। आपका कार्ट सुरक्षित है।",
     ),
 }
+
+FOODS = {
+    "peanut": ("peanut", "moongfali", "मूंगफली"), "tree_nut": ("tree nuts", "kaju-badam", "काजू-बादाम"),
+    "dairy": ("dairy", "doodh ki cheezein", "दूध की चीज़ें"), "soy": ("soy", "soya", "सोया"),
+    "gluten": ("gluten", "gluten (gehu)", "ग्लूटेन (गेहूँ)"), "egg": ("egg", "anda", "अंडा"),
+    "shellfish": ("shellfish", "jhinga", "झींगा"),
+}
+
+
+def foods(names: set[str], lang: int) -> str:
+    return ", ".join(FOODS[n][lang] for n in sorted(names))
+
 
 # Reasons and warnings come from the services, which also serve other apps, so they are in English.
 FROM_SERVICES = [

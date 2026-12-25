@@ -91,12 +91,17 @@ class PreviewOut(BaseModel):
     total: int
     delivery_address: str
     eta_minutes: int
+    avoiding: list[str] = Field(description="Foods blocked because the user said so in a chat")
     warnings: list[str] = Field(description="Tell the user this before asking for their yes")
     needs_second_yes: list[str] = Field(
         description="Why we will ask the user a second time, for example a total above ₹2,000"
     )
     cannot_check: list[str]
     cancel_policy: str
+
+
+class WebPreviewOut(PreviewOut):
+    chat_id: str  # where the next message answers this preview
 
 
 OrderStatus = Literal[

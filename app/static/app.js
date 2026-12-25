@@ -262,10 +262,10 @@ function showCart(cart) {
     box.append(el("p", { className: "soft", textContent: `Limits you gave Genie: ${limits.join(", ")}.` }));
     for (const name of cart.extra_allergens) {
       const label = `Remove "no ${name.replace("_", " ")}"`;
-      box.append(el("button", { type: "button", className: "quiet", textContent: label, onclick: () => removeAllergy(name) }));
+      box.append(el("button", { type: "button", className: "quiet", textContent: label, onclick: (e) => askFirst(e.target, () => removeAllergy(name)) }));
     }
     if (!cart.items.length) {
-      box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: clearLimits }));
+      box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: (e) => (cart.extra_allergens.length ? askFirst(e.target, clearLimits) : clearLimits()) }));
     }
   }
 }
@@ -274,6 +274,12 @@ const refreshCart = async () => showCart(await json("/cart"));
 async function emptyCart() {
   showCart(await json("/cart", "DELETE"));
   stopOldPreviews();
+}
+
+// One list protects everyone, so the first click says what is lost.
+function askFirst(button, remove) {
+  button.textContent = "Remove for everyone? Nobody you order for is protected from it then. Yes, remove";
+  button.onclick = remove;
 }
 
 async function removeAllergy(name) {
@@ -350,13 +356,17 @@ function showOptions(options, basedOn, currentId, firstIsInPreview) {
 
 async function reviewOrder() {
   try {
-    showPreview(await json(`/orders/preview?chat_id=${chatId}`, "POST"));
+    const preview = await json(`/orders/preview?chat_id=${chatId}`, "POST");
+    chatId = preview.chat_id;
+    showPreview(preview, true);
   } catch (e) {
     bubble("genie", e.message);
   }
 }
 
-function showPreview(preview) {
+// In a chat, Genie writes the line about other people. The button shows only this card.
+function showPreview(preview, fromButton = false) {
+  const askOthers = fromButton && !preview.avoiding.length && preview.items.reduce((n, i) => n + i.quantity, 0) > 1;
   stopOldPreviews();
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
@@ -388,6 +398,12 @@ function showPreview(preview) {
     lines(preview.items, (item) => el("span", { textContent: `${item.quantity} × ${rupees(item.price)}` })),
     total(preview.total),
     el("p", { className: "soft", textContent: `To ${preview.delivery_address}, in about ${preview.eta_minutes} minutes` }),
+    preview.avoiding.length
+      ? el("p", { className: "soft", textContent: `Avoiding: ${preview.avoiding.join(", ").replaceAll("_", " ")}.` })
+      : null,
+    askOthers
+      ? el("p", { textContent: "If someone else is eating, tell me their allergies in the chat first." })
+      : null,
     ...preview.warnings.map((text) => el("p", { className: "error", textContent: text })),
     preview.cannot_check.length
       ? el("p", { className: "error", textContent: `We can't check these allergies: ${preview.cannot_check.join(", ")}. Ask the restaurant.` })

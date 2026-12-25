@@ -84,11 +84,18 @@ def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
         return chat.id
 
 
-def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> None:
+def asks_about_others(preview: dict) -> bool:
+    """For two or more dishes, unless we already avoid something because of this chat."""
+    return sum(i["quantity"] for i in preview["items"]) >= 2 and not preview["avoiding"]
+
+
+def wait_for_yes(db: Session, user_id: str, chat_id: str, preview: dict) -> None:
     """The website showed a preview in this chat, so a "yes" typed there now answers it."""
     mine = update(Chat).where(Chat.user_id == user_id)
     db.execute(mine.values(awaiting_yes=False))
-    shown = {"id": preview_id, "asked": False}
+    shown = {
+        "id": preview["confirmation_id"], "asked": False, "others": asks_about_others(preview),
+    }
     db.execute(mine.where(Chat.id == chat_id).values(awaiting_yes=True, shown_preview=shown))
 
 
@@ -149,6 +156,11 @@ def _only_order_to_cancel(user_id: str) -> str | None:
         orders = order_service.recent_orders(db, db.get(User, user_id))
         ids = [o.id for o in orders if order_service.order_out(o).can_cancel]
         return ids[0] if len(ids) == 1 else None
+
+
+def _dish_words() -> set[str]:
+    with transaction() as db:
+        return {w.removesuffix("s") for w in food_search.known_words(db)["foods"]}
 
 
 def _dish_names() -> set[str]:
@@ -217,6 +229,7 @@ async def chat(
         _load, user_id, chat_id
     )
     cancelling = shown.get("cancel") if shown else None  # the last question was "cancel it?"
+    answers = awaiting_yes and shown and shown.get("others")  # our line was the last thing we said
     if cancelling or refuses(text):
         shown = None  # after a "no", an old preview can't be confirmed any more
     turn = Turn(user_id, [*messages, {"role": "user", "content": text}], cart, about, shown)
@@ -242,7 +255,7 @@ async def chat(
         ):
             steps = turn.start_cancelling(only)
         else:
-            steps = turn.think(facts)
+            steps = turn.think(facts, bool(answers))
         async for event in steps:
             yield event
     except openai.OpenAIError as e:
@@ -321,9 +334,23 @@ class Turn:
         return event, worked, result
 
     def show(self, preview: dict) -> dict:
+        said_before = any(
+            phrases.say("others", lang) in (m["content"] or "")
+            for m in self.messages if m["role"] == "assistant" for lang in range(3)
+        )
         self.awaiting_yes = True
-        self.shown = {"id": preview["confirmation_id"], "asked": False}
+        self.shown = {
+            "id": preview["confirmation_id"], "asked": False,
+            "others": asks_about_others(preview) and not said_before,
+        }
         return {"type": "preview", "preview": preview}
+
+    def before_the_yes(self, preview: dict) -> str:
+        """What the customer should know, and then the only question that a yes can answer."""
+        lines = [phrases.translate(w, self.lang) for w in preview["warnings"]]
+        if self.shown["others"]:
+            lines.append(self.phrase("others"))
+        return " ".join([*lines, self.phrase("place")])
 
     async def place(self) -> AsyncIterator[dict]:
         """The user said a clear yes, so order what they were shown."""
@@ -405,8 +432,7 @@ class Turn:
         yield event
         if worked:
             yield self.show(result)
-            warnings = [phrases.translate(w, self.lang) for w in result["warnings"]]
-            yield self.say(" ".join([intro, *warnings, self.phrase("place")]))
+            yield self.say(f"{intro} {self.before_the_yes(result)}")
         elif result["error"] == "CART_EMPTY":
             yield self.say(self.phrase("empty"))
         else:
@@ -425,7 +451,20 @@ class Turn:
         else:
             yield self.say("\n\nI couldn't find anything else that fits you right now.")
 
-    async def think(self, facts: str) -> AsyncIterator[dict]:
+    async def think(self, facts: str, answers: bool = False) -> AsyncIterator[dict]:
+        """`answers`: we just asked for the allergies of others, so "peanuts" alone is one."""
+        told: set[str] = set()
+        if answers:
+            dish_words = await run_in_threadpool(_dish_words)
+            told = arguments.answer(self.user_text, dish_words)
+            if told:
+                await run_in_threadpool(_remember, self.user_id, told, set(), 0, 0)
+        async for event in self._think(facts):
+            yield event
+        if told:  # from code, so it is only said when it is true
+            yield self.say(f"\n\n{self.phrase('avoiding', foods=phrases.foods(told, self.lang))}")
+
+    async def _think(self, facts: str) -> AsyncIterator[dict]:
         """Lets the AI search, fill the cart and preview, or ask a question."""
         tools = await tools_for_llm()
         dish_names = await run_in_threadpool(_dish_names)
@@ -438,7 +477,7 @@ class Turn:
         limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
         minutes = arguments.minutes(self.user_text)
         # Only the newest message adds something, or a food the user removed would come back.
-        avoid = arguments.avoided(self.user_text) | arguments.someone_else(self.user_text)
+        avoid = arguments.avoided(self.user_text)
         if limit or allergies or avoid or minutes:
             self.about["removed"] = await run_in_threadpool(
                 _remember, self.user_id, allergies, avoid, limit, minutes
@@ -588,8 +627,7 @@ class Turn:
             yield self.show(preview)
             if options := dish_options(self.found or [], preview, self.max_total):
                 yield {"type": "options", "options": options, "based_on": self.based_on}
-            warnings = "".join(f"{phrases.translate(w, self.lang)} " for w in preview["warnings"])
-            yield self.say(f"\n\n{warnings}{self.phrase('place')}")
+            yield self.say(f"\n\n{self.before_the_yes(preview)}")
         elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
             replaces = choice.dish_to_replace(self.user_text, self.cart)
             options = dish_options(self.found or [], None, None)

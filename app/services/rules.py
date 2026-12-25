@@ -21,7 +21,7 @@ SAME_AS = {name: [name] for name in TRACKED} | {
          "काजू बादाम अखरोट पिस्ता", ["tree_nut"]),
         ("groundnut singdana shengdana moongfali mungfali moongphali मूंगफली मूँगफली शेंगदाणे शेंगदाणा", ["peanut"]),
         ("nut", ["tree_nut", "peanut"]),
-        ("wheat maida atta flour suji sooji rava semolina barley rye celiac coeliac गेहूं मैदा आटा सूजी", ["gluten"]),
+        ("wheat gehu gehun genhu maida atta flour suji sooji rava semolina barley rye celiac coeliac गेहूं गेहूँ ग्लूटेन मैदा आटा सूजी", ["gluten"]),
         ("soya soybean tofu सोया", ["soy"]),
         ("anda mayonnaise mayo अंडा अंडे", ["egg"]),
         ("prawn shrimp crab lobster crustacean oyster mussel clam squid kolambi jhinga jheenga झींगा", ["shellfish"]),

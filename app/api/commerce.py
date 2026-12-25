@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from app.agent import genie
 from app.core.db import Db
 from app.core.security import current_user, current_user_id
-from app.models import User
+from app.models import Chat, User
 from app.schemas.commerce import (
     CartItemIn,
     CartOut,
@@ -13,8 +13,8 @@ from app.schemas.commerce import (
     OrderOut,
     PlaceOrderIn,
     PlaceOrderOut,
-    PreviewOut,
     SearchResult,
+    WebPreviewOut,
 )
 from app.schemas.text import ShortText, Text
 from app.services import cart_service, catalog_service, order_service, rules
@@ -78,10 +78,15 @@ def remove_allergy(name: ShortText, db: Db, user: Me) -> CartOut:
 
 
 @router.post("/orders/preview")
-def preview(db: Db, user: Me, chat_id: ShortText = "") -> PreviewOut:
+def preview(db: Db, user: Me, chat_id: ShortText = "") -> WebPreviewOut:
     shown = order_service.preview(db, user, cart_service.lock_cart(db, user))
-    genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
-    return shown
+    if chat_id == "new":  # ordered from the menu, before the first message
+        chat = Chat(user_id=user.id, title="Order from the menu")
+        db.add(chat)
+        db.flush()
+        chat_id = chat.id
+    genie.wait_for_yes(db, user.id, chat_id, shown.model_dump())
+    return WebPreviewOut(**shown.model_dump(), chat_id=chat_id)
 
 
 @router.post("/orders")

@@ -114,6 +114,7 @@ def preview(db: Session, user: User, cart: Cart) -> PreviewOut:
         eta_minutes=view.eta_minutes,
         needs_second_yes=_reasons_to_ask_again(cart, user),
         warnings=_warnings(cart, user),
+        avoiding=view.extra_allergens,
         cannot_check=view.cannot_check,
         cancel_policy=CANCEL_POLICY,
     )
