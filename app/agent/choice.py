@@ -68,10 +68,21 @@ SAYS_MORE = re.compile(
 )
 
 
+# "Say **yes** to place the order." is our own line, and the AI copies it from earlier replies.
+SAYS_OUR_LINE = re.compile(
+    r"\W*(?:please |just |kindly |then |you can )*(?:say|type|reply|respond|write|tell me|send)(?: with| back)?\W+(?:\w+\W+)?(?:yes|haan|confirm)\b"
+    r"[^.!?]*\b(?:place|order|confirm|proceed|go ahead)\b[^.!?]*[.!]?\W*"
+    r"|\W*(?:order|ise)\b[^.!?]*\bke liye\W+(?:haan|yes)\W+(?:boliye|bolo|likhiye|likho|kahiye|type)\b[^.!?]*[.!]?\W*"
+    r"|\W*ऑर्डर[^।.!?]*के लिए\W+(?:हाँ|हां)\W+(?:लिखिए|लिखें|बोलिए|कहिए|कहें)[^।.!?]*[।.!]?\W*",
+    re.IGNORECASE,
+)
+
+
 def without_yes_question(sentence: str) -> str:
     """"Added for ₹286. Shall I place the order?" -> "Added for ₹286. "."""
     parts = re.split(r"(?<=\.\s)(?=[A-Z])", sentence)
-    return "".join(parts[:-1]) if asks_for_the_yes(parts[-1]) else sentence
+    ours = asks_for_the_yes(parts[-1]) or SAYS_OUR_LINE.fullmatch(parts[-1])
+    return "".join(parts[:-1]) if ours else sentence
 
 
 def asks_for_the_yes(sentence: str) -> bool:

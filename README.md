@@ -82,22 +82,19 @@ python -m evals.run --url https://YOUR-APP.onrender.com
 The script talks to Genie as a customer for all 40 sample intents and 34 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
 own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
-There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
-`PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
+There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost is worked
+out for the model in your `.env`. For a model that the script doesn't know, set `PRICE_INPUT`, `PRICE_CACHED`,
+`PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
-**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`, before `big-order`,
-`daughter-told-later`, `same-for-me`, `second-order-daughter` and `both-told-later` were added, and before `eggs-are-fine`, `friend-next-chat` and `own-allergy-stays` were changed
-(only the Remove button unblocks a food now). 40 of 40 sample intents and 27 of 29 of our
-own chats passed. A reply took 5.2 seconds (median) and a chat cost about $0.007. No allergen was offered.
-The full table is in `evals/results.md`. The two failures cost the customer an extra step:
+**Results:** run on 25 Dec 2026 (23:28 UTC) with `gemini-3.5-flash-lite`: 40 of 40 sample intents and 34 of 34 of
+our own chats passed, and none of the 74 broke a rule. A chat used 2.9 tool calls on average, a reply took 3.7
+seconds (median), and a chat would cost $0.0065 at the paid price. The full table is in `evals/results.md`.
 
-| Failed | What happened | What changed since |
-| --- | --- | --- |
-| `cancel` | The AI asked "are you sure?" itself, and then the code asked again | For a plain "cancel my order", code asks right away |
-| `not-too-spicy` | "You choose", but the AI only showed options | Code reminds the AI once to pick |
+Reading those chats still showed two things that the script can't see. In one, our "say yes" line came twice. In
+eight, Genie said "dairy-free" or "gluten-free", although we only know what is listed. Code now corrects both.
 
 Earlier runs found bigger mistakes. Genie said a new order was "on its way", and `truth.py` now drops a
-status that no tool returned: in this run it did so once.
+status that no tool returned.
 
 Another earlier run failed `yes-but`: the customer said "one masala dosa under 400", then "make it two", and
 Genie offered ₹544. The AI had put 400 in the price of one dish instead of the limit for the order. Now

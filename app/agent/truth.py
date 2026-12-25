@@ -77,6 +77,30 @@ NOT_A_STATUS = re.compile(r"\b(not|once|when|after|until|before|if)\b|n't\b|\?",
 SPICE_OF = re.compile(r"\b\d ?(?:/|out of|of) ?(\d+)\b", re.IGNORECASE)
 
 
+FREE = re.compile(
+    r"(?:,? (?:and|&) |, )?(?<![-\w])(peanut|nut|tree nut|milk|dairy|soya?|gluten|wheat|egg|shellfish)[- ]free\b(?: (?:and|&))?", re.IGNORECASE
+)
+
+
+def only_listed(sentence: str) -> str:
+    """"Here are some dairy-free dinners." -> "Here are some dinners. Dairy isn't listed for them." We know
+    what the menu lists, and not what is in the food. Questions and "we have none" stay as they are."""
+    if re.search(r"\?|\b(?:no|not|none|any)\b|n['’]t\b|\blisted\b", sentence):
+        return sentence
+    foods = [f.lower() for f in FREE.findall(sentence)]
+    # Only right before a noun. "They are dairy-free" would lose its meaning.
+    after = [FREE.sub("", sentence[m.end() :]) for m in FREE.finditer(sentence)]
+    if not foods or any(not re.match(r"\s*\w", rest) for rest in after):
+        return sentence
+    text = re.sub(r"  +", " ", FREE.sub("", sentence))
+    end = re.search(r"\s*$", text)[0]
+    text = text[: len(text) - len(end)] if end else text
+    names = " and ".join(dict.fromkeys(foods)).capitalize()
+    listed = "isn't" if len(set(foods)) == 1 else "aren't"
+    stop = "" if text.endswith((".", "!")) else "."
+    return f"{text}{stop} {names} {listed} listed for them.{end}"
+
+
 def false_claim(sentence: str, results: str) -> str | None:
     """`results` is what the tools returned in this turn. Only code places and cancels orders, so
     the AI may only speak about an order that it has just looked up."""

@@ -8,7 +8,8 @@ import pytest
 from app.agent import phrases, who
 from app.agent.tools import tools_for_llm
 from app.core.db import transaction
-from app.models import Cart
+from app.models import Cart, User
+from app.services import cart_service
 from app.services.auth_service import user_id_for_token
 from tests.data import find
 from tests.test_break_genie import orders
@@ -270,3 +271,76 @@ def test_the_second_question_as_gemini_gets_it(monkeypatch, answer):
     assert got == ({"people": [{"who": "me"}]} if answer and answer.startswith("{") else None)
     assert sent["tool_choice"] == "required" and [t["function"]["name"] for t in sent["tools"]] == ["note_people"]
     assert sent["messages"][-1] == {"role": "user", "content": "hi"}
+
+
+FRIEND = [person("friend", "peanut")]
+
+
+def hours_later(user):
+    with transaction() as db:
+        cart = db.get(Cart, user_id_for_token(db, user.token))
+        cart.limits_set_at = cart.limits_set_at and cart.limits_set_at - timedelta(hours=4)
+
+
+@pytest.mark.parametrize("reopened", [True, False])
+def test_checkout_in_a_chat_knows_what_was_said_in_it(client, genie, new_user, reopened):  # noqa: F811
+    """Hours later, or in an old chat, the customer orders from the menu without writing a word."""
+    user = new_user()
+    chat_id = genie(user, "my friend is allergic to peanuts", "Noted.", people=FRIEND).events[0]["chat_id"]
+    if reopened:
+        new_chat(genie, user)
+    else:
+        hours_later(user)
+    user("add_to_cart", dish_id=RICE)
+    shown = client.post(f"/api/orders/preview?chat_id={chat_id}", headers=user.headers)
+    assert shown.status_code == 409 and "peanut" in shown.text
+    assert client.post("/api/orders/preview?chat_id=new", headers=user.headers).status_code in (200, 409)
+
+
+def test_somebody_elses_chat_blocks_nothing(client, genie, new_user):  # noqa: F811
+    other, user = new_user(), new_user()
+    chat_id = genie(other, "my friend is allergic to peanuts", "Noted.", people=FRIEND).events[0]["chat_id"]
+    user("add_to_cart", dish_id=RICE)
+    assert client.post(f"/api/orders/preview?chat_id={chat_id}", headers=user.headers).status_code == 200
+
+
+def test_an_order_from_the_menu_does_not_end_the_protection(client, genie, new_user):  # noqa: F811
+    user = new_user()
+    genie(user, "my friend is allergic to peanuts", "Noted.", people=FRIEND)
+    user("add_to_cart", dish_id=DOSA)
+    done = user("place_order", confirmation_id=user("preview_order")["confirmation_id"])
+    assert done["result"] == "placed" and user.error("add_to_cart", dish_id=RICE) == "DISH_BLOCKED"
+
+
+@pytest.mark.parametrize("name", ["me", "friend"])
+def test_remove_pressed_while_the_ai_is_thinking(client, genie, new_user, monkeypatch, name):  # noqa: F811
+    from app.agent import llm
+    user = new_user()
+    genie(user, "peanut allergy", "Noted.", people=[person(name, "peanut")])
+    steps = [True, False]
+
+    async def slow(instructions, messages, tools, usage, reply, must_answer=False):
+        if steps.pop(0):
+            with transaction() as db:
+                cart_service.remove_allergy(db, db.get(User, user_id_for_token(db, user.token)), "peanut")
+            args = '{"people": [{"who": "%s", "allergies": ["peanut"]}]}' % name
+            reply.tool_calls = [{"id": "1", "function": {"name": "search_restaurants", "arguments": args}}]
+        else:
+            reply.text = "Here."
+            yield "Here."
+
+    monkeypatch.setattr(llm, "stream", slow)
+    client.post("/api/chat", json={"message": "show me dosa"}, headers=user.headers)
+    assert blocked(user) == []
+
+
+def test_after_remove_the_ai_is_not_told_the_allergy(client, genie, new_user):  # noqa: F811
+    user = new_user()
+    genie(user, "my friend is allergic to peanuts", "Noted.", people=FRIEND)
+    genie(user, "hello", "Hi!")
+    assert "Allergies told in this chat: friend: peanut" in genie.requests[-1].messages[-1]["content"]
+    client.delete("/api/cart/allergies/peanut", headers=user.headers)
+    genie(user, "hello", "Hi!")
+    assert "Allergies told" not in genie.requests[-1].messages[-1]["content"]
+    turn = genie(user, "my friend is allergic to peanuts, really", "Noted.", people=FRIEND)
+    assert "avoiding **peanut** (friend)" in turn.text and blocked(user) == ["peanut"]

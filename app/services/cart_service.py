@@ -37,9 +37,9 @@ def contents(cart: Cart) -> str:
 
 
 def forget_limits(cart: Cart, same_chat: bool = False) -> None:
-    """The price, time and diet were for one meal. The user's own allergy stays until they
-    remove it. Genie blocks the allergies of other people and "no eggs
-    today" again, for as long as its chat goes on."""
+    """The price, time and diet were for one meal. The user's own allergies stay until
+    they remove them. What the chat avoids stays after an order. If it runs out after 3 hours, the next
+    message or checkout in that chat brings it back: see `set_chat_foods`."""
     cart.replaced = None
     cart.diets = []
     cart.max_total = cart.max_eta_minutes = cart.raised_from = None
@@ -49,20 +49,18 @@ def forget_limits(cart: Cart, same_chat: bool = False) -> None:
 
 def remember_limits(
     cart: Cart, extra_allergens: list[str], diet: str = "", max_total: int = 0,
-    max_eta_minutes: int = 0, typed_by_user: bool = False, avoid: set[str] = frozenset(),
+    max_eta_minutes: int = 0, typed_by_user: bool = False,
 ) -> None:
     """Saves limits said in chat, so they still apply if the AI forgets them."""
     said = rules.clean_allergens(extra_allergens)
-    if not (said or diet or max_total or max_eta_minutes or avoid):
+    if not (said or diet or max_total or max_eta_minutes):
         return
     allergens = sorted({*cart.allergens, *said})
     if len(allergens) > MAX_ALLERGIES:
         raise TwiggyError("TOO_MANY_ALLERGIES", f"At most {MAX_ALLERGIES} allergies.", 422)
     cart.allergens = allergens
     # Said again, so it counts again.
-    cart.removed = sorted({*(cart.removed or [])} - {*said, *avoid}) or None
-    if avoid:
-        cart.avoid = sorted({*(cart.avoid or []), *avoid})
+    cart.removed = sorted({*(cart.removed or [])} - {*said}) or None
     cart.diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
     if typed_by_user and max_total:
         cart.raised_from = None

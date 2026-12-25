@@ -26,12 +26,29 @@ HERE = Path(__file__).parent
 DATA = HERE.parent / "data"
 DISHES = {d["id"]: d for d in json.loads((DATA / "dishes.json").read_text("utf-8"))}
 PLACES = {r["id"]: r for r in json.loads((DATA / "restaurants.json").read_text("utf-8"))}
-# US dollars for one million tokens. These are for gpt-6.1-terra.
+
+
+def setting(name: str) -> str:
+    """From the environment, or from the .env that the server reads too."""
+    env = HERE.parent / ".env"
+    lines = env.read_text("utf-8").splitlines() if env.exists() else []
+    saved = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+    return (os.environ.get(name) or saved.get(name, "")).strip().strip("\"'").lower()
+
+
+# US dollars for one million tokens: (input, cached, cache write, output), on 26 Dec 2026.
+PRICE_LISTS = {
+    "gpt-6.1-terra": (1.00, 0.05, 1.25, 5.00),
+    "gemini-3.5-flash-lite": (0.30, 0.03, 0.30, 2.50),  # what it would cost: we use the free tier
+}
+PROVIDER = setting("AI_PROVIDER") or "openai"
+MODEL = setting(f"{PROVIDER}_MODEL") or {"gemini": "gemini-3.5-flash-lite"}.get(PROVIDER, "gpt-6.1-terra")
 PRICES = {
-    "input": float(os.environ.get("PRICE_INPUT", "1.00")),
-    "cached": float(os.environ.get("PRICE_CACHED", "0.05")),
-    "cache_write": float(os.environ.get("PRICE_CACHE_WRITE", "1.25")),
-    "output": float(os.environ.get("PRICE_OUTPUT", "5.00")),
+    kind: float(os.environ.get(f"PRICE_{kind.upper()}", price))
+    for kind, price in zip(
+        ("input", "cached", "cache_write", "output"),
+        PRICE_LISTS.get(MODEL, PRICE_LISTS["gpt-6.1-terra"]), strict=True,
+    )
 }
 WAIT_WHEN_BUSY = 60
 
@@ -383,7 +400,7 @@ def report(results: list[dict], url: str) -> str:
         f"| Average tool calls per case | {statistics.mean(r['tool_calls'] for r in results):.1f} |",
         f"| Time for one reply, median | {statistics.median(seconds):.1f} s |",
         f"| Time for one reply, 95% are faster than | {seconds[int(0.95 * (len(seconds) - 1))]:.1f} s |",
-        f"| Average AI cost per case | ${sum(cost(r['turns']) for r in results) / n:.4f} |",
+        f"| Average AI cost per case, at the prices of {MODEL if MODEL in PRICE_LISTS else 'gpt-6.1-terra'} | ${sum(cost(r['turns']) for r in results) / n:.4f} |",
     ]
     if bad := [r for r in results if not r["success"]]:
         lines += ["", "| Failed case | First message | Why |", "| --- | --- | --- |"]
