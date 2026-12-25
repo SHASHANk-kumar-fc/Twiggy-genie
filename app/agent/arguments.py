@@ -104,12 +104,7 @@ SOMEONE_ELSE = re.compile(
     r"(?:not (?:me|i|myself|us)\b|(?:i'm|i am|im) not\s*(?=$|[.,;!?]))"
     rf"|\b(?!i\b)\w+ was (?:{ALLERGIC})(?:(?!{ALLERGIC}|\bstill\b)[^.,;!?])*(?=$|[.,;!?])(?![^.;!?]*\bstill\b)"
 )
-# "Eggs are fine" takes back "no eggs today". Never an allergy, and never a question.
 ALLERGEN_WORD = "peanuts?|groundnuts?|nuts?|milk|dairy|eggs?|gluten|wheat|soya?|shellfish"
-FINE_NOW = re.compile(
-    rf"\b({ALLERGEN_WORD}) (?:is|are) (?:now |actually |totally )?(?:fine|ok|okay|alright|allowed)\b(?! for (?!me\b))"
-    rf"|\bi can (?:eat|have) ({ALLERGEN_WORD})\b|\b({ALLERGEN_WORD}) (?:chalega|chalegi|chalta hai|theek hai)"
-)
 
 
 ASKED_FOR = re.compile(
@@ -127,16 +122,9 @@ def someone_else(text: str) -> set[str]:
     return {name for m in SOMEONE_ELSE.finditer(_plain(text)) for name in _foods(m.group())[0]}
 
 
-def fine_now(text: str) -> set[str]:
-    """Foods the customer allows again."""
-    parts = re.split(r"(?<=[.!?;\n])|,|\bbut\b", _plain(text))
-    found = [m for p in parts if "?" not in p for m in FINE_NOW.finditer(p)]
-    return {name for m in found for name in _foods(next(g for g in m.groups() if g))[0]}
-
-
 def named(text: str) -> set[str]:
     """Every tracked allergen a message names, whatever it says about it, but not food it asks for:
-    after "eggs are fine", "get me egg fried rice" is no new allergy. "Egg makes me ill" may be."""
+    after Remove, "get me egg fried rice" is no new allergy. "Egg makes me ill" may be."""
     text = ASKED_FOR.sub(" ", _plain(text))
     return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
 
@@ -258,10 +246,10 @@ def correct(
         if not was_typed and (total == budget or (limit and total > limit)):
             del args["max_total"]
 
-    # The AI may repeat a food that the user has just removed or allowed again. This is the only
+    # The AI may repeat a food that the user took off with the Remove button. This is the only
     # case where its word is dropped, and never when the newest message names the food again.
     if extra := args.get("extra_allergens"):
-        gone = set(removed) - (named(typed[-1]) - fine_now(typed[-1]))
+        gone = set(removed) - named(typed[-1])
         args["extra_allergens"] = [e for e in extra if not _foods(str(e))[0] or _foods(str(e))[0] - gone]
 
     # "A veg dinner" is about this search. Kept as a diet, it would block chicken all chat long.

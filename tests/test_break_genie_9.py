@@ -72,6 +72,9 @@ def test_another_script_gets_english_lines(genie, new_user):  # noqa: F811
     ("Shall I place the order?", ""), ("Does everything look good?", ""), ("Kya order confirm karein?", ""),
     ("Added it for ₹286. Shall I place the order?", "Added it for ₹286. "),
     ("Dosa cart mein add kar diya hai, kya hum order confirm karein?", None), ("Would you like to order a drink too?", None),
+    ("Would you like to place this order without the dosa?", None), ("Should I confirm this order for tomorrow?", None),
+    ("Shall I place this order with extra chutney?", None), ("Shall I go ahead and place this order for you?", ""),
+    ("Kya aap order confirm karna chahte hain?", ""), ("क्या आप इस ऑर्डर की पुष्टि करना चाहते हैं?", ""),
     ("Does this look good, or shall I change it?", None), ("Is it for two people?", None), ("Shall I make it less spicy?", None),
     ("मैने डोसा जोड़ दिया है, क्या आप इस ऑर्डर की पुष्टि करना चाहते हैं?", None), ("I placed nothing yet.", None),
 ])

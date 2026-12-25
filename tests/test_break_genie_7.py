@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agent.arguments import allergies, fine_now, named, someone_else
+from app.agent.arguments import allergies, named, someone_else
 from tests.data import find
 from tests.test_break_genie import orders
 from tests.test_genie import genie  # noqa: F401
@@ -73,19 +73,30 @@ def test_clear_these_limits_lasts_too(client, genie, new_user):  # noqa: F811
     assert user("view_cart")["extra_allergens"] == []
 
 
-def test_eggs_are_fine_takes_back_a_wish_but_never_an_allergy(genie, new_user):  # noqa: F811
-    again = [("search_restaurants", {"extra_allergens": ["egg"]})]
+@pytest.mark.parametrize(("first", "second", "third"), [
+    ("My daughter is allergic to peanuts, not me", "Peanuts are fine for me", "Order a lemon rice for my daughter"),
+    ("No peanuts please", "I'm not sure peanuts are fine", "Lemon rice"),
+    ("No peanuts please", "my doctor never said peanuts are fine", "Lemon rice"),
+    ("No peanuts please", "peanuts are fine", "Lemon rice"), ("I'm allergic to peanuts", "I can eat peanuts", "Lemon rice"),
+])
+@pytest.mark.parametrize("ai_passes_it", [True, False])
+def test_words_never_unblock_a_food(client, genie, new_user, first, second, third, ai_passes_it):  # noqa: F811
     user = new_user()
+    extra = {"extra_allergens": ["peanut"]} if ai_passes_it else {}
+    search = [("search_restaurants", {"query": "lemon rice", **extra})]
+    genie(user, first, search, "Noted.")
+    genie(user, second, search, "Press Remove in the cart.")
+    genie(user, f"{third}, you choose", [("add_to_cart", {"dish_id": PEANUT, **extra})], [("preview_order", extra)], "No.")
+    genie(user, "confirm")
+    assert orders(client, user) == []
+
+
+def test_only_the_button_unblocks_it(client, genie, new_user):  # noqa: F811
+    user, again = new_user(), [("search_restaurants", {"extra_allergens": ["egg"]})]
     genie(user, "no eggs today", again, "Noted.")
-    genie(user, "actually eggs are fine", again, "OK!")
-    genie(user, "show me rice", again, "Here.")
+    client.delete("/api/cart/allergies/egg", headers=user.headers)
     genie(user, "get me egg fried rice", again, "Here.")  # names egg, but asks for it
     assert user("add_to_cart", dish_id=EGG)["items"]
-    for profile, said in (({}, "I'm allergic to egg"), ({"allergens": ["egg"]}, "no eggs today")):
-        user = new_user(**profile)
-        genie(user, said, again, "Noted.")
-        genie(user, "actually eggs are fine", again, "OK!")
-        assert user.error("add_to_cart", dish_id=EGG) == "DISH_BLOCKED"
 
 
 def test_another_app_is_never_ignored(client, new_user):
@@ -104,12 +115,3 @@ def test_another_app_is_never_ignored(client, new_user):
 ])
 def test_named_ignores_food_that_is_asked_for(text, found):
     assert named(text) == found
-
-
-@pytest.mark.parametrize(("text", "found"), [
-    ("eggs are fine", {"egg"}), ("milk is ok now", {"dairy"}), ("I can eat eggs", {"egg"}), ("egg chalega", {"egg"}),
-    ("eggs are not fine", set()), ("are eggs fine?", set()), ("eggs are fine for my friend", set()),
-    ("eggs are fine?", set()), ("I can't eat eggs", set()),
-])
-def test_fine_now(text, found):
-    assert fine_now(text) == found

@@ -114,12 +114,11 @@ def _load(user_id: str, chat_id: str) -> tuple:
 
 
 def _remember(
-    user_id: str, allergies: set[str], avoid: set[str], fine: set[str], limit: int, minutes: int
+    user_id: str, allergies: set[str], avoid: set[str], limit: int, minutes: int
 ) -> list[str]:
     """Saves what the newest message says. Returns what the user has taken off the list."""
     with transaction() as db:
         cart = cart_service.lock_cart(db, db.get(User, user_id))
-        cart_service.allow_again(cart, fine - avoid - allergies)
         cart_service.remember_limits(
             cart, list(allergies), max_total=limit, max_eta_minutes=minutes, typed_by_user=True,
             avoid=avoid - set(cart.allergens),
@@ -440,10 +439,9 @@ class Turn:
         minutes = arguments.minutes(self.user_text)
         # Only the newest message adds something, or a food the user removed would come back.
         avoid = arguments.avoided(self.user_text) | arguments.someone_else(self.user_text)
-        fine = arguments.fine_now(self.user_text)
-        if limit or allergies or avoid or fine or minutes:
+        if limit or allergies or avoid or minutes:
             self.about["removed"] = await run_in_threadpool(
-                _remember, self.user_id, allergies, avoid, fine, limit, minutes
+                _remember, self.user_id, allergies, avoid, limit, minutes
             )
             self.about["limit"] = limit or self.about["limit"]
         lasting = await run_in_threadpool(_allergens, self.user_id)

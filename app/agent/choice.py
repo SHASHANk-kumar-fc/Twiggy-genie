@@ -51,10 +51,14 @@ def asks_us_to_pick(text: str) -> bool:
 
 
 # "Shall I place the order?" from the AI, right before our own "say yes to place this order".
+ORDER = r"(it|this|that|(the|this|your|an?) (\w+ )?order)"
 ASKS_FOR_THE_YES = re.compile(
-    r"\b(place|confirm) (it|this|that|(the|this|your|an?) (\w+ )?order)\b|\blooks? (good|ok|okay|right|fine)\b"
-    r"|\bready to (place|order|confirm|go)\b|\b(shall|should) (i|we) (go ahead|proceed|place|confirm)\b"
-    r"|\border (confirm )?kar(na|ein|en|oon|un|u|dun|doon)\b|\bconfirm kar|पुष्टि|कन्फ़?र्म|ऑर्डर कर(ना|ूँ|ूं|ें)",
+    rf"\b(((place|confirm) {ORDER}|looks? (good|ok|okay|right|fine)|ready to (place|order|confirm|go)"
+    rf"|(shall|should) (i|we) (go ahead|proceed)|order (confirm )?kar\w*|confirm kar\w*)"
+    # Nothing but these may follow: "place this order without the dosa?" is a real question.
+    rf"( (for|to) you| for your order| now| to order| (and |to )*(place|confirm) {ORDER}| {ORDER}"
+    rf"| (chaht|chahen|chahog)\w*| hain| hai| hoon| do| dun| doon)*\s*\?$)"
+    r"|(पुष्टि|कन्फ़?र्म|ऑर्डर) (कर\S*)( चाह\S*| हैं| है| दूँ| दूं)*\s*\?$",
     re.IGNORECASE,
 )
 # A real question, or news the customer needs, stays.
