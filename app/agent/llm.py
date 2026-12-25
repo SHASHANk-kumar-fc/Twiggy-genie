@@ -158,7 +158,7 @@ def to_chat(messages: list[dict]) -> list[dict]:
     """Our saved messages, in the older Chat Completions shape that Gemini supports."""
     chat = []
     for m in messages:
-        m = {k: v for k, v in m.items() if k != "raw_items"}
+        m = {k: v for k, v in m.items() if k not in ("raw_items", "ordered")}
         if m.get("tool_calls"):
             m["tool_calls"] = [{"type": "function", **call} for call in m["tool_calls"]]
         chat.append(m)

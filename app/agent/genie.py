@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agent import arguments, choice, language, llm, phrases, prompt, truth
+from app.agent import arguments, choice, language, llm, people, phrases, prompt, truth
 from app.agent.consent import (
     asks_to_cancel_order,
     is_clear_yes,
@@ -84,19 +84,37 @@ def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
         return chat.id
 
 
-def asks_about_others(preview: dict) -> bool:
-    """For two or more dishes, unless we already avoid something because of this chat."""
-    return sum(i["quantity"] for i in preview["items"]) >= 2 and not preview["avoiding"]
+def asks_about_others(messages: list[dict]) -> bool:
+    """Only if the customer said, for this order, that someone else is eating, and we neither know
+    about an allergy yet nor asked before. After an order, it starts again."""
+    ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
+    typed = [m["content"] for m in messages[ordered + 1 :] if m["role"] == "user"]
+    replies = [m["content"] or "" for m in messages[ordered + 1 :] if m["role"] == "assistant"]
+    asked = any(phrases.say("others", lang) in reply for reply in replies for lang in range(3))
+    return (
+        any(people.someone_else_eats(t) for t in typed)
+        and not asked and not any(arguments.allergies(t) for t in typed)
+    )
 
 
-def wait_for_yes(db: Session, user_id: str, chat_id: str, preview: dict) -> None:
+def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> bool:
     """The website showed a preview in this chat, so a "yes" typed there now answers it."""
     mine = update(Chat).where(Chat.user_id == user_id)
     db.execute(mine.values(awaiting_yes=False))
-    shown = {
-        "id": preview["confirmation_id"], "asked": False, "others": asks_about_others(preview),
-    }
+    chat = db.get(Chat, chat_id)
+    others = chat is not None and chat.user_id == user_id and asks_about_others(chat.messages)
+    shown = {"id": preview_id, "asked": False, "others": others}
     db.execute(mine.where(Chat.id == chat_id).values(awaiting_yes=True, shown_preview=shown))
+    return others
+
+
+def ordered_with_the_button(user_id: str) -> None:
+    """The next order in this chat may be for somebody else, so then we ask again."""
+    with transaction() as db:
+        chat = db.scalar(select(Chat).where(Chat.user_id == user_id, Chat.awaiting_yes).with_for_update())
+        if chat and chat.messages:
+            chat.messages = [*chat.messages[:-1], chat.messages[-1] | {"ordered": True}]
+            chat.awaiting_yes, chat.shown_preview = False, None
 
 
 def _load(user_id: str, chat_id: str) -> tuple:
@@ -334,14 +352,10 @@ class Turn:
         return event, worked, result
 
     def show(self, preview: dict) -> dict:
-        said_before = any(
-            phrases.say("others", lang) in (m["content"] or "")
-            for m in self.messages if m["role"] == "assistant" for lang in range(3)
-        )
         self.awaiting_yes = True
         self.shown = {
             "id": preview["confirmation_id"], "asked": False,
-            "others": asks_about_others(preview) and not said_before,
+            "others": asks_about_others(self.messages),
         }
         return {"type": "preview", "preview": preview}
 
@@ -349,6 +363,8 @@ class Turn:
         """What the customer should know, and then the only question that a yes can answer."""
         lines = [phrases.translate(w, self.lang) for w in preview["warnings"]]
         if self.shown["others"]:
+            if preview["avoiding"]:  # from an earlier chat, maybe for someone who isn't here today
+                lines.append(self.phrase("known", foods=phrases.foods(preview["avoiding"], self.lang)))
             lines.append(self.phrase("others"))
         return " ".join([*lines, self.phrase("place")])
 
@@ -377,6 +393,7 @@ class Turn:
                     "done", restaurant=order["restaurant_name"], total=order["total"],
                     minutes=order["eta_minutes"],
                 ))
+                self.messages[-1]["ordered"] = True
                 return
             if result["error"] not in NEEDS_NEW_PREVIEW:
                 yield self.say(f"I didn't place the order. {result['message']}")

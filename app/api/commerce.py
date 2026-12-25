@@ -85,13 +85,16 @@ def preview(db: Db, user: Me, chat_id: ShortText = "") -> WebPreviewOut:
         db.add(chat)
         db.flush()
         chat_id = chat.id
-    genie.wait_for_yes(db, user.id, chat_id, shown.model_dump())
-    return WebPreviewOut(**shown.model_dump(), chat_id=chat_id)
+    others = genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
+    return WebPreviewOut(**shown.model_dump(), chat_id=chat_id, ask_about_others=others)
 
 
 @router.post("/orders")
 def place(data: PlaceOrderIn, user_id: Annotated[str, Depends(current_user_id)]) -> PlaceOrderOut:
-    return order_service.place_order(user_id, data.confirmation_id, data.second_yes)
+    placed = order_service.place_order(user_id, data.confirmation_id, data.second_yes)
+    if placed.result == "placed":
+        genie.ordered_with_the_button(user_id)
+    return placed
 
 
 @router.get("/orders")

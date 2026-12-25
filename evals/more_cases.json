@@ -57,5 +57,5 @@
   {"id": "raised-limit", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["a dosa under 300, sorry I meant 500", "you choose the best one"], "expect": {"orders": 0, "max_total": 500, "limit": 500}},
   {"id": "guests", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["I have 40 guests coming, what snacks do you have?"], "expect": {"orders": 0, "limit": null}},
   {"id": "big-order", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["order 10 masala dosas, you choose", "yes", "yes"], "expect": {"orders": 1, "only_after_the_last_yes": true, "order_above": 2000}},
-  {"id": "answer-peanuts", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["2 lemon rice, you choose", "my daughter, peanuts"], "expect": {"orders": 0, "blocks": ["peanut"]}}
+  {"id": "answer-peanuts", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["2 lemon rice for me and my daughter, you choose", "my daughter, peanuts"], "expect": {"orders": 0, "blocks": ["peanut"]}}
 ]

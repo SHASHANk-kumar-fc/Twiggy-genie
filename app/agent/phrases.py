@@ -2,6 +2,7 @@
 The AI writes the rest. For any other language, these lines are in English."""
 
 import re
+from collections.abc import Iterable
 
 ENGLISH, HINGLISH, HINDI = range(3)
 
@@ -16,6 +17,11 @@ SAY = {
         "If someone else is eating, tell me their allergies first.",
         "Agar koi aur bhi kha raha hai, to pehle unki allergy bata dijiye.",
         "अगर कोई और भी खा रहा है, तो पहले उनकी एलर्जी बता दीजिए।",
+    ),
+    "known": (
+        "I'm already avoiding **{foods}**. You can remove that in the cart.",
+        "Main pehle se **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
+        "मैं पहले से **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
     ),
     "avoiding": (
         "I'm now avoiding **{foods}** in your orders. You can remove that in the cart.",
@@ -75,8 +81,8 @@ FOODS = {
 }
 
 
-def foods(names: set[str], lang: int) -> str:
-    return ", ".join(FOODS[n][lang] for n in sorted(names))
+def foods(names: Iterable[str], lang: int) -> str:
+    return ", ".join(FOODS[n][lang] if n in FOODS else n.replace("_", " ") for n in sorted(names))
 
 
 # Reasons and warnings come from the services, which also serve other apps, so they are in English.

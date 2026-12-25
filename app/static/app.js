@@ -358,15 +358,13 @@ async function reviewOrder() {
   try {
     const preview = await json(`/orders/preview?chat_id=${chatId}`, "POST");
     chatId = preview.chat_id;
-    showPreview(preview, true);
+    showPreview(preview);
   } catch (e) {
     bubble("genie", e.message);
   }
 }
 
-// In a chat, Genie writes the line about other people. The button shows only this card.
-function showPreview(preview, fromButton = false) {
-  const askOthers = fromButton && !preview.avoiding.length && preview.items.reduce((n, i) => n + i.quantity, 0) > 1;
+function showPreview(preview) {
   stopOldPreviews();
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
@@ -401,7 +399,7 @@ function showPreview(preview, fromButton = false) {
     preview.avoiding.length
       ? el("p", { className: "soft", textContent: `Avoiding: ${preview.avoiding.join(", ").replaceAll("_", " ")}.` })
       : null,
-    askOthers
+    preview.ask_about_others // only from Checkout: in a chat, Genie writes this line
       ? el("p", { textContent: "If someone else is eating, tell me their allergies in the chat first." })
       : null,
     ...preview.warnings.map((text) => el("p", { className: "error", textContent: text })),
