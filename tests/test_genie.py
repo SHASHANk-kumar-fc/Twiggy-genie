@@ -38,8 +38,15 @@ def test_only_explicit_words_count_later():
 def genie(client, new_user, monkeypatch):
     """genie(user, message, *script): each script step is a text or a list of tool calls."""
 
-    def talk(user, message, *script, chat_id=None):
+    def talk(user, message, *script, chat_id=None, people=None):
+        """`people` is what the AI answers when we ask it again who has which allergy."""
         steps = list(script)
+
+        async def fill_in(instructions, messages, tool, usage):
+            talk.asked_again.append(messages)
+            return {"people": people} if people is not None else None
+
+        monkeypatch.setattr(llm, "fill_in", fill_in)
 
         async def scripted(instructions, messages, tools, usage, reply, must_answer=False):
             talk.requests.append(SimpleNamespace(
@@ -70,7 +77,7 @@ def genie(client, new_user, monkeypatch):
             tools=[e["name"] for e in events if e["type"] == "tool"],
         )
 
-    talk.requests = []
+    talk.requests, talk.asked_again = [], []
     return talk
 
 

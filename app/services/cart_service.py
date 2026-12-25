@@ -38,8 +38,8 @@ def contents(cart: Cart) -> str:
 
 def forget_limits(cart: Cart, same_chat: bool = False) -> None:
     """The price, time and diet were for one meal. The user's own allergy stays until they
-    remove it. The allergies of other people were for this order. Genie blocks "no eggs
-    today" again, because its chat still says it."""
+    remove it. Genie blocks the allergies of other people and "no eggs
+    today" again, for as long as its chat goes on."""
     cart.replaced = None
     cart.diets = []
     cart.max_total = cart.max_eta_minutes = cart.raised_from = None
@@ -166,13 +166,6 @@ def set_chat_foods(cart: Cart, foods: set[str]) -> None:
     cart.avoid = sorted(foods) or None
     if foods and cart.limits_set_at is None:
         cart.limits_set_at = now()
-
-
-def only_for_this_chat(cart: Cart, foods: set[str]) -> None:
-    """The AI passed on a food as an allergy, but it belongs to this chat only."""
-    if moved := foods & set(cart.allergens):
-        cart.allergens = sorted(set(cart.allergens) - moved)
-        cart.avoid = sorted({*(cart.avoid or []), *moved})
 
 
 def remove_allergy(db: Session, user: User, name: str) -> CartOut:

@@ -23,10 +23,30 @@ SAY = {
         "Main pehle se **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
         "मैं पहले से **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
     ),
+    "ask": (
+        "Before that, tell me if there are any allergies for: **{names}**.",
+        "Usse pehle bata dijiye, in ko koi allergy hai ya nahi: **{names}**.",
+        "उससे पहले बता दीजिए, इन्हें कोई एलर्जी है या नहीं: **{names}**।",
+    ),
+    "saved": (
+        "Saved **{foods}** as your allergy.",
+        "**{foods}** aapki allergy mein save kar liya hai.",
+        "**{foods}** आपकी एलर्जी में सेव कर लिया है।",
+    ),
     "avoiding": (
-        "I'm now avoiding **{foods}** for this order. You can remove that in the cart.",
-        "Is order ke liye main **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
-        "इस ऑर्डर के लिए मैं **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
+        "In this chat I'm avoiding {foods}.",
+        "Is chat mein main yeh avoid kar raha hoon: {foods}.",
+        "इस चैट में मैं इनसे बच रहा हूँ: {foods}।",
+    ),
+    "cannot": (
+        "Our menus don't list **{foods}**, so I can't check for that.",
+        "Hamare menu mein **{foods}** likha nahi hota, isliye main check nahi kar sakta.",
+        "हमारे मेन्यू में **{foods}** लिखा नहीं होता, इसलिए मैं जाँच नहीं कर सकता।",
+    ),
+    "wrong": (
+        "If that's wrong, tell me, or press Remove in the cart.",
+        "Agar yeh galat hai to bataiye, ya cart mein Remove dabaiye.",
+        "अगर यह गलत है तो बताइए, या कार्ट में Remove दबाइए।",
     ),
     "latest": (
         "Here is the latest version of your order.",

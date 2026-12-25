@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import time
@@ -9,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agent import arguments, choice, language, llm, people, phrases, prompt, truth
+from app.agent import arguments, choice, language, llm, phrases, prompt, truth, who
 from app.agent.consent import (
     asks_to_cancel_order,
     is_clear_yes,
@@ -84,34 +85,12 @@ def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
         return chat.id
 
 
-def since_last_order(messages: list[dict]) -> list[str]:
-    """What the customer typed for the order they are working on."""
-    ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
-    return [m["content"] for m in messages[ordered + 1 :] if m["role"] == "user"]
-
-
 def chat_foods(messages: list[dict]) -> set[str]:
-    """What this chat avoids now: the customer's "no eggs today" all through the chat, and other
-    people's allergies only until the order for them is placed. It is worked out from the messages
-    each time, so nothing about other people is kept anywhere else."""
-    ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
-    return {
-        food for i, m in enumerate(messages)
-        for food in [*m.get("wishes", []), *(m.get("guests", []) if i > ordered else [])]
-    }
-
-
-def asks_about_others(messages: list[dict]) -> bool:
-    """Only if the customer said, for this order, that someone else is eating, and we neither know
-    about an allergy yet nor asked before. After an order, it starts again."""
-    ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
-    typed = since_last_order(messages)
-    replies = [m["content"] or "" for m in messages[ordered + 1 :] if m["role"] == "assistant"]
-    asked = any(phrases.say("others", lang) in reply for reply in replies for lang in range(3))
-    return (
-        any(people.someone_else_eats(t) for t in typed)
-        and not asked and not any(arguments.of_guests(t) for t in typed)
-    )
+    """What this chat avoids until it ends: "no eggs today" and the allergies of other people. After
+    their order too, because "also get a lemon rice" doesn't say who will eat it. It is worked out from
+    the messages each time, so a new chat starts without it."""
+    wishes = {food for m in messages for food in m.get("wishes", [])}
+    return wishes | who.guests(who.in_chat(messages))
 
 
 def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> bool:
@@ -119,7 +98,7 @@ def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> bo
     mine = update(Chat).where(Chat.user_id == user_id)
     db.execute(mine.values(awaiting_yes=False))
     chat = db.get(Chat, chat_id)
-    others = chat is not None and chat.user_id == user_id and asks_about_others(chat.messages)
+    others = chat is not None and chat.user_id == user_id and bool(who.to_ask(chat.messages))
     shown = {"id": preview_id, "asked": False, "others": others}
     db.execute(mine.where(Chat.id == chat_id).values(awaiting_yes=True, shown_preview=shown))
     return others
@@ -150,42 +129,29 @@ def _load(user_id: str, chat_id: str) -> tuple:
         shown = chat.shown_preview if chat else None
         about = {
             "diet": user.diet, "budget": user.budget, "limit": cart.max_total,
-            "removed": saved.removed or [],
         }
         return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, shown, [
             (item.dish_id, item.name) for item in cart.items
-        ], about
+        ], about, saved.removed or []
 
 
-def _remember(
-    user_id: str, allergies: set[str], avoid: set[str], limit: int, minutes: int
-) -> list[str]:
-    """Saves what the newest message says. Returns what the user has taken off the list."""
+def _remember(user_id: str, limit: int, minutes: int) -> None:
     with transaction() as db:
         cart = cart_service.lock_cart(db, db.get(User, user_id))
-        cart_service.remember_limits(
-            cart, list(allergies), max_total=limit, max_eta_minutes=minutes, typed_by_user=True,
-            avoid=avoid - set(cart.allergens),
-        )
-        return cart.removed or []
+        cart_service.remember_limits(cart, [], max_total=limit, max_eta_minutes=minutes, typed_by_user=True)
 
 
-def _start_turn(user_id: str, blocked: set[str]) -> set[str]:
-    """Blocks what this chat avoids, and returns the customer's own allergies."""
+def _block(user_id: str, mine: set[str], in_this_chat: set[str], removed: list[str]) -> set[str]:
+    """Blocks all of it. Only the customer's own allergies are kept after this chat: returns the new ones."""
     with transaction() as db:
-        cart = cart_service.lock_cart(db, db.get(User, user_id))
-        cart_service.set_chat_foods(cart, blocked)
-        return set(cart.allergens)
-
-
-def _after_the_ai(user_id: str, own: set[str], blocked: set[str], typed: list[str]) -> set[str]:
-    """The AI has one field for every allergy. Those of other people must not stay for good."""
-    with transaction() as db:
-        cart = cart_service.lock_cart(db, db.get(User, user_id))
-        new = set(cart.allergens) - own
-        theirs = new & blocked | {f for t in typed for f in arguments.about_someone_else(t, new)}
-        cart_service.only_for_this_chat(cart, theirs)
-        return theirs
+        user = db.get(User, user_id)
+        cart = cart_service.lock_cart(db, user)
+        cart.removed = sorted(removed) or None  # without those that were said again
+        new = mine - set(user.allergens) - set(cart.allergens)
+        if mine:
+            cart_service.remember_limits(cart, sorted(mine - set(user.allergens)))
+        cart_service.set_chat_foods(cart, in_this_chat - set(user.allergens))
+        return new
 
 
 def _limits(user_id: str, put_back: dict | None = None) -> dict:
@@ -228,12 +194,11 @@ def _save(
         messages = messages[first:]
         if messages:  # what still counts must not be cut off in a long chat
             gone = everything[: len(everything) - len(messages)]
-            ordered = max((i for i, m in enumerate(gone) if m.get("ordered")), default=-1)
-            keep = {
-                "wishes": {f for m in gone for f in m.get("wishes", [])},
-                "guests": {f for m in gone[ordered + 1 :] for f in m.get("guests", [])},
+            known = {n: foods for n, foods in who.in_chat(gone).items() if foods is not None}
+            first_kept = {
+                "wishes": sorted({f for m in [*gone, messages[0]] for f in m.get("wishes", [])}),
+                "people": who.merge(known, messages[0].get("people") or {}),
             }
-            first_kept = {k: sorted({*v, *messages[0].get(k, [])}) for k, v in keep.items()}
             messages = [messages[0] | first_kept, *messages[1:]]
     with transaction() as db:
         if awaiting_yes:
@@ -282,7 +247,7 @@ async def chat(
     user_id: str, chat_id: str, text: str, arrived: float | None = None
 ) -> AsyncIterator[dict]:
     """Handles one message. Yields events: chat, text, tool, preview, options, order, done."""
-    messages, awaiting_yes, facts, shown, cart, about = await run_in_threadpool(
+    messages, awaiting_yes, facts, shown, cart, about, removed = await run_in_threadpool(
         _load, user_id, chat_id
     )
     cancelling = shown.get("cancel") if shown else None  # the last question was "cancel it?"
@@ -291,6 +256,7 @@ async def chat(
         shown = None  # after a "no", an old preview can't be confirmed any more
     turn = Turn(user_id, [*messages, {"role": "user", "content": text}], cart, about, shown)
     turn.arrived = arrived or time.time()
+    turn.removed = removed
     turn.keeps_order = bool(cancelling) and refuses(text) and not is_yes_to_cancel(text)
     last_reply = next((m["content"] or "" for m in reversed(messages) if m["role"] == "assistant"), "")
     problem = None
@@ -315,6 +281,10 @@ async def chat(
             steps = turn.think(facts, bool(answers))
         async for event in steps:
             yield event
+        if line := await turn.settle():
+            yield turn.say(f"\n\n{line}")
+    except TwiggyError as e:
+        yield turn.say(e.message)
     except openai.OpenAIError as e:
         # The body holds the reason, such as a wrong key or no credit left.
         log.warning("AI call failed: %s %s", type(e).__name__, str(getattr(e, "body", e))[:900])
@@ -325,6 +295,9 @@ async def chat(
             "I couldn't reach the AI service. Your cart is saved, and you can still edit it "
             "and order with the buttons."
         )
+        turn.asked_again = True  # no use in asking it now
+        if line := await turn.settle():  # an allergy counts, whatever happened to the AI
+            yield turn.say(f"\n\n{line}")
     await run_in_threadpool(
         _save, user_id, chat_id, turn.messages, turn.awaiting_yes, turn.shown
     )
@@ -363,6 +336,13 @@ class Turn:
         self.based_on: list[str] = []
         self.max_total: int | None = None
         self.cart_changed = False
+        self.removed: list[str] = []  # foods the customer took off with the Remove button
+        self.heard: set[str] = set()  # allergies found by code, and nobody said yet whose they are
+        self.told: set[str] = set()  # the part of it that the customer's own words name
+        self.known: who.People = {}  # from the newest message
+        self.answers = False  # we just asked about somebody's allergies
+        self.saved: set[str] = set()
+        self.asked_again = self.settled = False
 
     def phrase(self, key: str, **values: object) -> str:
         return phrases.say(key, self.lang, **values)
@@ -394,17 +374,19 @@ class Turn:
         self.awaiting_yes = True
         self.shown = {
             "id": preview["confirmation_id"], "asked": False,
-            "others": asks_about_others(self.messages),
+            "others": bool(who.to_ask(self.messages)),
         }
         return {"type": "preview", "preview": preview}
 
     def before_the_yes(self, preview: dict) -> str:
         """What the customer should know, and then the only question that a yes can answer."""
         lines = [phrases.translate(w, self.lang) for w in preview["warnings"]]
-        if self.shown["others"]:
-            if preview["avoiding"]:
+        if names := who.to_ask(self.messages):
+            if preview["avoiding"] and not self.known:
                 lines.append(self.phrase("known", foods=phrases.foods(preview["avoiding"], self.lang)))
-            lines.append(self.phrase("others"))
+            some = names == [who.SOMEONE]
+            lines.append(self.phrase("others") if some else self.phrase("ask", names=", ".join(names)))
+            self.messages[self.user_index]["asked"] = names
         return " ".join([*lines, self.phrase("place")])
 
     async def place(self) -> AsyncIterator[dict]:
@@ -433,7 +415,7 @@ class Turn:
                     minutes=order["eta_minutes"],
                 ))
                 self.messages[-1]["ordered"] = True
-                await run_in_threadpool(_start_turn, self.user_id, chat_foods(self.messages))
+                await run_in_threadpool(_block, self.user_id, set(), chat_foods(self.messages), self.removed)
                 return
             if result["error"] not in NEEDS_NEW_PREVIEW:
                 yield self.say(f"I didn't place the order. {result['message']}")
@@ -508,50 +490,97 @@ class Turn:
         else:
             yield self.say("\n\nI couldn't find anything else that fits you right now.")
 
-    async def think(self, facts: str, answers: bool = False) -> AsyncIterator[dict]:
-        """`answers`: we just asked for the allergies of others, so "peanuts" alone is one."""
-        told: set[str] = set()
-        newest = self.messages[self.user_index]
-        newest["wishes"] = sorted(arguments.avoided(self.user_text))
-        newest["guests"] = sorted(arguments.of_guests(self.user_text))
-        if answers:
-            dish_words = await run_in_threadpool(_dish_words)
-            told = arguments.answer(self.user_text, dish_words)
-            newest["guests"] = sorted({*newest["guests"], *told})
-        async for event in self._think(facts):
-            yield event
-        if told:  # from code, so it is only said when it is true
-            yield self.say(f"\n\n{self.phrase('avoiding', foods=phrases.foods(told, self.lang))}")
+    async def block(self) -> None:
+        """Every allergy, whoever has it, before anything is searched or added."""
+        mine = {f for f in self.known.get(who.ME) or [] if f not in self.not_allergies()}
+        chat = chat_foods(self.messages) | self.heard | set(self.known.get(who.ME) or [])
+        self.saved |= await run_in_threadpool(_block, self.user_id, mine, chat, self.removed)
 
-    async def _think(self, facts: str) -> AsyncIterator[dict]:
-        """Lets the AI search, fill the cart and preview, or ask a question."""
+    def not_allergies(self) -> set[str]:
+        """"No eggs today" is about today, even if the AI calls it an allergy, now or later in the chat.
+        But "eggs make my throat close", said after it, is one."""
+        now = set(self.messages[self.user_index].get("wishes", []))
+        before = {f for m in self.messages for f in m.get("wishes", [])} - arguments.named(self.user_text)
+        return (now | before) - self.told
+
+    async def note(self, sent: dict) -> None:
+        """Takes what the AI says about people out of its call."""
+        extra = sent.pop("extra_allergens", None)  # not offered to it, but it may know the name
+        not_wanted = sent.pop("not_wanted", None)
+        found = who.read(sent.pop("people", None), self.user_text)
+
+        def still(foods: object) -> set[str]:
+            foods = who.clean(foods) if isinstance(foods, list | str) else []
+            return arguments.without_removed(foods, self.removed, self.user_text)
+
+        found = {name: None if foods is None else sorted(still(foods)) for name, foods in found.items()}
+        found = who.without_repeats(found, who.in_chat(self.messages[: self.user_index]), self.user_text)
+        newest = self.messages[self.user_index]
+        newest["wishes"] = sorted({*newest["wishes"], *(still(not_wanted) - self.heard - who.said(found))})
+        guests = who.guests(who.in_chat(self.messages)) - set(self.removed)
+        self.heard |= still(extra) - self.not_allergies() - guests
+        who.merge(self.known, found)
+        newest["people"] = self.known
+        self.removed = [f for f in self.removed if f not in {*who.said(found), *self.heard, *newest["wishes"]}]
+        await self.block()
+
+    async def ask_who(self) -> None:
+        """The AI left out a person or an allergy that the words mention, so we ask it once more."""
+        if self.asked_again or not who.is_missing(self.user_text, self.heard, self.known, self.answers):
+            return
+        self.asked_again = True
+        before = [
+            {"role": m["role"], "content": m["content"]} for m in self.messages[: self.user_index]
+            if m["role"] != "tool" and m["content"]
+        ][-4:]
+        facts = who.as_fact(who.in_chat(self.messages)).strip()
+        text = f"{facts}\n\n[Newest message]\n{self.user_text}".strip()
+        while before and before[0]["role"] != "user":  # Gemini wants the customer first
+            before.pop(0)
+        request = [*before, {"role": "user", "content": text}]
+        if answer := await llm.fill_in(who.ASK_AGAIN, request, who.TOOL, self.usage):
+            await self.note(answer)
+
+    async def settle(self) -> str:
+        """If still nobody knows whose allergy it is, it is the customer's: that one is never forgotten."""
+        if self.settled or "wishes" not in self.messages[self.user_index]:
+            return ""  # done, or a yes or no that the AI never saw
+        self.settled = True
+        await self.ask_who()
+        earlier = who.in_chat(self.messages[: self.user_index])
+        if unclear := self.heard - who.said(self.known):
+            who.merge(self.known, {who.ME: sorted(unclear)})
+            self.messages[self.user_index]["people"] = self.known
+            await self.block()
+        new = {
+            name: sorted(set(foods or []) - set(earlier.get(name) or [])) for name, foods in self.known.items()
+        }
+        return who.understood(self.saved, new, self.lang)
+
+    async def think(self, facts: str, answers: bool = False) -> AsyncIterator[dict]:
+        """Lets the AI search, fill the cart and preview, or ask a question.
+        `answers`: we just asked for the allergies of others, so "peanuts" alone is one."""
+        # Blocked before the AI starts, so an allergy or a limit counts even if the AI misses it.
+        self.heard, self.answers = arguments.allergies(self.user_text), answers
+        if answers:
+            self.heard |= arguments.answer(self.user_text, await run_in_threadpool(_dish_words))
+        self.told = set(self.heard)
+        newest = self.messages[self.user_index]
+        newest["wishes"] = sorted(arguments.avoided(self.user_text) - self.heard)
+        limit, minutes = arguments.order_limit(self.user_text), arguments.minutes(self.user_text)
+        if limit or minutes:
+            await run_in_threadpool(_remember, self.user_id, limit, minutes)
+            self.about["limit"] = limit or self.about["limit"]
+        self.removed = [f for f in self.removed if f not in {*self.heard, *newest["wishes"]}]
+        await self.block()
+
         tools = await tools_for_llm()
         dish_names = await run_in_threadpool(_dish_names)
         preview = None
         retried = False
         searches, pick_now, told_to_pick, refused = 0, False, False, False
         shown, correction = "", ""  # set after the AI made something up
-        facts = f"{facts}\nReply in {self.reply_in}."
-        # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
-        limit, allergies = arguments.order_limit(self.user_text), arguments.own_allergies(self.user_text)
-        minutes = arguments.minutes(self.user_text)
-        # Only the newest message adds something, or a food the user removed would come back.
-        newest = self.messages[self.user_index]
-        avoid = {*newest["wishes"], *newest["guests"]}
-        if limit or allergies or avoid or minutes:
-            self.about["removed"] = await run_in_threadpool(
-                _remember, self.user_id, allergies, avoid, limit, minutes
-            )
-            self.about["limit"] = limit or self.about["limit"]
-        blocked = chat_foods(self.messages)
-        own = await run_in_threadpool(_start_turn, self.user_id, blocked)
-        if over := {f for m in self.messages for f in m.get("guests", [])} - blocked - own:
-            facts += (
-                f"\nThe order for other people is done, so their allergies ({', '.join(sorted(over))}) no "
-                "longer count. Don't pass them on, unless the customer mentions those people again."
-            )
-            if not any(people.someone_else_eats(t) for t in since_last_order(self.messages)):
-                self.about["removed"] = [*self.about["removed"], *over]
+        facts = f"{facts}{who.as_fact(who.in_chat(self.messages))}\nReply in {self.reply_in}."
         for step in range(1, MAX_STEPS + 1):
             reply = Reply()
             request = [
@@ -635,6 +664,12 @@ class Turn:
                 break
 
             for call in reply.tool_calls:
+                with contextlib.suppress(ValueError):
+                    if isinstance(sent := json.loads(call["function"]["arguments"] or "{}"), dict):
+                        await self.note(sent)
+            await self.ask_who()
+
+            for call in reply.tool_calls:
                 name = call["function"]["name"]
                 try:
                     args = json.loads(call["function"]["arguments"] or "{}")
@@ -643,6 +678,8 @@ class Turn:
                     worked, result = False, {"error": "BAD_ARGUMENTS", "message": "Send JSON."}
                     args = {}
                 else:
+                    for field in ("people", "not_wanted", "extra_allergens"):
+                        args.pop(field, None)  # already noted, and blocked
                     args = arguments.correct(name, args, self.typed, **self.about)
                     if name in ONLY_CODE_MAY_CALL:
                         worked, result = False, NOT_FOR_AI
@@ -659,12 +696,6 @@ class Turn:
                         event, worked, result = await self.run_tool(name, args)
                         if emptying:
                             await run_in_threadpool(_limits, self.user_id, limits)
-                        if args.get("extra_allergens"):
-                            theirs = await run_in_threadpool(
-                                _after_the_ai, self.user_id, own, blocked,
-                                since_last_order(self.messages),
-                            )
-                            newest["guests"] = sorted({*newest["guests"], *(theirs - blocked)})
                         yield event
                 searches += name == "search_restaurants"
                 refused |= not worked
@@ -694,16 +725,20 @@ class Turn:
             yield self.say("This is taking me too long. Could you say it in a simpler way?")
             return
 
+        line = await self.settle()
         if preview:
             yield self.show(preview)
             if options := dish_options(self.found or [], preview, self.max_total):
                 yield {"type": "options", "options": options, "based_on": self.based_on}
-            yield self.say(f"\n\n{self.before_the_yes(preview)}")
+            yield self.say("\n\n" + f"{line}\n\n{self.before_the_yes(preview)}".strip())
+            line = ""
         elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
             replaces = choice.dish_to_replace(self.user_text, self.cart)
             options = dish_options(self.found or [], None, None)
             options = [o for o in options if o["dish_id"] != replaces]
             if not options:
+                if line:
+                    yield self.say(f"\n\n{line}")
                 return
             yield {
                 "type": "options", "options": options, "based_on": self.based_on,
@@ -716,3 +751,5 @@ class Turn:
             )
         elif self.messages[-1]["role"] != "assistant":
             yield self.say("Sorry, I lost my train of thought. Could you say that again?")
+        if line:
+            yield self.say(f"\n\n{line}")

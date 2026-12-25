@@ -6,7 +6,6 @@ vegetarian". In tests the AI sometimes picked the wrong one, and then a limit wa
 import re
 from collections.abc import Iterable
 
-from app.agent import people
 from app.services import rules
 from app.services.food_search import understand
 
@@ -224,85 +223,18 @@ def _foods(text: str) -> tuple[set[str], set[str]]:
     return names, others
 
 
-# Whose allergy is it? Only a clear "my daughter", "she" or "Ravi is" makes it someone else's.
-# Everything unclear is the customer's own, because only that one is remembered for good.
-PARTS = re.compile(
-    r"[.;!?\n।,()]+|\b(?:but|while|whereas|lekin|magar|though)\b|लेकिन"
-    r"|\b(?:and|aur)\b(?=\s+(?:my|our|he|she|they|his|her|i|i'm|im|me|mujhe|meri|mere|mera)\b)|और(?= मु?झे| मेर)"
-)
-# "Get me a dosa" and "not me" don't say that the customer has the allergy.
-NOT_ABOUT_ME = re.compile(
-    r"\bnot (?:me|i|us)\b|\b(?:i'm|i am|im|we're|we are|i do|i have|i was) (?:not|no|fine|ok|okay|good)\b|\bi (?:don't|dont|haven't|can(?!'t| not))\b(?! have (?:an?y? )?\w+ or)"
-    r"|\b(?:mujhe|mujhko|hume|hame) (?:nahi|nahin|koi)\b|मुझे नहीं"
-    r"|\b(?:get|give|show|find|bring|order|tell|help|let|suggest) (?:me|us)\b|\bfor (?:me|us)\b(?! no\b| without\b)|\bwith (?:me|us)\b"
-    r"|\b(?:i|we) (?:want|need|would like|like|think|know|also want|also need|have (?:guests|friends|a guest|a friend))\b"
-    r"|\b(?:i'm|i am|im|we're|we are) (?:ordering|buying|getting|with|two|three|four|\d+)\b|\b(?:i'd|i'll|we'll|we'd)\b"
-    r"|\bmujhe (?:order|chahiye|khana|mangwana)\b"
-)
-MYSELF = re.compile(
-    r"\b(?:i|i'm|i've|im|me|myself|mine|we|we're|us|ourselves|same here|everyone|everybody|mujhe|mujhko|mereko|main|hum|hame|hume|humko|hamein"
-    r"|family|(?:my|our|meri|mera|hamari) (?:own |\w+ )?(?:allerg\w*|throat|tongue|skin|body|lips|face))\b"
-    r"|मुझे|हमें|हम |परिवार|मेरी एलर्जी"
-)
-SOMEBODY = re.compile(
-    rf"\b{people.PERSON}\b|\b(?:he|he's|she|she's|they|they're|his|her|him|them|who|uska|uski|usko|use|unko|unki|woh|wo)\b"
-    rf"|\b[a-z]{{3,}} (?:is|has|was) (?:an? |also |very |badly )*(?:\w+ )?(?:{ALLERGIC})"
-    r"|बेट[ीेा]|बच्च|पत्नी|पति|माँ|मां|मम्मी|पापा|भाई|बहन|दोस्त|मेहमान|उस(?:को|े|की)|उन(?:को|की|्हें)",
-    re.IGNORECASE,
-)
+def mentions_allergy(text: str) -> bool:
+    return bool(re.search(ALLERGIC, NOT_ALLERGIC.sub(" ", _plain(text))))
 
 
-def _of_others(text: str) -> str:
-    """The parts of the message that are clearly about somebody else. None if any doubt is left."""
-    theirs, about_other = [], False
-    for part in PARTS.split(_plain(text)):
-        about_me = MYSELF.search(NOT_ABOUT_ME.sub(" ", part))
-        if about_me and not named(part) and not re.search(ALLERGIC, part):
-            return ""  # "my wife is allergic to peanuts, just like me"
-        if about_me or re.search(r"\bwith \w+", part):
-            about_other = False
-        elif SOMEBODY.search(part):
-            about_other = True
-        # "For my daughter, allergic to peanuts": a part without a person is still about her.
-        if about_other:
-            theirs.append(part)
-    return ". ".join(theirs)
-
-
-def own_allergies(text: str) -> set[str]:
-    return allergies(text) - of_guests(text)
-
-
-def of_guests(text: str) -> set[str]:
-    """Allergies of other people. They count for this order only: next time we ask again."""
-    theirs = _of_others(text)
-    foods = {food for part in theirs.split(". ") for food in _foods_in(part)}
-    if re.search(r"\b(?:is|has|does|can't|cannot|hai)(?: too| also)?\s*(?:\.|$)", theirs):
-        foods = allergies(text)  # "I'm not allergic to peanuts but my wife is"
-    return allergies(text) & foods - _said_of_me(text, theirs)
-
-
-def _foods_in(part: str) -> set[str]:
-    """Like named(), but in "he can't have peanuts" nobody is asking for peanuts."""
-    return {f for word in re.findall(r"\w+", part) for f in _foods(word)[0]} if re.search(CANT_EAT, part) else named(part)
-
-
-def _said_of_me(text: str, theirs: str) -> set[str]:
-    """"I'm allergic to peanuts, my wife is allergic to peanuts and milk": peanuts are also mine."""
-    about_others = set(theirs.split(". "))
-    mine = [p for p in PARTS.split(_plain(text)) if p not in about_others and not NOT_ALLERGIC.search(p)]
-    return {food for part in mine for food in _foods_in(NOT_ABOUT_ME.sub(" ", part)) if MYSELF.search(NOT_ABOUT_ME.sub(" ", part))}
-
-
-def about_someone_else(text: str, foods: set[str]) -> set[str]:
-    """Which of these foods, found only by the AI, the message ties to another person."""
-    theirs = _of_others(text)
-    return foods & named(theirs) - _said_of_me(text, theirs)
+def without_removed(foods: Iterable[str], removed: Iterable[str], text: str) -> set[str]:
+    """The AI may repeat a food that the user took off with the Remove button. This is the only
+    case where its word is dropped, and never when the newest message names the food again."""
+    return set(foods) - (set(removed) - named(text))
 
 
 def correct(
     tool: str, args: dict, typed: list[str], diet: str, budget: int | None, limit: int | None,
-    removed: Iterable[str] = (),
 ) -> dict:
     """`typed` is every message of the customer in this chat, and `limit` the one in force."""
     args = dict(args)
@@ -319,12 +251,6 @@ def correct(
         was_typed = str(total) in re.findall(r"\d+", " ".join(typed).replace(",", ""))
         if not was_typed and (total == budget or (limit and total > limit)):
             del args["max_total"]
-
-    # The AI may repeat a food that the user took off with the Remove button. This is the only
-    # case where its word is dropped, and never when the newest message names the food again.
-    if extra := args.get("extra_allergens"):
-        gone = set(removed) - named(typed[-1])
-        args["extra_allergens"] = [e for e in extra if not _foods(str(e))[0] or _foods(str(e))[0] - gone]
 
     # "A veg dinner" is about this search. Kept as a diet, it would block chicken all chat long.
     wanted = args.get("diet")

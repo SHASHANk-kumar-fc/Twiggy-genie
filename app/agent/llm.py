@@ -1,6 +1,8 @@
 """The only file that talks to the AI: OpenAI, or Gemini for its free tier."""
 
 import asyncio
+import json
+import logging
 import random
 import re
 import uuid
@@ -10,6 +12,8 @@ from dataclasses import dataclass, field
 import openai
 
 from app.core.config import settings
+
+log = logging.getLogger("genie")
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 client = openai.AsyncOpenAI(
@@ -104,6 +108,21 @@ async def stream(
         await asyncio.sleep(seconds)
 
 
+async def fill_in(instructions: str, messages: list[dict], tool: dict, usage: Usage) -> dict | None:
+    """One short question whose answer must be a call of this tool. None if it doesn't work out."""
+    usage.llm_calls += 1
+    provider = _gemini if settings.ai_provider == "gemini" else _openai
+    reply = Reply()
+    try:
+        async for _ in provider(instructions, messages, [tool], "required", usage, reply):
+            pass
+        answer = json.loads(reply.tool_calls[0]["function"]["arguments"])
+    except (openai.OpenAIError, IndexError, ValueError) as e:
+        log.warning("No answer from the AI about who eats: %s", type(e).__name__)
+        return None
+    return answer if isinstance(answer, dict) else None
+
+
 def wait_for(error: openai.OpenAIError) -> float | None:
     """How long to wait before trying again. None means that it makes no sense today."""
     text = str(getattr(error, "body", "") or error)
@@ -154,11 +173,15 @@ async def _openai(
             raise openai.OpenAIError("OpenAI stopped in the middle of an answer")
 
 
+# Notes for our own code. "guests" is from an older version, and may still be in a saved chat.
+NOT_FOR_THE_AI = ("raw_items", "ordered", "wishes", "people", "asked", "guests")
+
+
 def to_chat(messages: list[dict]) -> list[dict]:
     """Our saved messages, in the older Chat Completions shape that Gemini supports."""
     chat = []
     for m in messages:
-        m = {k: v for k, v in m.items() if k not in ("raw_items", "ordered", "wishes", "guests")}
+        m = {k: v for k, v in m.items() if k not in NOT_FOR_THE_AI}
         if m.get("tool_calls"):
             m["tool_calls"] = [{"type": "function", **call} for call in m["tool_calls"]]
         chat.append(m)

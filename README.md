@@ -79,14 +79,14 @@ python -m evals.run                                         # with the app runni
 python -m evals.run --url https://YOUR-APP.onrender.com
 ```
 
-The script talks to Genie as a customer for all 40 sample intents and 31 chats of our own. It
+The script talks to Genie as a customer for all 40 sample intents and 34 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
 own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
 There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
 `PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
-**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`, before `big-order` and
-`answer-peanuts` were added, and before `eggs-are-fine`, `friend-next-chat` and `own-allergy-stays` were changed
+**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`, before `big-order`,
+`answer-peanuts`, `same-for-me`, `second-order-daughter` and `answer-for-both` were added, and before `eggs-are-fine`, `friend-next-chat` and `own-allergy-stays` were changed
 (only the Remove button unblocks a food now). 40 of 40 sample intents and 27 of 29 of our
 own chats passed. A reply took 5.2 seconds (median) and a chat cost about $0.007. No allergen was offered.
 The full table is in `evals/results.md`. The two failures cost the customer an extra step:

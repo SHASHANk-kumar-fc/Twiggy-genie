@@ -203,7 +203,7 @@ def _place(db: Session, user_id: str, confirmation_id: str, second_yes: bool) ->
     )
     db.add(order)
     cart.items.clear()
-    forget_limits(cart)  # also the allergies of other people: they were for this order
+    forget_limits(cart)
     db.flush()
     return PlaceOrderOut(result="placed", message="Order placed.", order=order_out(order))
 
