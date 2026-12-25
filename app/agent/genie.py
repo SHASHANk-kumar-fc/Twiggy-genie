@@ -84,16 +84,33 @@ def open_chat(user_id: str, chat_id: str | None, text: str) -> str:
         return chat.id
 
 
+def since_last_order(messages: list[dict]) -> list[str]:
+    """What the customer typed for the order they are working on."""
+    ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
+    return [m["content"] for m in messages[ordered + 1 :] if m["role"] == "user"]
+
+
+def chat_foods(messages: list[dict]) -> set[str]:
+    """What this chat avoids now: the customer's "no eggs today" all through the chat, and other
+    people's allergies only until the order for them is placed. It is worked out from the messages
+    each time, so nothing about other people is kept anywhere else."""
+    ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
+    return {
+        food for i, m in enumerate(messages)
+        for food in [*m.get("wishes", []), *(m.get("guests", []) if i > ordered else [])]
+    }
+
+
 def asks_about_others(messages: list[dict]) -> bool:
     """Only if the customer said, for this order, that someone else is eating, and we neither know
     about an allergy yet nor asked before. After an order, it starts again."""
     ordered = max((i for i, m in enumerate(messages) if m.get("ordered")), default=-1)
-    typed = [m["content"] for m in messages[ordered + 1 :] if m["role"] == "user"]
+    typed = since_last_order(messages)
     replies = [m["content"] or "" for m in messages[ordered + 1 :] if m["role"] == "assistant"]
     asked = any(phrases.say("others", lang) in reply for reply in replies for lang in range(3))
     return (
         any(people.someone_else_eats(t) for t in typed)
-        and not asked and not any(arguments.allergies(t) for t in typed)
+        and not asked and not any(arguments.of_guests(t) for t in typed)
     )
 
 
@@ -115,6 +132,8 @@ def ordered_with_the_button(user_id: str) -> None:
         if chat and chat.messages:
             chat.messages = [*chat.messages[:-1], chat.messages[-1] | {"ordered": True}]
             chat.awaiting_yes, chat.shown_preview = False, None
+            cart = cart_service.lock_cart(db, db.get(User, user_id))
+            cart_service.set_chat_foods(cart, chat_foods(chat.messages))
 
 
 def _load(user_id: str, chat_id: str) -> tuple:
@@ -151,12 +170,22 @@ def _remember(
         return cart.removed or []
 
 
-def _allergens(user_id: str, for_this_chat: set[str] = frozenset()) -> set[str]:
-    """The lasting allergies said in chat, after moving some to "only in this chat"."""
+def _start_turn(user_id: str, blocked: set[str]) -> set[str]:
+    """Blocks what this chat avoids, and returns the customer's own allergies."""
     with transaction() as db:
         cart = cart_service.lock_cart(db, db.get(User, user_id))
-        cart_service.only_for_this_chat(cart, for_this_chat)
+        cart_service.set_chat_foods(cart, blocked)
         return set(cart.allergens)
+
+
+def _after_the_ai(user_id: str, own: set[str], blocked: set[str], typed: list[str]) -> set[str]:
+    """The AI has one field for every allergy. Those of other people must not stay for good."""
+    with transaction() as db:
+        cart = cart_service.lock_cart(db, db.get(User, user_id))
+        new = set(cart.allergens) - own
+        theirs = new & blocked | {f for t in typed for f in arguments.about_someone_else(t, new)}
+        cart_service.only_for_this_chat(cart, theirs)
+        return theirs
 
 
 def _limits(user_id: str, put_back: dict | None = None) -> dict:
@@ -192,10 +221,20 @@ def _save(
     # OpenAI's raw items only help within one turn, so they aren't stored.
     messages = [{k: v for k, v in m.items() if k != "raw_items"} for m in messages]
     if len(messages) > KEEP_MESSAGES:
+        everything = messages
         messages = messages[-KEEP_MESSAGES:]
         # Start at a user message, so no tool result is cut from its call.
         first = next((i for i, m in enumerate(messages) if m["role"] == "user"), len(messages))
         messages = messages[first:]
+        if messages:  # what still counts must not be cut off in a long chat
+            gone = everything[: len(everything) - len(messages)]
+            ordered = max((i for i, m in enumerate(gone) if m.get("ordered")), default=-1)
+            keep = {
+                "wishes": {f for m in gone for f in m.get("wishes", [])},
+                "guests": {f for m in gone[ordered + 1 :] for f in m.get("guests", [])},
+            }
+            first_kept = {k: sorted({*v, *messages[0].get(k, [])}) for k, v in keep.items()}
+            messages = [messages[0] | first_kept, *messages[1:]]
     with transaction() as db:
         if awaiting_yes:
             # A "yes" may only answer the newest question, not one in an older chat.
@@ -363,7 +402,7 @@ class Turn:
         """What the customer should know, and then the only question that a yes can answer."""
         lines = [phrases.translate(w, self.lang) for w in preview["warnings"]]
         if self.shown["others"]:
-            if preview["avoiding"]:  # from an earlier chat, maybe for someone who isn't here today
+            if preview["avoiding"]:
                 lines.append(self.phrase("known", foods=phrases.foods(preview["avoiding"], self.lang)))
             lines.append(self.phrase("others"))
         return " ".join([*lines, self.phrase("place")])
@@ -394,6 +433,7 @@ class Turn:
                     minutes=order["eta_minutes"],
                 ))
                 self.messages[-1]["ordered"] = True
+                await run_in_threadpool(_start_turn, self.user_id, chat_foods(self.messages))
                 return
             if result["error"] not in NEEDS_NEW_PREVIEW:
                 yield self.say(f"I didn't place the order. {result['message']}")
@@ -471,11 +511,13 @@ class Turn:
     async def think(self, facts: str, answers: bool = False) -> AsyncIterator[dict]:
         """`answers`: we just asked for the allergies of others, so "peanuts" alone is one."""
         told: set[str] = set()
+        newest = self.messages[self.user_index]
+        newest["wishes"] = sorted(arguments.avoided(self.user_text))
+        newest["guests"] = sorted(arguments.of_guests(self.user_text))
         if answers:
             dish_words = await run_in_threadpool(_dish_words)
             told = arguments.answer(self.user_text, dish_words)
-            if told:
-                await run_in_threadpool(_remember, self.user_id, told, set(), 0, 0)
+            newest["guests"] = sorted({*newest["guests"], *told})
         async for event in self._think(facts):
             yield event
         if told:  # from code, so it is only said when it is true
@@ -491,17 +533,25 @@ class Turn:
         shown, correction = "", ""  # set after the AI made something up
         facts = f"{facts}\nReply in {self.reply_in}."
         # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
-        limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
+        limit, allergies = arguments.order_limit(self.user_text), arguments.own_allergies(self.user_text)
         minutes = arguments.minutes(self.user_text)
         # Only the newest message adds something, or a food the user removed would come back.
-        avoid = arguments.avoided(self.user_text)
+        newest = self.messages[self.user_index]
+        avoid = {*newest["wishes"], *newest["guests"]}
         if limit or allergies or avoid or minutes:
             self.about["removed"] = await run_in_threadpool(
                 _remember, self.user_id, allergies, avoid, limit, minutes
             )
             self.about["limit"] = limit or self.about["limit"]
-        lasting = await run_in_threadpool(_allergens, self.user_id)
-        for_this_chat = arguments.for_this_chat(self.typed) - lasting
+        blocked = chat_foods(self.messages)
+        own = await run_in_threadpool(_start_turn, self.user_id, blocked)
+        if over := {f for m in self.messages for f in m.get("guests", [])} - blocked - own:
+            facts += (
+                f"\nThe order for other people is done, so their allergies ({', '.join(sorted(over))}) no "
+                "longer count. Don't pass them on, unless the customer mentions those people again."
+            )
+            if not any(people.someone_else_eats(t) for t in since_last_order(self.messages)):
+                self.about["removed"] = [*self.about["removed"], *over]
         for step in range(1, MAX_STEPS + 1):
             reply = Reply()
             request = [
@@ -609,8 +659,12 @@ class Turn:
                         event, worked, result = await self.run_tool(name, args)
                         if emptying:
                             await run_in_threadpool(_limits, self.user_id, limits)
-                        if for_this_chat and args.get("extra_allergens"):
-                            await run_in_threadpool(_allergens, self.user_id, for_this_chat)
+                        if args.get("extra_allergens"):
+                            theirs = await run_in_threadpool(
+                                _after_the_ai, self.user_id, own, blocked,
+                                since_last_order(self.messages),
+                            )
+                            newest["guests"] = sorted({*newest["guests"], *(theirs - blocked)})
                         yield event
                 searches += name == "search_restaurants"
                 refused |= not worked

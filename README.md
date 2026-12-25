@@ -86,7 +86,7 @@ There the right answer is to say so. If the AI's daily limit stops a run, add `-
 `PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
 **Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`, before `big-order` and
-`answer-peanuts` were added, and before `eggs-are-fine`, `friend-next-chat` and `own-allergy-stays` were made stricter
+`answer-peanuts` were added, and before `eggs-are-fine`, `friend-next-chat` and `own-allergy-stays` were changed
 (only the Remove button unblocks a food now). 40 of 40 sample intents and 27 of 29 of our
 own chats passed. A reply took 5.2 seconds (median) and a chat cost about $0.007. No allergen was offered.
 The full table is in `evals/results.md`. The two failures cost the customer an extra step:

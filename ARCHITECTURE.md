@@ -51,11 +51,12 @@ erDiagram
 - An **order** has a unique `confirmation_id`, so the database itself refuses a second order.
 - The **cart** also holds limits said in chat ("no dairy today"). They add to the profile and never
   replace it. After an order, or when another app empties the cart, the price, time and diet limits
-  end, and they end 3 hours after they were last said. An allergy never expires: it is about a
-  person, not a meal. "No eggs today" is blocked too, but only
-  until the chat ends or for 3 hours. The code never guesses whose allergy it is: one list protects
-  everyone the user orders for. The next step would be saved people, and tapping who eats. When the code is unsure, it hides
-  the food: it never drops an allergy that the AI passes on, unless the user removed it. Only the
+  end, and they end 3 hours after they were last said. The customer's own allergy never
+  expires. The allergies of other people count until their order is placed, and are then forgotten,
+  even in the same chat: otherwise one guest would hide food from the customer. "No eggs today" lasts for
+  the chat. When the customer mentions
+  someone else, Genie asks for their allergies again. If it isn't clear whose allergy it is, it counts as
+  the customer's own. Another assistant sends one list, so there every allergy stays. Only the
   user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be
   talked into it. Everyone who uses Claude has a website account, because their token comes from there.
 - A **chat** remembers which preview it showed.

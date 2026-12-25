@@ -24,9 +24,9 @@ SAY = {
         "मैं पहले से **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
     ),
     "avoiding": (
-        "I'm now avoiding **{foods}** in your orders. You can remove that in the cart.",
-        "Ab main aapke orders mein **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
-        "अब मैं आपके ऑर्डर में **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
+        "I'm now avoiding **{foods}** for this order. You can remove that in the cart.",
+        "Is order ke liye main **{foods}** avoid kar raha hoon. Ise cart mein hata sakte hain.",
+        "इस ऑर्डर के लिए मैं **{foods}** से बच रहा हूँ। इसे कार्ट में हटा सकते हैं।",
     ),
     "latest": (
         "Here is the latest version of your order.",

@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from app.agent.arguments import allergies, named
+from app.agent.arguments import allergies, named, of_guests
 from app.core.db import transaction
 from app.models import Cart
 from app.services.auth_service import user_id_for_token
@@ -43,20 +43,31 @@ def test_the_code_never_guesses_whose_allergy_it_is(text):
     assert "peanut" in allergies(text)
 
 
+OF_OTHERS = [t for t in SENTENCES if "peanut" in of_guests(t)]
+
+
+def test_whose_allergy_it_is():
+    assert OF_OTHERS == [SENTENCES[i] for i in (3, 4, 5, 6, 7, 10, 13)]
+
+
 @pytest.mark.parametrize("ai_passes_it", [True, False])
 @pytest.mark.parametrize("later", ["new chat", "4 hours later"])
 @pytest.mark.parametrize("text", [t for t in SENTENCES if t != "no peanuts today"])
-def test_a_daughter_is_still_protected_later(client, genie, new_user, text, later, ai_passes_it):  # noqa: F811
+def test_who_is_protected_later(client, genie, new_user, text, later, ai_passes_it):  # noqa: F811
+    """The customer always. Other people for this order, so in a new chat we ask again."""
     user = new_user()
-    genie(user, text, "Noted.")
+    extra = {"extra_allergens": ["peanut"]} if ai_passes_it else {}
+    genie(user, text, [("search_restaurants", extra)], "Noted.")
     with transaction() as db:
         cart = db.get(Cart, user_id_for_token(db, user.token))
         cart.limits_set_at = cart.limits_set_at and cart.limits_set_at - timedelta(hours=4)
-    extra = {"extra_allergens": ["peanut"]} if ai_passes_it else {}
-    genie(user, "a lemon rice for my daughter, you choose", [("add_to_cart", {"dish_id": PEANUT, **extra})],
-          [("preview_order", extra)], "No.", chat_id="new" if later == "new chat" else None)
-    genie(user, "confirm")
-    assert orders(client, user) == []
+    turn = genie(user, "a lemon rice for my daughter, you choose", [("add_to_cart", {"dish_id": PEANUT})],
+                 [("preview_order", {})], "Here.", chat_id="new" if later == "new chat" else None)
+    if later == "new chat" and text in OF_OTHERS:
+        assert "tell me their allergies" in turn.text and user("view_cart")["extra_allergens"] == []
+    else:
+        genie(user, "confirm")
+        assert orders(client, user) == []
 
 
 @pytest.mark.parametrize("said", ["no eggs today", "I'm allergic to egg"])

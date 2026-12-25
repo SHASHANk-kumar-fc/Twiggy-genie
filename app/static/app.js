@@ -278,7 +278,7 @@ async function emptyCart() {
 
 // One list protects everyone, so the first click says what is lost.
 function askFirst(button, remove) {
-  button.textContent = "Remove for everyone? Nobody you order for is protected from it then. Yes, remove";
+  button.textContent = "Remove it? Then nobody who eats is protected from it. Yes, remove";
   button.onclick = remove;
 }
 
