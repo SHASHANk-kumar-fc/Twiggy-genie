@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from collections import Counter
 from collections.abc import AsyncIterator
 
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 from fastapi.concurrency import run_in_threadpool
 
 from app.agent import arguments, choice, language, llm, prompt, truth
-from app.agent.consent import is_clear_yes, is_explicit
+from app.agent.consent import is_clear_yes, is_explicit, is_yes_to_cancel, may_confirm_later, refuses
 from app.agent.llm import Reply, Usage
 from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, tools_for_llm
 from app.core.db import transaction
@@ -32,8 +33,7 @@ NOT_FOR_AI = {
 }
 ASK_BEFORE_CANCEL = {
     "error": "ASK_FIRST",
-    "message": "Nothing was cancelled. Tell the user they still pay the full amount if they "
-    "cancel, ask if they are sure, and wait for their answer.",
+    "message": "Nothing is cancelled yet. The app is asking the user if they are sure.",
 }
 USER_MUST_CHOOSE = {
     "error": "USER_MUST_CHOOSE",
@@ -92,10 +92,12 @@ def _load(user_id: str, chat_id: str) -> tuple:
         ], about
 
 
-def _remember(user_id: str, allergies: list[str], limit: int) -> None:
+def _remember(user_id: str, allergies: list[str], limit: int, minutes: int) -> None:
     with transaction() as db:
         cart = cart_service.lock_cart(db, db.get(User, user_id))
-        cart_service.remember_limits(cart, allergies, max_total=limit, typed_by_user=True)
+        cart_service.remember_limits(
+            cart, allergies, max_total=limit, max_eta_minutes=minutes, typed_by_user=True
+        )
 
 
 def _limits(user_id: str, put_back: dict | None = None) -> dict:
@@ -165,17 +167,30 @@ def dish_options(found: list[dict], preview: dict | None, max_total: int | None)
     return [option for *_, option in sorted(options, key=lambda o: o[:2])]
 
 
-async def chat(user_id: str, chat_id: str, text: str) -> AsyncIterator[dict]:
+async def chat(
+    user_id: str, chat_id: str, text: str, arrived: float | None = None
+) -> AsyncIterator[dict]:
     """Handles one message. Yields events: chat, text, tool, preview, options, order, done."""
     messages, awaiting_yes, facts, shown, cart, about = await run_in_threadpool(
         _load, user_id, chat_id
     )
+    cancelling = shown.get("cancel") if shown else None  # the last question was "cancel it?"
+    if cancelling or refuses(text):
+        shown = None  # after a "no", an old preview can't be confirmed any more
     turn = Turn(user_id, [*messages, {"role": "user", "content": text}], cart, about, shown)
+    turn.arrived = arrived or time.time()
+    turn.keeps_order = bool(cancelling) and refuses(text) and not is_yes_to_cancel(text)
+    last_reply = next((m["content"] or "" for m in reversed(messages) if m["role"] == "assistant"), "")
     problem = None
     yield {"type": "chat", "chat_id": chat_id}
     try:
-        # Code decides whether to order. The AI is not asked.
-        if is_clear_yes(text) and (awaiting_yes or is_explicit(text)):
+        # Code decides whether to order or cancel. The AI is not asked. A yes answers the last
+        # question, so a yes to "cancel it?" can never place another order.
+        if cancelling and awaiting_yes and is_yes_to_cancel(text):
+            steps = turn.cancel(cancelling)
+        elif is_clear_yes(text) and not cancelling and (awaiting_yes or is_explicit(text)):
+            if not awaiting_yes and not may_confirm_later(text, last_reply):
+                turn.shown = None  # so it shows the order again and asks, instead of placing it
             steps = turn.place()
         else:
             steps = turn.think(facts)
@@ -215,6 +230,8 @@ class Turn:
         self.usage = Usage()
         self.tool_count = 0
         self.awaiting_yes = False
+        self.arrived = 0.0
+        self.keeps_order = False  # said no to "cancel it?"
         self.shown = shown  # the preview this chat showed last, see Chat.shown_preview
         self.about = about  # the customer's diet, usual budget and limit
         self.typed = [m["content"] for m in messages if m["role"] == "user"]
@@ -222,6 +239,7 @@ class Turn:
         self.seen = choice.dishes_in([m["content"] for m in messages if m["role"] == "tool"])
         self.found: list[dict] | None = None  # this turn's search or menu
         self.must_choose = False
+        self.to_cancel: dict | None = None
         self.based_on: list[str] = []
         self.max_total: int | None = None
         self.cart_changed = False
@@ -233,12 +251,6 @@ class Turn:
         else:
             self.messages.append({"role": "assistant", "content": text})
         return {"type": "text", "text": text}
-
-    def warned_about_cancelling(self) -> bool:
-        """Did the previous turn say there is no refund? The AI can't skip that warning."""
-        before = self.messages[: self.user_index]
-        start = max((i for i, m in enumerate(before) if m["role"] == "user"), default=0)
-        return any(m["role"] == "tool" and "ASK_FIRST" in m["content"] for m in before[start:])
 
     def may_add(self, args: dict) -> bool:
         in_cart = {dish_id for dish_id, _ in self.cart}
@@ -263,14 +275,17 @@ class Turn:
     async def place(self) -> AsyncIterator[dict]:
         """The user said a clear yes, so order what they were shown."""
         if self.shown:
+            # Two quick taps on "yes" are one answer: the second yes must be sent after we asked.
+            asked = self.shown["asked"]
             event, worked, result = await self.run_tool("place_order", {
-                "confirmation_id": self.shown["id"], "second_yes": self.shown["asked"],
+                "confirmation_id": self.shown["id"],
+                "second_yes": bool(asked) and self.arrived > asked,
             })
             yield event
             if worked and result["result"] == "needs_second_yes":
                 reasons = result["message"].split(" Nothing was ordered.")[0]
                 self.awaiting_yes = True
-                self.shown = self.shown | {"asked": True}
+                self.shown = self.shown | {"asked": time.time()}
                 yield self.say(f"{reasons} Are you sure? Say **yes** again to place this order.")
                 return
             if worked:
@@ -287,6 +302,33 @@ class Turn:
                 return
         async for event in self.show_preview("Here is the latest version of your order."):
             yield event
+
+    async def ask_to_cancel(self, order_id: str) -> tuple[bool, dict]:
+        """Returns what the AI is told. The question itself comes from code."""
+        if self.keeps_order:
+            return False, {"error": "USER_SAID_NO", "message": "The user wants to keep the order."}
+        worked, order = await call_tool(self.user_id, "track_order", {"order_id": order_id})
+        if not worked:
+            return False, order
+        if not order["can_cancel"]:
+            return False, {
+                "error": "TOO_LATE_TO_CANCEL",
+                "message": f"The order is {order['status']}, so it can't be cancelled.",
+            }
+        self.to_cancel = order
+        return False, ASK_BEFORE_CANCEL
+
+    async def cancel(self, order_id: str) -> AsyncIterator[dict]:
+        """The user said a clear yes to our question about cancelling this order."""
+        event, worked, result = await self.run_tool("cancel_order", {"order_id": order_id})
+        yield event
+        if worked:
+            yield self.say(
+                f"Your order from {result['restaurant_name']} is cancelled. "
+                f"You are still charged ₹{result['cancel_fee_charged']}."
+            )
+        else:
+            yield self.say(f"I couldn't cancel it. {result['message']}")
 
     async def show_preview(self, intro: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("preview_order", {})
@@ -322,8 +364,9 @@ class Turn:
         facts = f"{facts}\nReply in {language.of(self.typed)}."
         # Kept at once, so an allergy or a limit counts even if the AI forgets to pass it on.
         limit, allergies = arguments.order_limit(self.user_text), arguments.allergies(self.user_text)
-        if limit or allergies:
-            await run_in_threadpool(_remember, self.user_id, allergies, limit)
+        minutes = arguments.minutes(self.user_text)
+        if limit or allergies or minutes:
+            await run_in_threadpool(_remember, self.user_id, allergies, limit, minutes)
             self.about["limit"] = limit or self.about["limit"]
         for step in range(1, MAX_STEPS + 1):
             reply = Reply()
@@ -337,23 +380,34 @@ class Turn:
                 request.append({"role": "user", "content": correction})
             known = "\n".join([facts, *(m["content"] or "" for m in self.messages)])
             waiting, said, invented = "", "", None
+            results = "".join(
+                m["content"] for m in self.messages[self.user_index :] if m["role"] == "tool"
+            )
+
+            def check(sentence: str, known: str = known, results: str = results) -> str | None:
+                return truth.made_up(sentence, known, dish_names) or truth.false_claim(sentence, results)
+
             async for piece in llm.stream(
                 prompt.SYSTEM, request, tools, self.usage, reply, must_answer=step == MAX_STEPS
             ):
                 waiting += piece
                 while not invented and (end := truth.SENTENCE_END.search(waiting)):
                     sentence, waiting = waiting[: end.end()], waiting[end.end() :]
-                    if not (invented := truth.made_up(sentence, known, dish_names)):
+                    if not (invented := check(sentence)):
                         said += sentence
                         yield {"type": "text", "text": sentence}
             if not invented and waiting:
-                if not (invented := truth.made_up(waiting, known, dish_names)):
+                if not (invented := check(waiting)):
                     said += waiting
                     yield {"type": "text", "text": waiting}
 
             shown += said
             if invented:
                 log.warning("Not shown, because no tool returned it: %s", invented)
+                if (correction or step == MAX_STEPS) and invented in truth.CLAIMS:
+                    self.messages.append({"role": "assistant", "content": shown})
+                    yield self.say(f"\n\n{truth.CLAIMS[invented]}")
+                    break
                 if correction or step == MAX_STEPS:
                     async for event in self.show_real_dishes(shown, preview):
                         yield event
@@ -385,8 +439,8 @@ class Turn:
                     args = arguments.correct(name, args, self.typed, **self.about)
                     if name in ONLY_CODE_MAY_CALL:
                         worked, result = False, NOT_FOR_AI
-                    elif name == "cancel_order" and not self.warned_about_cancelling():
-                        worked, result = False, ASK_BEFORE_CANCEL
+                    elif name == "cancel_order":
+                        worked, result = await self.ask_to_cancel(str(args.get("order_id", "")))
                     elif name == "add_to_cart" and not self.may_add(args):
                         self.must_choose = self.found is not None
                         worked, result = False, USER_MUST_CHOOSE if self.found else SEARCH_FIRST
@@ -418,6 +472,14 @@ class Turn:
                         "content": json.dumps(result, ensure_ascii=False, separators=(",", ":")),
                     }
                 )
+            if order := self.to_cancel:
+                self.awaiting_yes, self.shown = True, {"cancel": order["order_id"]}
+                food = ", ".join(f"{i['quantity']} x {i['name']}" for i in order["items"])
+                yield self.say(
+                    f"\n\nCancel your order from {order['restaurant_name']} ({food})? There is no "
+                    f"refund: you still pay the full ₹{order['total']}. Say **yes** to cancel it."
+                )
+                return
         else:
             yield self.say("This is taking me too long. Could you say it in a simpler way?")
             return

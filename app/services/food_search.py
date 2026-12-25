@@ -22,7 +22,7 @@ from app.services.rules import Limits
 
 IGNORED_WORDS = {
     "a", "an", "the", "some", "something", "food", "dish", "item", "option", "please", "for",
-    "with", "and", "of", "in", "me", "my", "i", "want", "get", "order", "good", "nice",
+    "with", "and", "but", "of", "in", "me", "my", "i", "want", "get", "order", "good", "nice",
     "khana", "khane", "kuch", "chahiye", "hai", "mujhe",
 }
 SAME_WORD = {
@@ -66,6 +66,8 @@ class Asked:
     only_meat: bool = False
     min_spice: int = 0
     max_spice: int = 0
+    no_sweets: bool = False
+    min_price: int = 0
     max_price: int = 0
     max_eta_minutes: int = 0
 
@@ -87,6 +89,7 @@ class Asked:
             wishes,
             min_spice=max(wishes.min_spice, self.min_spice),
             max_spice=lower(wishes.max_spice, self.max_spice),
+            min_price=max(wishes.min_price, self.min_price),
             max_price=lower(wishes.max_price, self.max_price),
             max_eta_minutes=lower(wishes.max_eta_minutes, self.max_eta_minutes),
         )
@@ -103,9 +106,18 @@ def words(text: str) -> set[str]:
     return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in found}
 
 
+# At most 6 digits, and never part of a longer number. An endless number once took minutes to read.
+NUMBER = r"(?<!\d)(\d{1,6})(?!\d)"
+RUPEES = r"(?:rs\.? ?|₹ ?|rupees? |rupaye )?"
+NO = (
+    r"(?:not|non|no|nothing|never|without|avoid|(?:don't|dont|do not) (?:want|like|need|give me))"
+    r"(?:[ -](?:at all|too|very|so|really|any|anything|something|that|is|it|be|much))*[ -]?"
+)
+
+
 def understand(query: str) -> Asked:
     asked = Asked()
-    text = re.sub(r"(?<=\d),(?=\d)", "", query.lower())  # "1,200" is one number
+    text = re.sub(r"(?<=\d),(?=\d)", "", query[:1000].lower().replace("’", "'"))  # "1,200" is one number
 
     def take(pattern: str) -> list[str]:
         """Finds a phrase and removes it, so its words are not searched for as names."""
@@ -114,19 +126,36 @@ def understand(query: str) -> Asked:
         text = re.sub(pattern, " ", text)
         return found
 
-    if found := take(r"(\d+) ?min\w*"):
-        asked.max_eta_minutes = int(found[0])
+    if found := take(rf"{NUMBER} ?min(?:s|ute|utes)?\b"):
+        asked.max_eta_minutes = int(found[-1])
+    elif found := take(rf"\b(?:deliver\w*|reach\w*|arriv\w*|here) (?:it )?(?:in|within|under) {NUMBER}\b"):
+        asked.max_eta_minutes = int(found[-1])
+    take(rf"{NUMBER} ?(?:m|met(?:er|re)s?|km|kms|kilomet\w+|hours?|hrs?|k?cal\w*|g|kg|grams?|stars?|people)\b")
+    # "Not less than 300" is a lowest price. It has to be read before "less than 300".
     if found := take(
-        r"\b(?:under|below|within|less than|not more than|max|maximum|up ?to|budget(?: is| of)?) ?"
-        r"(?:rs\.?|₹)? ?(\d+)|(\d+) ?(?:rs|rupees|rupaye)? ?(?:ke andar|se kam|tak\b|के अंदर|से कम|तक)"
+        rf"\b(?:(?:not|no|nothing|never) (?:less than|under|below|cheaper than)|at ?least|minimum|"
+        rf"(?<!not )(?<!no )(?:more than|above|over)) {RUPEES}{NUMBER}"
+        rf"|{NUMBER} ?{RUPEES}(?:se kam|ke andar|ke niche|से कम) (?:nahi\w*|mat|na|नहीं|मत)"
     ):
-        asked.max_price = int(found[0])
-    if take(r"\b((?:not|less|non|no)[ -](?:too |very )?spicy)\b"):
+        asked.min_price = int(found[-1])
+    if found := take(
+        rf"\b(?:under|below|within|less than|(?:not|no) (?:more than|above|over)|max|maximum|up ?to"
+        rf"|budget(?: is| of)?) ?{RUPEES}{NUMBER}"
+        rf"|{NUMBER} ?{RUPEES}(?:ke andar|se kam|se (?:zyada|jyada|upar) (?:nahi\w*|mat)|tak\b|के अंदर|से कम|तक)"
+    ):
+        asked.max_price = int(found[-1])  # "under 500, no wait, under 300" means 300
+    hot, sweet = "spicy|spice|teekha|teekhi|tikha|masaledar", "sweets?|desserts?|meetha|mithai"
+    if take(rf"\b({NO}(?:{hot}))\b|\b((?:{hot}) (?:nahi\w*|mat|na))\b|\b((?:less|kam) (?:{hot}))\b"):
         asked.max_spice = 2
+    if take(rf"\b({NO}(?:meat|non[ -]?veg\w*))\b|\b(meat[ -]?(?:free|less))\b"):
+        asked.diets.add("veg")
+    if take(rf"\b({NO}(?:{sweet}))\b|\b((?:{sweet}) (?:nahi\w*|mat|na))\b"):
+        asked.no_sweets = True
     if take(r"\b(non[ -]?veg(?:etarian)?)\b"):
         asked.only_meat = True
     asked.allergens = set(rules.clean_allergens(
-        take(r"\b([a-z]+)[ -]free\b") + take(r"\b(?:without|no|allergic to) (?:any )?([a-z]+)\b")
+        take(r"\b([a-z]+)[ -]free\b")
+        + take(r"\b(?:without|no|allergic to|(?:don't|dont|do not) (?:want|like)) (?:any )?([a-z]+)\b")
     ))
 
     # We can't read other scripts, so those words are kept whole and end up as unknown.
@@ -226,5 +255,6 @@ def find(
         and foods <= words(f"{d.name} {d.restaurant.cuisine}")
         and asked.names - foods <= words(d.restaurant.name)
         and all(is_kind(d, kind) for kind in asked.kinds)
+        and not (asked.no_sweets and base_name(d) in SWEETS)
         and (not asked.only_meat or d.veg_type == "nonveg")
     ], asked

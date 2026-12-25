@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from mcp.server.auth.provider import AccessToken
 
+from app.core.config import settings
 from app.core.db import Db, transaction
 from app.core.errors import TwiggyError
 from app.models import User
@@ -48,15 +49,27 @@ def current_user_id(token: Annotated[str, Depends(bearer_token)]) -> str:
     raise TwiggyError("NOT_LOGGED_IN", "Your login has expired. Log in again.", 401)
 
 
+def _address(request: Request) -> str:
+    """Render only adds to X-Forwarded-For, so a caller can put any address in front. Its
+    Cloudflare proxy sets CF-Connecting-IP itself."""
+    if settings.public_host and (address := request.headers.get("cf-connecting-ip")):
+        return address
+    return request.client.host if request.client else "unknown"
+
+
 class RateLimit:
-    """At most `count` calls a minute from one address."""
+    """At most `count` calls a minute from one address, or for one account."""
 
     def __init__(self, count: int) -> None:
         self.count = count
         self.calls: dict[str, deque[float]] = defaultdict(deque)
 
     def __call__(self, request: Request) -> None:
-        who = request.client.host if request.client else "unknown"
+        self.check(_address(request))
+
+    def check(self, who: str) -> None:
+        if len(self.calls) > 10_000:  # forget old callers, so the memory can't fill up
+            self.calls.clear()
         calls, t = self.calls[who], time.monotonic()
         while calls and calls[0] < t - 60:
             calls.popleft()

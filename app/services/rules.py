@@ -1,6 +1,7 @@
 """Every food rule lives here, so the website, MCP and Genie can't disagree."""
 
 import re
+from difflib import get_close_matches
 from dataclasses import dataclass
 
 from app.core.errors import TwiggyError
@@ -13,20 +14,22 @@ TRACKED = {"peanut", "dairy", "soy", "gluten", "egg", "tree_nut", "shellfish"}
 SAME_AS = {name: [name] for name in TRACKED} | {
     word: names
     for words, names in [
-        ("milk lactose cheese paneer butter ghee curd dahi yogurt cream khoya doodh "
+        ("milk lactose cheese paneer butter ghee curd dahi yogurt yoghurt cream khoya mawa "
+         "malai buttermilk chaas chhachh lassi whey casein kefir doodh "
          "दूध पनीर दही घी मक्खन", ["dairy"]),
-        ("cashew almond walnut pistachio hazelnut pecan kaju badam akhrot pista "
+        ("cashew almond walnut pistachio hazelnut pecan macadamia kaju badam akhrot pista "
          "काजू बादाम अखरोट पिस्ता", ["tree_nut"]),
-        ("groundnut moongfali mungfali moongphali मूंगफली मूँगफली", ["peanut"]),
+        ("groundnut singdana shengdana moongfali mungfali moongphali मूंगफली मूँगफली शेंगदाणे शेंगदाणा", ["peanut"]),
         ("nut", ["tree_nut", "peanut"]),
-        ("wheat maida atta गेहूं मैदा आटा", ["gluten"]),
-        ("soya soybean सोया", ["soy"]),
-        ("anda अंडा अंडे", ["egg"]),
-        ("prawn shrimp crab lobster crustacean jhinga jheenga झींगा", ["shellfish"]),
+        ("wheat maida atta flour suji sooji rava semolina barley rye celiac coeliac गेहूं मैदा आटा सूजी", ["gluten"]),
+        ("soya soybean tofu सोया", ["soy"]),
+        ("anda mayonnaise mayo अंडा अंडे", ["egg"]),
+        ("prawn shrimp crab lobster crustacean oyster mussel clam squid kolambi jhinga jheenga झींगा", ["shellfish"]),
         ("seafood", ["shellfish", "fish"]),
     ]
     for word in words.split()
 }
+LONG_NAMES = [name for name in SAME_AS if name.isascii() and len(name) >= 5]
 # Two words with one meaning. Without this, "peanut butter" would also mean dairy.
 TWO_WORDS = {
     "tree nut": "tree_nut", "ground nut": "groundnut", "shell fish": "shellfish",
@@ -36,7 +39,8 @@ TWO_WORDS = {
 # Words around an allergy that aren't food.
 NOT_FOOD = set(
     "allergy allergies allergic intolerant intolerance to from of free severe severely mild very "
-    "product products item items food foods i am im m my have has is are me the a an any no none "
+    "product products item items food foods i am im m my have has is are me the a an any no none anything something everything with containing contain contains "
+    "dish dishes made raw cow even type types disease "
     "nil na n not nothing seed seeds all kind kinds oil se hai hoon hu mujhe ko से है हूं हूँ मुझे को एलर्जी".split()
 )
 
@@ -72,7 +76,11 @@ def clean_allergens(words: list[str]) -> list[str]:
 
 
 def _singular(word: str) -> str:
-    return word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+    word = word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+    if len(word) >= 5 and word not in SAME_AS and word.isascii():
+        # A typing mistake, such as "penuts". Longer words only, so "beans" stays "beans".
+        word = next(iter(get_close_matches(word, LONG_NAMES, 1, 0.85)), word)
+    return word
 
 
 def clean_diet(diet: str) -> str:

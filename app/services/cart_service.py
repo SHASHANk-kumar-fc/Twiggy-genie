@@ -10,6 +10,8 @@ from app.services import rules
 from app.services.geo import eta
 
 MAX_QUANTITY = 20
+MAX_IN_CART = 50
+MAX_ALLERGIES = 40
 LIMITS_LAST = timedelta(hours=3)
 
 
@@ -19,6 +21,14 @@ def lock_cart(db: Session, user: User) -> Cart:
     if cart.limits_set_at and cart.limits_set_at < now() - LIMITS_LAST:
         forget_limits(cart)
     return cart
+
+
+def limits_after_emptying(cart: Cart) -> None:
+    """Another app emptied the cart to start again. The diet and price limit no longer block, but
+    going above the old price or time needs a second yes, or this would be a way around them."""
+    if cart.max_total:
+        cart.raised_from = min(cart.raised_from or cart.max_total, cart.max_total)
+    cart.diets, cart.max_total = [], None
 
 
 def forget_limits(cart: Cart, keep_allergies: bool = False) -> None:
@@ -36,14 +46,19 @@ def remember_limits(
     said = rules.clean_allergens(extra_allergens)
     if not (said or diet or max_total or max_eta_minutes):
         return
-    cart.allergens = sorted({*cart.allergens, *said})
+    allergens = sorted({*cart.allergens, *said})
+    if len(allergens) > MAX_ALLERGIES:
+        raise TwiggyError("TOO_MANY_ALLERGIES", f"At most {MAX_ALLERGIES} allergies.", 422)
+    cart.allergens = allergens
     cart.diets = sorted({*cart.diets, rules.clean_diet(diet)}) if diet else cart.diets
     if typed_by_user and max_total:
         cart.raised_from = None
     elif cart.max_total and max_total > cart.max_total:
         cart.raised_from = min(cart.raised_from or cart.max_total, cart.max_total)
     cart.max_total = max_total or cart.max_total
-    cart.max_eta_minutes = max_eta_minutes or cart.max_eta_minutes
+    if max_eta_minutes:  # only the customer's own words can allow more time
+        old = max_eta_minutes if typed_by_user else cart.max_eta_minutes or max_eta_minutes
+        cart.max_eta_minutes = min(old, max_eta_minutes)
     cart.limits_set_at = now()  # also when it is only repeated, so the 3 hours start again
 
 
@@ -115,6 +130,10 @@ def set_item(
         cart.items.clear()
         db.flush()
         line = None
+    if sum(i.quantity for i in cart.items if i is not line) + quantity > MAX_IN_CART:
+        raise TwiggyError(
+            "CART_FULL", f"One order can hold at most {MAX_IN_CART} dishes. Lower the quantity.", 422
+        )
     if line:
         line.quantity = quantity
     else:

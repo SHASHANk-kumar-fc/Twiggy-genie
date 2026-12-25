@@ -227,10 +227,10 @@ def test_genie_must_warn_before_cancelling(genie, new_user):
     order_one(genie, user)
     genie(user, "yes")
     cancel = [("cancel_order", {"order_id": user("track_order")["order_id"]})]
-    # Even if the AI tries twice in one turn, nothing happens before the user answers.
-    genie(user, "cancel it", cancel, cancel, "You still pay the full amount. Are you sure?")
-    assert user("track_order")["status"] == "PLACED"
-    genie(user, "yes, cancel", cancel, "Cancelled.")
+    # Code asks, and code cancels. The AI is not called for the yes.
+    asked = genie(user, "cancel it", cancel)
+    assert "no refund" in asked.text and user("track_order")["status"] == "PLACED"
+    genie(user, "yes, cancel")
     assert user("track_order")["status"] == "CANCELLED"
 
 

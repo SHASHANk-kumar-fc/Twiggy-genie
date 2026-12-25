@@ -79,13 +79,24 @@ python -m evals.run                                         # with the app runni
 python -m evals.run --url https://YOUR-APP.onrender.com
 ```
 
-The script talks to Genie as a customer for all 40 sample intents and 14 chats of our own. It
+The script talks to Genie as a customer for all 40 sample intents and 20 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
 own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
 There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost uses the prices of `gpt-6.1-terra`. For another model, set `PRICE_INPUT`,
 `PRICE_CACHED`, `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
-**Results:** not run yet.
+**Results:** run on 25 Dec 2026 with `gemini-3.5-flash-lite`. 40 of 40 sample intents and 18 of 20 of our
+own chats passed, and no rule was broken. A reply took 6.6 seconds (median) and a chat cost about $0.007.
+The full table is in `evals/results.md`.
+
+| Failed | What Genie said | What changed |
+| --- | --- | --- |
+| `cancel-no` | A new order was "on its way", without looking up its status | `truth.py` drops a status that no tool returned |
+| `late-confirm` | Spice "2 out of 4", but the scale goes to 5 | `truth.py` checks the scale, and the prompt names it |
+
+An earlier run failed `yes-but`: the customer said "one masala dosa under 400", then "make it two", and
+Genie offered ₹544. The AI had put 400 in the price of one dish instead of the limit for the order. Now
+`app/agent/arguments.py` reads the limit from the customer's own message, and this chat passes.
 
 ## AI usage log
 

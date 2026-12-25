@@ -6,7 +6,7 @@ import re
 
 # The user hands the choice to Genie, or asks for something they had before.
 LEAVES_IT_TO_US = re.compile(
-    r"\byou (choose|pick|decide)|\byour (choice|pick)|\bsurprise me|\bwhatever\b"
+    r"\byou (choose|pick|decide)|\byour (choice|pick)|\bsurprise me|\bwhatever\b(?! you do)"
     r"|\bbest (one|option)|\bkuch bhi\b|\b(tum|tumhi|aap) (chuno|choose|decide)"
     r"|\b(same|again|usual|repeat|wahi)\b|\bphir se\b|\blast (order|time)",
     re.IGNORECASE,
@@ -14,6 +14,13 @@ LEAVES_IT_TO_US = re.compile(
 PICKS_ONE = re.compile(
     r"\b(first|second|third|fourth|fifth|last|1st|2nd|3rd|number|option|this|that)\b"
     r"|\b(pehla|pehli|pehle|dusra|dusri|doosra|doosri|teesra|teesri|wala|wali)\b|#?\b[1-9]\b",
+    re.IGNORECASE,
+)
+# "Don't add anything", "the first one is too costly".
+SAYS_NO = re.compile(
+    r"\b(don'?t|do not|never|mat) (add|order|pick|choose|buy|get|put|take|want)\b|\bnot (the|that|this)\b"
+    r"|\btoo (costly|expensive|much|spicy|sweet|heavy|far|slow)\b|\b(costly|mehn?ga|mahan?ga|skip)\b"
+    r"|\b(add|order) (mat|nahi)\b|\b(wala|wali|one) nahi\b",
     re.IGNORECASE,
 )
 SWAPS = re.compile(
@@ -35,7 +42,12 @@ def may_add(
     text: str, dish_id: str, in_cart: set[str], seen: dict[str, str], found: list[dict] | None
 ) -> bool:
     """`found` is what this turn's search or menu returned, or None if there was none."""
-    if dish_id in in_cart or LEAVES_IT_TO_US.search(text):
+    text = text.replace("’", "'")
+    if dish_id in in_cart:
+        return True
+    if SAYS_NO.search(text) and not SWAPS.search(text):
+        return False
+    if LEAVES_IT_TO_US.search(text):
         return True
     words = text.lower()
     if found is None:

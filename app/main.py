@@ -1,7 +1,9 @@
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -29,8 +31,16 @@ async def twiggy_error(_: Request, error: TwiggyError) -> JSONResponse:
     return JSONResponse(error.as_dict(), status_code=error.status)
 
 
+@app.exception_handler(RequestValidationError)
+async def bad_input(_: Request, error: RequestValidationError) -> JSONResponse:
+    # Without the input itself: a NaN or half an emoji in it can't be sent back, and crashed here.
+    detail = [{k: e[k] for k in ("type", "loc", "msg")} for e in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    request.state.arrived = time.time()  # to tell a second yes from a double tap
     response = await call_next(request)
     # Only our own script may run, so injected HTML can't steal a login.
     if not request.url.path.startswith("/docs"):

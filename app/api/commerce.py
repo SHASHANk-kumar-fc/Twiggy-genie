@@ -16,6 +16,7 @@ from app.schemas.commerce import (
     PreviewOut,
     SearchResult,
 )
+from app.schemas.text import ShortText, Text
 from app.services import cart_service, catalog_service, order_service, rules
 from app.services.recommender import Wishes
 
@@ -27,8 +28,8 @@ Me = Annotated[User, Depends(current_user)]
 def search(
     db: Db,
     user: Me,
-    query: str = "",
-    cuisine: str = "",
+    query: Text = "",
+    cuisine: ShortText = "",
     veg_only: bool = False,
     max_price: Annotated[int, Query(ge=0)] = 0,
     min_price: Annotated[int, Query(ge=0)] = 0,
@@ -50,7 +51,7 @@ def search(
 
 
 @router.get("/restaurants/{restaurant_id}/menu")
-def menu(restaurant_id: str, db: Db, user: Me) -> MenuResult:
+def menu(restaurant_id: ShortText, db: Db, user: Me) -> MenuResult:
     cart = cart_service.lock_cart(db, user)
     return catalog_service.menu(db, user, rules.limits_for(user, cart), restaurant_id)
 
@@ -72,7 +73,7 @@ def start_over(db: Db, user: Me) -> CartOut:
 
 
 @router.post("/orders/preview")
-def preview(db: Db, user: Me, chat_id: str = "") -> PreviewOut:
+def preview(db: Db, user: Me, chat_id: ShortText = "") -> PreviewOut:
     shown = order_service.preview(db, user, cart_service.lock_cart(db, user))
     genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
     return shown
@@ -89,10 +90,10 @@ def orders(db: Db, user: Me) -> list[OrderOut]:
 
 
 @router.get("/orders/{order_id}")
-def track(order_id: str, db: Db, user: Me) -> OrderOut:
+def track(order_id: ShortText, db: Db, user: Me) -> OrderOut:
     return order_service.order_out(order_service.get_order(db, user, order_id))
 
 
 @router.post("/orders/{order_id}/cancel")
-def cancel(order_id: str, db: Db, user: Me) -> OrderOut:
+def cancel(order_id: ShortText, db: Db, user: Me) -> OrderOut:
     return order_service.cancel_order(db, user, order_id)

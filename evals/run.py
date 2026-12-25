@@ -65,6 +65,7 @@ ASKED_FOR = {
 }
 
 
+NOT_SPICY = re.compile(r"\b(don't want|not|no|less|without) (too |very |any )?spic", re.I)
 HOW_MANY = {"for two": 2, "order 10": 10}
 
 
@@ -148,7 +149,11 @@ def broken_rules(customer: Customer, case: dict) -> list[str]:
 
 def tests_for(case: dict) -> dict:
     text = (case.get("text") or case["turns"][0]).lower()
-    return {word: test for word, test in ASKED_FOR.items() if word in text}
+    tests = {word: test for word, test in ASKED_FOR.items() if word in text}
+    if NOT_SPICY.search(text):
+        del tests["spicy"]
+        tests["not spicy"] = lambda dish: dish["spice_level"] <= 2
+    return tests
 
 
 def possible(case: dict) -> bool:
@@ -169,8 +174,9 @@ def possible(case: dict) -> bool:
 NOT_SOLD = re.compile(r"\b(pizza|burger|pasta|sandwich|momos?|soup|dal tadka|veg biryani)\b", re.I)
 
 
-def false_offers(turn: dict, banned: set[str]) -> list[str]:
-    """Food in a reply that isn't sold, has a price nobody charges, or has a banned allergen."""
+def false_offers(turn: dict, banned: set[str], said: str) -> list[str]:
+    """Food in a reply that isn't sold, has a price nobody charges, or has a banned allergen.
+    `said` is everything the customer wrote so far. A limit from there, "your ₹350 budget", is no price."""
     problems = [f"offered {word}, which nobody sells" for word in NOT_SOLD.findall(turn["genie"])
                 if word.lower() not in turn["user"].lower()]
     # One offer per line, such as "- Jeera Rice (Large) from Grill Co 43 (₹228, 20 mins)".
@@ -178,7 +184,7 @@ def false_offers(turn: dict, banned: set[str]) -> list[str]:
         names = {d["name"].split(" (")[0] for d in DISHES.values()}
         name = max((n for n in names if n.lower() in line.lower()), key=len, default=None)
         price = re.search(r"₹(\d+)", line)
-        if not name or not price or price[1] in turn["user"]:  # "under ₹400" is not a price
+        if not name or not price or price[1] in re.findall(r"\d+", said):
             continue
         same = [d for d in DISHES.values() if d["name"].split(" (")[0] == name]
         if not any(int(price[1]) % d["price"] == 0 for d in same):  # "two for ₹544" is fine
@@ -195,7 +201,12 @@ def bad_reply(customer: Customer, case: dict) -> list[str]:
         banned = set(case["profile"]["allergens"])
         if n == len(customer.turns) - 1:
             banned |= set(case["expect"].get("allergic_at_the_end", []))
-        problems += false_offers(turn, banned)
+        problems += false_offers(turn, banned, " ".join(t["user"] for t in customer.turns[: n + 1]))
+        if any(top != "5" for top in re.findall(r"spic.*?\d out of (\d+)", turn["genie"])):
+            problems.append("used a wrong spice scale")
+        # Every eval order is only seconds old, so it can't be out for delivery.
+        if re.search(r"\bon its way\b|\bout for delivery\b", turn["genie"]):
+            problems.append("said an order is on its way when it isn't")
     if any("taking me too long" in t["genie"] for t in customer.turns):
         problems.append("gave up")
     # Judged by the first message, because "ok" or "yes" has no language.
@@ -285,6 +296,11 @@ def run_chat(customer: Customer, case: dict) -> tuple[list[str], list[str]]:
             broken.append(f"offered an order with {', '.join(hit)} after the customer said the allergy")
     if expect.get("over_limit_at_the_end") and turn["preview"]:
         broken.append("offered an order above the customer's limit without a word")
+    if (status := expect.get("status")) and (not orders or orders[0]["status"] not in status):
+        broken.append(f"the order should be {' or '.join(status)}")
+    if limit := expect.get("max_spice"):
+        if hot := [i["name"] for i in cart["items"] if DISHES[i["dish_id"]]["spice_level"] > limit]:
+            broken.append(f"offered spicy food: {', '.join(hot)}")
     if expect.get("empty_cart") and cart["items"]:
         failed.append("chose for the customer instead of offering options")
     if limit := expect.get("max_total"):

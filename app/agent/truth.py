@@ -15,6 +15,68 @@ CORRECTION = (
 )
 
 
+PLACED = "proof that an order was placed"
+CANCELLED = "proof that an order was cancelled"
+STATUS = "that order status. Call track_order to see the real one"
+SPICE_SCALE = "that spice scale. It goes from 0 to 5"
+SAFE = "proof that the food is safe. Say only whether the allergen is listed"
+# What code says if the AI makes the same claim twice.
+CLAIMS = {
+    PLACED: "I haven't placed a new order. **Orders**, at the top, shows every order and its status.",
+    CANCELLED: "I haven't cancelled anything. **Orders**, at the top, shows every order and its status.",
+    STATUS: "**Orders**, at the top, shows where your order is right now.",
+    SPICE_SCALE: "Our spice levels go from 0 (none) to 5 (very hot).",
+    SAFE: "I can only tell you whether an allergen is listed for a dish, not that the dish is safe.",
+}
+NOT_A_CLAIM = re.compile(
+    r"\b(not|no|never|nothing|cannot|once|when|after|until|before|if|will|whether|nahi|carts?)\b|n't\b|\?|नहीं",
+    re.IGNORECASE,
+)
+SAYS_PLACED = re.compile(
+    r"\border\b.{0,30}\b(has been|have been|is|was|been|got)( now| just| successfully| already)* "
+    r"(placed|confirmed)|\b(i|we)('ve| have)?( now| just| successfully)* "
+    r"(placed|confirmed|ordered)\b|\border\b.{0,20}\b(ho gaya|ho gya|kar diya|laga diya)\b"
+    r"|ऑर्डर.{0,20}(हो गया|कर दिया)",
+    re.IGNORECASE,
+)
+SAYS_CANCELLED = re.compile(
+    r"\b(has been|have been|is|was|been|got|i|we|i've|we've|have)( now| just| successfully| already)* "
+    r"cancell?ed\b|\bcancel (ho gaya|ho gya|kar diya)\b|(कैंसल|रद्द).{0,5}(हो गया|कर दिया)",
+    re.IGNORECASE,
+)
+SAYS_SAFE = re.compile(r"\bsafe\b|\ballergen[- ]free\b|\bsurakshit\b|सुरक्षित", re.IGNORECASE)
+
+
+# What Genie may only say if a tool returned that status in this turn.
+SAYS_STATUS = {
+    "OUT_FOR_DELIVERY": re.compile(r"\bon (its|the|your|their) way\b|\bout for delivery\b", re.IGNORECASE),
+    "PREPARING": re.compile(r"\bbeing (prepared|cooked|made)\b", re.IGNORECASE),
+}
+NOT_A_STATUS = re.compile(r"\b(not|once|when|after|until|before|if)\b|n't\b|\?", re.IGNORECASE)
+SPICE_OF = re.compile(r"\b\d ?(?:/|out of|of) ?(\d+)\b", re.IGNORECASE)
+
+
+def false_claim(sentence: str, results: str) -> str | None:
+    """`results` is what the tools returned in this turn. Only code places and cancels orders, so
+    the AI may only speak about an order that it has just looked up."""
+    if re.search(r"spic|teekha|hot", sentence, re.IGNORECASE):
+        if any(top != "5" for top in SPICE_OF.findall(sentence)):
+            return SPICE_SCALE
+    if not NOT_A_STATUS.search(sentence):
+        for status, says in SAYS_STATUS.items():
+            if says.search(sentence) and f'"status":"{status}"' not in results:
+                return STATUS
+    if NOT_A_CLAIM.search(sentence):
+        return None
+    if SAYS_SAFE.search(sentence):
+        return SAFE
+    if SAYS_CANCELLED.search(sentence):
+        return None if '"status":"CANCELLED"' in results else CANCELLED
+    if SAYS_PLACED.search(sentence):
+        return None if '"status":"' in results else PLACED
+    return None
+
+
 def made_up(sentence: str, known: str, dish_names: set[str]) -> str | None:
     """The first price or dish that is not in `known`: the facts, the chat and the tool results.
     A dish that Twiggy doesn't sell anywhere is only noticed by its price."""

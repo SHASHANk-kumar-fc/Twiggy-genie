@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.text import ShortText
+
 
 class DishOut(BaseModel):
     dish_id: str
@@ -121,11 +123,11 @@ class PlaceOrderOut(BaseModel):
 
 
 class CartItemIn(BaseModel):
-    dish_id: str
+    dish_id: ShortText
     quantity: int
     replace_cart: bool = False
 
 
 class PlaceOrderIn(BaseModel):
-    confirmation_id: str
+    confirmation_id: ShortText
     second_yes: bool = False

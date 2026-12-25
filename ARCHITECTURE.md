@@ -59,7 +59,8 @@ erDiagram
 1. `preview_order` checks the cart, saves the preview and returns its id, valid for 10 minutes.
 2. The customer says yes. In Genie, `consent.py` checks that it is a clear yes. "Yes, but make it
    two" is not, so it goes to the AI as a change. The yes can only order the preview that this chat
-   showed, not one made in Claude or in another chat.
+   showed, not one made in Claude or in another chat. It also only answers the last question: after
+   "cancel this order?" a yes cancels, and after a "no" the old preview can't be confirmed any more.
 3. `place_order` checks, in this order: does the id belong to this user, was it already used, has it
    expired, is everything still allowed, and does the cart still match the preview.
 4. A second yes is needed for an order above ₹2,000, above the customer's budget, slower than the
@@ -74,7 +75,7 @@ model can ignore or be talked out of. Genie never receives `place_order` as a to
 A cancelled order is still charged in full, and it can't be cancelled once it is out for delivery. The
 brief doesn't set a rule, so this one is ours. We can't see when a kitchen starts cooking, so one flat
 rule is fairer than guessing. Every preview says it before the customer orders. The website asks again
-before cancelling, and code stops Genie from cancelling until it has given the same warning. No money
+before cancelling. In a chat, code asks that question and code cancels. The AI can only request it. No money
 moves, because payments are simulated.
 
 ## When Genie offers, acts or asks
@@ -150,13 +151,18 @@ The matches are shown in this order, and the user picks one.
 - **Food that doesn't exist.** In a test with the real AI, Genie offered three made-up dishes to someone
   allergic to dairy, although the prompt forbids it. `truth.py` now checks each sentence before it is
   shown: a price, or one of our dishes, must come from the facts, the chat or a tool result. If not, the
-  sentence is dropped and the AI has to search. If it happens twice, code searches. A food that we don't
-  sell is only noticed by its price, so "how about a pizza?" could still get through.
+  sentence is dropped and the AI has to search. If it happens twice, code searches. The same check drops
+  "your order has been placed" or "it is on its way" when no tool said so, and any promise that food is safe. A food that we
+  don't sell is only noticed by its price, so "how about a pizza?" could still get through.
 - **The AI fills in the wrong field.** In a test, "one dosa under 400" went into the price of one dish, so two
   dosas for ₹544 were offered without a warning. `arguments.py` now reads limits and allergies from the
   customer's own message and keeps them at once, even if the AI forgets them. The AI can't raise a limit
   that the customer didn't raise, and "a veg dinner" doesn't make the whole chat vegetarian. It reads
   common allergy words in English, Hinglish and Hindi. For other wordings, we still depend on the AI.
+- **Another assistant drops a limit.** Over MCP, it can raise a price limit or empty the cart to start
+  again. The order then needs a second yes that names the first limit. A time limit can only get shorter.
+- **Too many logins.** At most 10 a minute for each address and for each account. On Render the address
+  comes from Cloudflare's header, because a caller can put any address in `X-Forwarded-For`.
 - **Who says yes.** On our website, the AI has no `place_order` tool. Code places the order after the
   customer's own yes. Other assistants, such as Claude, do get `place_order`, because the brief asks for
   it. There the server checks that the confirmation id is real, unexpired and matches the cart, but it

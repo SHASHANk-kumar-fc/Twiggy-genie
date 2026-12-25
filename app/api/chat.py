@@ -3,7 +3,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ from app.core.db import Db, transaction
 from app.core.errors import TwiggyError
 from app.core.security import RateLimit, current_user_id
 from app.models import Chat, User
+from app.schemas.text import ShortText, Text
 from app.services import order_service
 
 router = APIRouter(prefix="/api")
@@ -23,8 +24,8 @@ MyId = Annotated[str, Depends(current_user_id)]
 
 
 class ChatIn(BaseModel):
-    message: str = Field(min_length=1, max_length=1000)
-    chat_id: str | None = None  # "new" starts a chat. Empty continues the latest one.
+    message: Text = Field(min_length=1, max_length=1000)
+    chat_id: ShortText | None = None  # "new" starts a chat. Empty continues the latest one.
 
 
 async def _sse(events: AsyncIterator[dict]) -> AsyncIterator[str]:
@@ -39,12 +40,12 @@ def stream(events: AsyncIterator[dict]) -> StreamingResponse:
 
 
 @router.post("/chat", dependencies=[Depends(RateLimit(60))])
-async def chat(data: ChatIn, user_id: MyId) -> StreamingResponse:
+async def chat(data: ChatIn, user_id: MyId, request: Request) -> StreamingResponse:
     if not settings.ai_key:
         raise TwiggyError("NO_AI_KEY", f"{settings.ai_provider.upper()}_API_KEY is not set on the server.", 503)
-    text = data.message.strip()
+    text = data.message
     chat_id = await run_in_threadpool(genie.open_chat, user_id, data.chat_id, text)
-    return stream(genie.chat(user_id, chat_id, text))
+    return stream(genie.chat(user_id, chat_id, text, request.state.arrived))
 
 
 def _my_chat(db: Session, user_id: str, chat_id: str) -> Chat:
@@ -64,7 +65,7 @@ def chats(db: Db, user_id: MyId) -> list[dict]:
 
 
 @router.get("/chats/{chat_id}")
-def read_chat(chat_id: str, db: Db, user_id: MyId) -> list[dict]:
+def read_chat(chat_id: ShortText, db: Db, user_id: MyId) -> list[dict]:
     return [
         {"role": m["role"], "text": m["content"]}
         for m in _my_chat(db, user_id, chat_id).messages
@@ -73,7 +74,7 @@ def read_chat(chat_id: str, db: Db, user_id: MyId) -> list[dict]:
 
 
 @router.delete("/chats/{chat_id}")
-def delete_chat(chat_id: str, db: Db, user_id: MyId) -> dict[str, bool]:
+def delete_chat(chat_id: ShortText, db: Db, user_id: MyId) -> dict[str, bool]:
     db.delete(_my_chat(db, user_id, chat_id))
     return {"ok": True}
 
@@ -85,7 +86,7 @@ def _order_now(user_id: str, order_id: str) -> dict:
 
 
 @router.get("/orders/{order_id}/events")
-async def order_events(order_id: str, user_id: MyId) -> StreamingResponse:
+async def order_events(order_id: ShortText, user_id: MyId) -> StreamingResponse:
     """Pushes the order each time its status changes, until it ends."""
     first = await run_in_threadpool(_order_now, user_id, order_id)
 

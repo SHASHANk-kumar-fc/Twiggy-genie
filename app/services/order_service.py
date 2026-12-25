@@ -39,6 +39,7 @@ def _snapshot(cart: Cart, user: User) -> dict:
         "items": [i.model_dump() for i in view.items],
         "total": view.total,
         "address": f"{user.address}, {user.city}",
+        "place": [user.lat, user.lng],
         "limits": [sorted(limits.diets), sorted(limits.allergens), limits.max_total],
     }
 

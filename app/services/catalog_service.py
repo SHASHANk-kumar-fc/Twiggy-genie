@@ -32,6 +32,8 @@ def dish_out(dish: Dish, user: User, limits: Limits) -> DishOut:
     reasons = rules.why_blocked(dish, limits)
     if dish.restaurant.city != user.city:
         reasons.append(f"is in {dish.restaurant.city}, not in {user.city}")
+    if not dish.restaurant.is_open:
+        reasons.append("can't be ordered now, because the restaurant is closed")
     return DishOut(
         dish_id=dish.id, name=dish.name, price=dish.price, veg_type=dish.veg_type,
         jain_friendly=dish.jain_friendly, spice_level=dish.spice_level,

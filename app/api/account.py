@@ -10,6 +10,7 @@ from app.services import auth_service
 
 router = APIRouter(prefix="/api")
 Me = Annotated[User, Depends(current_user)]
+logins_per_account = RateLimit(10)
 
 
 def profile_out(user: User) -> ProfileOut:
@@ -23,6 +24,7 @@ def signup(data: SignupIn, db: Db) -> TokenOut:
 
 @router.post("/login", dependencies=[Depends(RateLimit(10))])
 def login(data: LoginIn, db: Db) -> TokenOut:
+    logins_per_account.check(data.email.lower())  # holds even if the address is faked
     return TokenOut(token=auth_service.login(db, data.email, data.password))
 
 

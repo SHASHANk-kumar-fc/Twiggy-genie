@@ -17,6 +17,7 @@ from app.core.errors import TwiggyError
 from app.core.security import UserTokenVerifier
 from app.models import Cart, User
 from app.schemas.commerce import CartOut, MenuResult, OrderOut, PlaceOrderOut, PreviewOut, SearchResult
+from app.schemas.text import Allergy, ShortText, Text
 from app.services import cart_service, catalog_service, order_service, rules
 from app.services.recommender import Wishes
 
@@ -35,15 +36,15 @@ mcp = MCPServer(
 
 # These three appear on several tools. They can only add to the user's profile.
 Allergens = Annotated[
-    list[str],
-    Field(description="Every allergy the user mentioned in this chat, for example ['peanut']"),
+    list[Allergy],
+    Field(max_length=20, description="Every allergy the user mentioned in this chat, for example ['peanut']"),
 ]
 Diet = Annotated[
     Literal["", "veg", "jain", "eggetarian", "nonveg"],
     Field(description="Only if the user says they follow this diet"),
 ]
 MaxTotal = Annotated[
-    int, Field(ge=0, description="The user's limit in rupees for the whole order. 0 = none")
+    int, Field(ge=0, le=1_000_000, description="The user's limit in rupees for the whole order. 0 = none")
 ]
 
 # Lowest and highest spice level, 0 = any. Words, because the AI once mixed up two number fields.
@@ -85,20 +86,20 @@ IS_FINAL = ToolAnnotations(
 
 @mcp.tool(annotations=CHANGES)
 def search_restaurants(
-    query: Annotated[str, Field(description="Only a dish or ingredient, in English letters: dosa, paneer. Everything "
+    query: Annotated[Text, Field(max_length=300, description="Only a dish or ingredient, in English letters: dosa, paneer. Everything "
           "else the user said goes in its own field")] = "",
     cuisine: Annotated[
-        str,
+        ShortText,
         Field(
             description="One of: South Indian, North Indian, Chinese, Biryani, Seafood, "
             "Street Food, Healthy, Desserts"
         ),
     ] = "",
     restaurant_name: Annotated[
-        str, Field(description="Only if the user names a restaurant: 'from Sweet Corner 85'")
+        ShortText, Field(description="Only if the user names a restaurant: 'from Sweet Corner 85'")
     ] = "",
     dish_names: Annotated[
-        list[str], Field(description="Dishes you chose from dishes_here in an earlier result")
+        list[ShortText], Field(max_length=20, description="Dishes you chose from dishes_here in an earlier result")
     ] = [],
     food_type: Annotated[
         Literal["", "meal", "breakfast", "snack", "dessert", "light"],
@@ -106,9 +107,9 @@ def search_restaurants(
     ] = "",
     veg_only: bool = False,
     max_price: Annotated[int, Field(
-        ge=0, description="Only for a price of each dish: 'under 200 each'. For 'under 300' use max_total"
+        ge=0, le=1_000_000, description="Only for a price of each dish: 'under 200 each'. For 'under 300' use max_total"
     )] = 0,
-    min_price: Annotated[int, Field(ge=0, description="Lowest price of one dish. 0 = any")] = 0,
+    min_price: Annotated[int, Field(ge=0, le=1_000_000, description="Lowest price of one dish. 0 = any")] = 0,
     price_level: Annotated[
         Literal["", "cheap", "expensive"],
         Field(description="Only if the user says cheap or expensive without giving a price"),
@@ -117,7 +118,7 @@ def search_restaurants(
     min_restaurant_rating: Annotated[
         float, Field(ge=0, le=5, description="Of the restaurant. 0 = any")
     ] = 0,
-    max_eta_minutes: Annotated[int, Field(ge=0, description="0 = any")] = 0,
+    max_eta_minutes: Annotated[int, Field(ge=0, le=100_000, description="0 = any")] = 0,
     spice: Annotated[
         Literal["", "mild", "spicy"],
         Field(description="spicy = hot, fiery, teekha. mild = not spicy, less spicy"),
@@ -144,7 +145,7 @@ def search_restaurants(
 
 @mcp.tool(annotations=CHANGES)
 def get_menu(
-    restaurant_id: Annotated[str, Field(description="For example R001")],
+    restaurant_id: Annotated[ShortText, Field(description="For example R001")],
     extra_allergens: Allergens = [],
     diet: Diet = "",
     max_total: MaxTotal = 0,
@@ -157,7 +158,7 @@ def get_menu(
 
 @mcp.tool(annotations=CHANGES)
 def add_to_cart(
-    dish_id: Annotated[str, Field(description="For example D0001")],
+    dish_id: Annotated[ShortText, Field(description="For example D0001")],
     quantity: Annotated[
         int,
         Field(description="The final amount, not how many to add. 0 removes the dish."),
@@ -176,8 +177,7 @@ def add_to_cart(
     # A separate transaction, so the allergy is remembered even if the dish is refused.
     with user_and_cart() as (db, user, cart):
         if quantity == 0 and [item.dish_id for item in cart.items] == [dish_id.strip().upper()]:
-            # An emptied cart is a fresh start. Other apps have no button for that.
-            cart_service.forget_limits(cart, keep_allergies=True)
+            cart_service.limits_after_emptying(cart)
         return cart_service.set_item(db, user, cart, dish_id, quantity, replace_cart)
 
 
@@ -201,7 +201,7 @@ def preview_order(
 
 @mcp.tool(annotations=IS_FINAL)
 def place_order(
-    confirmation_id: Annotated[str, Field(description="From preview_order")],
+    confirmation_id: Annotated[ShortText, Field(description="From preview_order")],
     second_yes: Annotated[
         bool,
         Field(description="True only after place_order asked for a second yes and the user gave it"),
@@ -215,7 +215,7 @@ def place_order(
 
 @mcp.tool(annotations=READS)
 def track_order(
-    order_id: Annotated[str, Field(description="Leave empty for the newest order")] = "",
+    order_id: Annotated[ShortText, Field(description="Leave empty for the newest order")] = "",
 ) -> OrderOut:
     """Show the status of an order."""
     with user_and_cart() as (db, user, _):
@@ -223,7 +223,7 @@ def track_order(
 
 
 @mcp.tool(annotations=IS_FINAL)
-def cancel_order(order_id: str) -> OrderOut:
+def cancel_order(order_id: ShortText) -> OrderOut:
     """Cancel an order that is not out for delivery yet. There is no refund: the user still pays
     the full amount, so tell them that and get a yes before calling this."""
     with user_and_cart() as (db, user, _):
