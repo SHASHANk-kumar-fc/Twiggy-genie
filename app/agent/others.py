@@ -1,5 +1,5 @@
-"""The allergies that the customer told us about other people. They are remembered, but never used on our
-own: "my friend" may be somebody else this time. When the customer orders for others again, we ask."""
+"""The allergies that the customer told us about other people. "My wife" or "Ravi" is somebody we know, so
+theirs count at once. "My friend" or "for two" may be somebody else this time, so then we ask."""
 
 import re
 
@@ -70,13 +70,13 @@ def _someone_new(text: str) -> bool:
 
 
 def _kinds(text: str) -> set[str]:
-    return {KIND[w] for w in re.findall(r"[\w\u0900-\u097f-]+", NOT_PEOPLE.sub(" ", text)) if w in KIND}
+    return {KIND[w] for w in re.findall(r"[\w\u0900-\u097f-]+", NOT_PEOPLE.sub(" ", text.lower())) if w in KIND}
 
 
 def _named(text: str, saved: who.People) -> set[str]:
     """The people we remember that the message names: "Ravi", "my mom" for "mother", "kids" for "son"."""
     text = NOT_PEOPLE.sub(" ", text)
-    exact = {n for n in saved if len(n) > 1 and re.search(rf"(?<!\w){re.escape(n)}(?:'?s)?(?!\w)", text)}
+    exact = {n for n in saved if len(n) > 1 and re.search(rf"(?<!\w){re.escape(n.lower())}(?:'?s)?(?!\w)", text)}
     kinds = _kinds(text)
     # "My younger daughter" is not the elder one. "My daughter" may be either.
     settled = {k for n in exact if " " in n for k in _kinds(n)}
@@ -99,19 +99,38 @@ def _meant(text: str, saved: who.People, someone_new: bool) -> set[str]:
     return named if named or _kinds(text) or FAMILY.search(text) else set(saved)
 
 
-def to_ask(text: str, saved: who.People, blocked: set[str]) -> who.People:
-    """Whose allergies to ask about before this order. Nobody, if it is only for the customer or if we
-    remember nothing. What the message itself tells us is not asked again."""
+def _surely(text: str, saved: who.People) -> set[str]:
+    """Those the message names so clearly that we don't have to ask: "Ravi", "my younger daughter", or
+    "my wife" if we remember one. Not "my friend", and not "my daughter" if we remember two."""
+    sure, kinds = set(), _kinds(text) - NOT_FAMILY
+    for name in _named(text, saved):
+        exact = re.search(rf"(?<!\w){re.escape(name.lower())}(?:'?s)?(?!\w)", text)
+        own = _kinds(name)
+        alike = [n for n in saved if _kinds(n) & own]
+        if exact and (not own or " " in name) or own & kinds and len(alike) == 1:
+            sure.add(name)
+    return sure
+
+
+def sort_out(text: str, saved: who.People, blocked: set[str]) -> tuple[who.People, who.People]:
+    """Whose allergies count for this order, and whose we have to ask about. Nobody's, if it is only for the
+    customer or if we remember nothing. What the message itself tells us is not asked again."""
     # "My friend is allergic to eggs" tells us something. "Dinner for my friend" is an order for others.
     parts = re.split(r"[,.;!?\n।]+|\b(?:who|but|because|and i'm|and i am)\b", text.replace("’", "'"), flags=re.IGNORECASE)
-    written = ", ".join(p for p in parts if not (arguments.mentions_allergy(p) or arguments.allergies(p)))
-    plain, known = written.lower(), "|".join(re.escape(n) for n in saved if n)
-    someone_new = _someone_new(re.sub(rf"\b(?:{known})\b", "friend", written, flags=re.IGNORECASE) if known else written)
-    if people.ONLY_ME.search(plain) or not (someone_new or _named(plain, saved) or people.someone_else_eats(plain)):
-        return {}
-    meant = _meant(plain, saved, someone_new)
+    written = ", ".join(p.strip() for p in parts if p.strip() and not (arguments.mentions_allergy(p) or arguments.allergies(p)))
+    known = "|".join(re.escape(n) for n in saved if n and not _kinds(n))
+    # So that "Ravi wants biryani" is read like "my friend wants biryani".
+    as_friend = re.sub(rf"(?<!\w)(?:{known})(?!\w)", "my friend", written, flags=re.IGNORECASE) if known else written
+    someone_new = _someone_new(as_friend)
+    if people.ONLY_ME.search(written) or not (
+        someone_new or people.someone_else_eats(as_friend.replace(", ", " and "))
+    ):
+        return {}, {}
+    plain = written.lower()
+    sure, meant = _surely(plain, saved), _meant(plain, saved, someone_new)
     told = blocked | arguments.allergies(text)
-    return {n: left for n, foods in saved.items() if n in meant and (left := sorted(set(foods) - told))}
+    left = {n: foods for n, all_ in saved.items() if (foods := sorted(set(all_) - told))}
+    return {n: f for n, f in left.items() if n in sure}, {n: f for n, f in left.items() if n in meant - sure}
 
 
 def answered(text: str, asked: who.People) -> who.People:
@@ -150,6 +169,6 @@ def is_only_an_answer(text: str) -> bool:
 def remember(saved: list[dict] | None, new: who.People) -> list[dict]:
     known = {entry["who"]: entry["foods"] for entry in saved or []}
     for name, foods in new.items():
-        merged = sorted({*known.pop(name, []), *foods})
-        known[name] = merged  # the newest last
+        same = next((n for n in known if n.lower() == name.lower()), name)
+        known[same] = sorted({*known.pop(same, []), *foods})  # the newest last
     return [{"who": name, "foods": foods} for name, foods in known.items()][-MOST:]

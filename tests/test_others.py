@@ -14,6 +14,14 @@ BUY = [("add_to_cart", {"dish_id": RICE})], [("preview_order", {})], "Here."
 SAVED = {"friend": ["peanut"], "wife": ["dairy"]}
 
 
+def to_ask(text, saved, blocked):
+    return others.sort_out(text, saved, blocked)[1]
+
+
+def counts(text, saved=None):
+    return list(others.sort_out(text, saved or KNOWN, set())[0])
+
+
 def person(name, *foods):
     return {"who": name, "allergies": list(foods)}
 
@@ -247,7 +255,9 @@ KNOWN = {n: ["egg"] for n in ("wife", "younger daughter", "elder daughter", "mot
     ("a masala dosa", ""), ("baby corn and mother dairy lassi", ""), ("just for me", ""),
 ])
 def test_only_the_people_in_the_message(text, meant):
-    assert list(others.to_ask(text, KNOWN, set())) == (list(KNOWN) if meant == "all" else [m for m in meant.split(",") if m])
+    sure, ask = others.sort_out(text, KNOWN, set())
+    assert not sure.keys() & ask.keys()
+    assert [n for n in KNOWN if n in sure or n in ask] == (list(KNOWN) if meant == "all" else [m for m in meant.split(",") if m])
 
 
 def test_a_named_person_we_know_nothing_about_brings_up_nobody_else(genie, told):  # noqa: F811
@@ -255,11 +265,51 @@ def test_a_named_person_we_know_nothing_about_brings_up_nobody_else(genie, told)
     assert "before" not in turn.text and blocked(told) == []
 
 
-def test_only_the_named_person_is_left_out(genie, told):  # noqa: F811
-    asked = genie(told, "dinner for my wife")
-    assert "**dairy** (wife)" in asked.text and "friend" not in asked.text
-    genie(told, "yes", [("search_restaurants", {})], "Here.")
+def test_somebody_we_know_counts_without_a_question(genie, told):  # noqa: F811
+    turn = genie(told, "dinner for my wife", [("search_restaurants", {})], "Here.")
+    assert "Should I" not in turn.text and "avoiding **dairy** (wife)" in turn.text
+    assert left_out(turn) == ["Leaving out dishes with dairy (wife)…"] and blocked(told) == ["dairy"]
+    genie(told, "hello", "Hi!", chat_id="new")
+    assert blocked(told) == []
+
+
+def test_remove_also_counts_for_somebody_we_know(client, genie, told):  # noqa: F811
+    genie(told, "dinner for my wife", "What would you like?")
+    client.delete("/api/cart/allergies/dairy", headers=told.headers)
+    genie(told, "paneer for my wife", "OK.")
+    assert blocked(told) == []
+
+
+def test_one_we_know_and_one_we_are_not_sure_about(genie, told):  # noqa: F811
+    turn = genie(told, "dinner for my wife and my friend")
+    assert "avoiding **dairy** (wife)" in turn.text and "• **peanut** (friend)" in turn.text and "• **dairy**" not in turn.text
     assert blocked(told) == ["dairy"]
+    genie(told, "no", "What would you like?")
+    assert blocked(told) == ["dairy"]
+
+
+@pytest.mark.parametrize(("text", "sure"), [
+    ("dinner for my wife", ["wife"]), ("biwi ke liye khana", ["wife"]), ("lunch for mom", ["mother"]), ("dinner for Ravi", ["ravi"]), ("Ravi wants biryani", ["ravi"]),
+    ("dinner for me, Ravi and my wife", ["wife", "ravi"]), ("lunch for my younger daughter", ["younger daughter"]),
+    ("lunch for my daughter", []), ("lunch for my kid", []), ("dinner for my friend", []), ("dinner for my family", []), ("biryani for two", []),
+    ("dinner for me and Aman", []), ("show me Ravi Restaurant", []), ("my wife likes this app", ["wife"]), ("just for me, not for my wife", []),
+])
+def test_who_is_clear_enough(text, sure):
+    assert counts(text) == sure
+
+
+def test_names_are_saved_as_the_customer_says_them(client, genie, new_user):  # noqa: F811
+    user = new_user()
+
+    def names():
+        return [p["who"] for p in client.get("/api/me", headers=user.headers).json()["others"]]
+
+    genie(user, "Ravi and my younger daughter can't have peanuts, beti ko doodh se allergy hai", "OK.",
+          people=[person("Ravi", "peanut"), person("my younger daughter", "peanut"), person("beti", "milk")])
+    assert names() == ["Ravi", "younger daughter", "beti"]
+    turn = genie(user, "ravi is allergic to eggs too", "OK.", people=[person("ravi", "egg")])
+    assert "**egg** (Ravi)" in turn.text and len(names()) == 3
+    assert "avoiding **egg, peanut** (Ravi)" in genie(user, "dinner for ravi", "What kind?", chat_id="new").text
 
 
 @pytest.mark.parametrize(("answer", "count"), [("only mom", "mother"), ("just the kids", "younger daughter,elder daughter"), ("not my biwi", "younger daughter,elder daughter,mother,friend,ravi")])
@@ -274,8 +324,9 @@ def test_the_answer_may_use_another_word(answer, count):
     "me and aman want biryani", "meri padosan ke liye khana",
 ])
 def test_when_we_are_not_sure_who_it_is_we_ask(text):
-    assert list(others.to_ask(text, KNOWN, set())) == list(KNOWN)
-    assert others.to_ask(text, {}, set()) == {}  # nothing stored, nothing asked
+    sure, ask = others.sort_out(text, KNOWN, set())
+    assert {*sure, *ask} == {*KNOWN} and "friend" in ask
+    assert to_ask(text, {}, set()) == {}  # nothing stored, nothing asked
 
 
 @pytest.mark.parametrize("text", [
@@ -283,7 +334,7 @@ def test_when_we_are_not_sure_who_it_is_we_ask(text):
     "something for my mood", "order for Monday", "for me and only me", "paneer with rice and dal", "Biryani and Raita", "dosa with Chutney", "something for my budget",
 ])
 def test_other_words_are_not_people(text):
-    assert others.to_ask(text, KNOWN, set()) == {}
+    assert others.sort_out(text, KNOWN, set()) == ({}, {})
 
 
 def test_everyday_messages_do_not_ask():
@@ -292,7 +343,7 @@ def test_everyday_messages_do_not_ask():
     from pathlib import Path
 
     texts = [c["text"] for c in json.loads(Path("data/intents.json").read_text("utf-8"))] if Path("data/intents.json").exists() else []
-    asked = [t for t in texts if others.to_ask(t, KNOWN, set())]
+    asked = [t for t in texts if to_ask(t, KNOWN, set())]
     assert all("for" in t for t in asked) and len(asked) <= len(texts) / 4
 
 
@@ -322,4 +373,4 @@ def test_our_own_examples_are_understood():
 
 
 def test_with_one_allergy_the_question_is_only_yes_or_no(genie, told):  # noqa: F811
-    assert genie(told, "dinner for my wife").text.endswith("Say **yes** or **no**.")
+    assert genie(told, "dinner for my friend").text.endswith("Say **yes** or **no**.")

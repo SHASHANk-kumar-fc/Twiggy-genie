@@ -260,7 +260,7 @@ def test_only_genie_gets_the_list_of_people(client):
 
 
 def test_names_are_read_the_same_way():
-    assert list(who.read([person("My Wife", "milk"), person("wife", "egg")])) == ["wife"]
+    assert list(who.read([person("My Wife", "milk"), person("wife", "egg")])) == ["Wife"]
     assert who.read([person("we", "milk")]) == {"me": ["dairy"], "we": ["dairy"]}
 
 

@@ -60,11 +60,10 @@ erDiagram
   screen says what is left out, and for whom. An earlier version guessed the owner with word patterns, and lost a customer's own allergy at "same for
   me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button. A new chat takes nothing over, because "my friend" may
   be somebody else by then. But
-  we do remember it, and when the customer orders for others again, code asks: "Should I leave these out this time?"
-  If the message says who eats, it asks only
-  about them: "my wife" never brings up a friend. "For two", or a name it doesn't know, may be anybody, so it asks about
-  all, with the allergies listed in the question. An unclear answer
-  leaves them out. That question comes before the AI, and its "yes" can never place an order. The
+  we do remember it, under the name that the customer used ("Ravi", "younger daughter"). When a later order names
+  somebody so clearly, theirs count at once. If it isn't clear who is meant ("my friend", "for two", a name we
+  don't know), code lists the allergies and asks: "Should I consider them for this order?" An unclear answer leaves
+  them out. That question comes before the AI, and its "yes" can never place an order. The
   profile page lists what we remember about other people, with a Forget button.
   Another assistant sends one list, so there every allergy stays. Only the
   user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be

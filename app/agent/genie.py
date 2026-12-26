@@ -328,7 +328,7 @@ async def chat(
             steps = turn.start_cancelling(only)
         elif turn.list and choice.asks_for_more(text):
             steps = turn.show_more()
-        elif ask := turn.others_to_ask():
+        elif ask := turn.sort_out_others():
             steps = turn.ask_about_others(ask)
         else:
             steps = turn.think(facts)
@@ -626,7 +626,9 @@ class Turn:
             foods = who.clean(foods) if isinstance(foods, list | str) else []
             return arguments.without_removed(foods, self.removed, self.user_text)
 
-        found = {name: sorted(still(foods)) for name, foods in found.items()}
+        # "ravi" is the "Ravi" that we know.
+        names = {n.lower(): n for n in [*self.others["saved"], *who.in_chat(self.messages)]}
+        found = {names.get(name.lower(), name): sorted(still(foods)) for name, foods in found.items()}
         newest = self.messages[self.user_index]
         newest["wishes"] = sorted({*newest["wishes"], *(still(not_wanted) - self.heard - who.said(found))})
         guests = who.guests(who.in_chat(self.messages)) - set(self.removed)
@@ -667,7 +669,7 @@ class Turn:
         new = {
             name: sorted(set(foods) - set(earlier.get(name, []))) for name, foods in self.known.items()
         }
-        theirs = {n: foods for n, foods in self.known.items() if foods and n != who.ME and n not in who.IS_ALL}
+        theirs = {n: foods for n, foods in self.known.items() if foods and n != who.ME and n.lower() not in who.IS_ALL}
         if any(set(foods) - set(self.others["saved"].get(n, [])) for n, foods in theirs.items()):
             await run_in_threadpool(_remember_others, self.user_id, theirs)
         line = who.understood(self.saved, new, self.lang)
@@ -681,21 +683,23 @@ class Turn:
         before = self.messages[: self.user_index]
         return before[-1].get("ask_others") if before else None
 
-    def others_to_ask(self) -> who.People:
+    def sort_out_others(self) -> who.People:
+        """Returns whom to ask about. Those that the message clearly names go to `agreed`."""
         before = self.messages[: self.user_index]
-        start = max((i for i, m in enumerate(before) if m.get("ordered")), default=-1) + 1
-        if any(m.get("ask_others") for m in before[start:]):
-            return {}  # once for each order
         told_here = who.guests(who.in_chat(before))  # counts until this chat ends, so nothing to ask
-        return others.to_ask(self.user_text, self.others["saved"], self.others["blocked"] | told_here)
+        blocked = self.others["blocked"] | told_here
+        self.agreed, ask = others.sort_out(self.user_text, self.others["saved"], blocked)
+        start = max((i for i, m in enumerate(before) if m.get("ordered")), default=-1) + 1
+        return {} if any(m.get("ask_others") for m in before[start:]) else ask  # once for each order
 
     async def ask_about_others(self, asked: who.People) -> AsyncIterator[dict]:
         self.shown = None  # an older preview can't be confirmed by the answer
-        if arguments.mentions_allergy(self.user_text) or arguments.allergies(self.user_text):
-            # Kept now, because the customer may never answer the question.
+        if self.agreed or arguments.mentions_allergy(self.user_text) or arguments.allergies(self.user_text):
+            # Done now, because the customer may never answer the question.
             self.heard = arguments.allergies(self.user_text)
             self.told = set(self.heard)
-            self.messages[self.user_index]["wishes"] = []
+            self.known = who.merge({}, self.agreed)
+            self.messages[self.user_index] |= {"wishes": [], "people": self.known}
             self.came_back(self.heard)
             await self.block()
             if line := await self.settle():

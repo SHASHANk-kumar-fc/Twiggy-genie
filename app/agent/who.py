@@ -22,8 +22,8 @@ FIELDS = {
             "properties": {
                 "who": {
                     "type": "string",
-                    "description": "\"me\" for the customer. Otherwise one or two words, like wife, daughter or "
-                    "Ravi. Use the name from the facts if the person is there. If it isn't clear whose "
+                    "description": "\"me\" for the customer. Otherwise the customer's own words, not translated or "
+                    "shortened: Ravi, younger daughter, beti. Use the name from the facts if the person is there. If it isn't clear whose "
                     "allergy it is, send \"me\".",
                 },
                 "allergies": {
@@ -61,9 +61,10 @@ def read(sent: object) -> People:
         foods = entry.get("allergies") if isinstance(entry, dict) else None
         if not isinstance(foods, list | str) or not (foods := clean(foods)):
             continue
-        who = re.sub(r"[^\w ]|_", " ", str(entry.get("who") or "").lower())
-        who = re.sub(r"^(?:my|our|the|a|an|his|her|meri|mera|mere) ", "", " ".join(who.split()))[:24].strip()
-        for name in [ME] if who in IS_ME else [ME, who] if who in IS_ALL else [who]:
+        # Kept as the customer said it: "Ravi", "younger daughter", "beti".
+        who = " ".join(re.sub(r"[^\w\u0900-\u097f '-]|_", " ", str(entry.get("who") or "")).split())
+        who = re.sub(r"^(?:my|our|the|a|an|his|her|meri|mera|mere) ", "", who, flags=re.IGNORECASE)[:40].strip()
+        for name in [ME] if who.lower() in IS_ME else [ME, who] if who.lower() in IS_ALL else [who]:
             merge(found, {name: foods})
     return found
 
@@ -76,6 +77,7 @@ def clean(foods: list | str) -> list[str]:
 
 def merge(known: People, new: People) -> People:
     for name, foods in new.items():
+        name = next((n for n in known if n.lower() == name.lower()), name)  # "ravi" is "Ravi"
         known[name] = sorted({*(known.get(name) or []), *(foods or [])})
     return known
 
@@ -116,7 +118,7 @@ def understood(saved: set[str], new: People, lang: int) -> str:
     unknown = all_new - rules.TRACKED
     theirs = [
         f"**{phrases.foods(set(foods) & rules.TRACKED, lang)}** ({name})" for name, foods in new.items()
-        if name != ME and set(foods) & rules.TRACKED and not (name in IS_ALL and saved >= set(foods))
+        if name != ME and set(foods) & rules.TRACKED and not (name.lower() in IS_ALL and saved >= set(foods))
     ]
     if theirs:
         lines.append(phrases.say("avoiding", lang, foods=", ".join(theirs)))
