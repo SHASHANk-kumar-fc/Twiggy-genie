@@ -22,8 +22,58 @@ ONLY = re.compile(r"\b(?:only|just|sirf|bas)\b|सिर्फ|बस", re.IGNOR
 EXCEPT = re.compile(r"\b(?:except|but not|other than|apart from|chhod ke|chhodkar|ke alawa)\b", re.IGNORECASE)
 
 
+# Words for the same person, and who may be meant by each: "my kid" may be the daughter we remember.
+PEOPLE = {
+    "wife": "wife biwi patni पत्नी", "husband": "husband pati पति", "partner": "partner girlfriend boyfriend",
+    "daughter": "daughter daughters beti betiyan betiyon बेटी बेटियों", "son": "son sons beta bete बेटा बेटे",
+    "kid": "kid kids child children baby toddler bacha bache bachha bachhe baccha bacche bachche bachchon बच्चा बच्चे बच्चों",
+    "mother": "mother mom mum mommy mummy maa mumma मां माँ मम्मी", "father": "father dad daddy papa पापा पिता",
+    "parent": "parent parents", "brother": "brother brothers bhai भाई", "sister": "sister sisters behen behan bahen बहन",
+    "sibling": "sibling siblings", "cousin": "cousin cousins", "uncle": "uncle", "aunt": "aunt aunty auntie",
+    "grandparent": "grandmother grandfather grandma grandpa granny grandparents dadi dada nani nana दादी दादा नानी नाना",
+    "relative": "relative relatives in-laws", "friend": "friend friends dost dosto doston दोस्त दोस्तों",
+    "colleague": "colleague colleagues coworker coworkers boss", "roommate": "roommate roommates flatmate flatmates",
+    "neighbour": "neighbour neighbours neighbor neighbors", "guest": "guest guests visitor visitors mehmaan mehman मेहमान मेहमानों",
+}
+KIND = {word: kind for kind, words in PEOPLE.items() for word in words.split()}
+NOT_FAMILY = {"friend", "colleague", "roommate", "neighbour", "guest"}
+ALSO = {
+    "kid": {"daughter", "son"}, "daughter": {"kid"}, "son": {"kid"}, "parent": {"mother", "father"}, "mother": {"parent"},
+    "father": {"parent"}, "sibling": {"brother", "sister"}, "brother": {"sibling"}, "sister": {"sibling"},
+}
+FAMILY = re.compile(r"\b(?:family|families|parivaa?r)\b|परिवार", re.IGNORECASE)
+# These may be anybody. "For two" and "us" don't count if the message also says who: "for two, me and my wife".
+ANYBODY = re.compile(r"\b(?:guests?|visitors?|people|everyone|everybody|others|party|office|team|staff|class|gathering|log)\b|मेहमान|लोग", re.IGNORECASE)
+NOT_PEOPLE = re.compile(r"\bmother dairy\b|\bbaby corn\b|\bkids?'? meals?\b", re.IGNORECASE)
+
+
+def _kinds(text: str) -> set[str]:
+    return {KIND[w] for w in re.findall(r"[\w\u0900-\u097f-]+", NOT_PEOPLE.sub(" ", text)) if w in KIND}
+
+
 def _named(text: str, saved: who.People) -> set[str]:
-    return {name for name in saved if len(name) > 1 and re.search(rf"\b{re.escape(name)}(?:'?s)?\b", text)}
+    """The people we remember that the message names: "Ravi", "my mom" for "mother", "kids" for "son"."""
+    text = NOT_PEOPLE.sub(" ", text)
+    exact = {n for n in saved if len(n) > 1 and re.search(rf"(?<!\w){re.escape(n)}(?:'?s)?(?!\w)", text)}
+    kinds = _kinds(text)
+    # "My younger daughter" is not the elder one. "My daughter" may be either.
+    settled = {k for n in exact if " " in n for k in _kinds(n)}
+    kinds |= {also for k in kinds for also in ALSO.get(k, ())}
+    return exact | {n for n in saved if _kinds(n) & (kinds - settled)}
+
+
+def _meant(text: str, saved: who.People) -> set[str]:
+    """Whose allergies this order may be about. If the message says who eats, only theirs."""
+    named = _named(text, saved)
+    if ANYBODY.search(text):
+        return set(saved)
+    # We don't know if "Ravi" is a friend or family, so he counts for both.
+    unknown = {n for n in saved if not _kinds(n)}
+    if FAMILY.search(text):
+        named |= unknown | {n for n in saved if _kinds(n) - NOT_FAMILY}
+    if "friend" in _kinds(text):
+        named |= unknown
+    return named if named or _kinds(text) or FAMILY.search(text) else set(saved)
 
 
 def to_ask(text: str, saved: who.People, blocked: set[str]) -> who.People:
@@ -32,13 +82,11 @@ def to_ask(text: str, saved: who.People, blocked: set[str]) -> who.People:
     # "My friend is allergic to eggs" tells us something. "Dinner for my friend" is an order for others.
     parts = re.split(r"[,.;!?\n।]+|\b(?:who|but|because|and i'm|and i am)\b", text.lower().replace("’", "'"))
     plain = ", ".join(p for p in parts if not (arguments.mentions_allergy(p) or arguments.allergies(p)))
-    named = _named(plain, saved)
-    if people.ONLY_ME.search(plain):
+    if people.ONLY_ME.search(plain) or not (_named(plain, saved) or people.someone_else_eats(plain)):
         return {}
-    if not named and not people.someone_else_eats(plain):
-        return {}
-    open_ = {name: sorted(set(foods) - blocked - arguments.allergies(text)) for name, foods in saved.items()}
-    return {name: foods for name, foods in open_.items() if foods and (not named or name in named)}
+    meant = _meant(plain, saved)
+    told = blocked | arguments.allergies(text)
+    return {n: left for n, foods in saved.items() if n in meant and (left := sorted(set(foods) - told))}
 
 
 def answered(text: str, asked: who.People) -> who.People:
@@ -52,7 +100,7 @@ def answered(text: str, asked: who.People) -> who.People:
         if EXCEPT.search(plain):
             return rest
         if ONLY.search(plain) or len(plain.split()) <= 3 and not consent.refuses(plain):
-            return {name: asked[name] for name in named}
+            return {name: foods for name, foods in asked.items() if name in named}
         return rest if CLEAR_NO.search(plain) or re.search(r"\bnot\b", plain) else asked
     return {} if CLEAR_NO.search(plain) else asked
 

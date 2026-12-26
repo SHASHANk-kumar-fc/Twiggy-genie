@@ -61,7 +61,9 @@ erDiagram
   me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button. A new chat takes nothing over, because "my friend" may
   be somebody else by then. But
   we do remember it, and when the customer orders for others again, code asks: "Should I leave these out this time?"
-  An unclear answer leaves them out. That question comes before the AI, and its "yes" can never place an order. The
+  If the message says who eats, it asks only
+  about them: "my wife" never brings up a friend. "For two" may be anybody, so it asks about all. An unclear answer
+  leaves them out. That question comes before the AI, and its "yes" can never place an order. The
   profile page lists what we remember about other people, with a Forget button.
   Another assistant sends one list, so there every allergy stays. Only the
   user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be

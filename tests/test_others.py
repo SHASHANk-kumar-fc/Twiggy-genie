@@ -226,3 +226,42 @@ def test_only_own_allergies_stored_nothing_asked(genie, new_user, text):  # noqa
     turn = genie(user, text, [("search_restaurants", {})], "Here.", chat_id="new")
     assert "Should I leave" not in turn.text and "before" not in turn.text
     assert left_out(turn) == ["Leaving out dishes with peanut, shellfish (you)…"]
+
+
+# ---------- Whose allergies ----------
+
+KNOWN = {n: ["egg"] for n in ("wife", "younger daughter", "elder daughter", "mother", "friend", "ravi")}
+
+
+@pytest.mark.parametrize(("text", "meant"), [
+    ("dinner for my wife", "wife"), ("biryani for me and my wife", "wife"), ("biryani for two, me and my wife", "wife"),
+    ("dinner for us, me and my wife", "wife"), ("biwi ke liye kuch meetha", "wife"), ("पत्नी के लिए खाना", "wife"),
+    ("lunch for my mom", "mother"), ("dinner for my parents", "mother"), ("lunch for my husband", ""), ("dinner for my son", ""),
+    ("lunch for my daughter", "younger daughter,elder daughter"), ("lunch for my younger daughter", "younger daughter"),
+    ("lunch for the kids", "younger daughter,elder daughter"),
+    ("dinner for ravi", "ravi"), ("dinner for me and Ravi", "ravi"), ("dinner for Ravi and my wife", "wife,ravi"), ("dinner for me and Aman", ""),
+    ("dinner for my friend", "friend,ravi"), ("pizza for my friends", "friend,ravi"),
+    ("dinner for my family", "wife,younger daughter,elder daughter,mother,ravi"),
+    ("dinner for my family and friends", "wife,younger daughter,elder daughter,mother,friend,ravi"),
+    ("biryani for two", "all"), ("food for 5 people", "all"), ("I have guests today, dinner for everyone", "all"), ("dinner for my wife and some guests", "all"),
+    ("a masala dosa", ""), ("baby corn and mother dairy lassi", ""), ("just for me", ""),
+])
+def test_only_the_people_in_the_message(text, meant):
+    assert list(others.to_ask(text, KNOWN, set())) == (list(KNOWN) if meant == "all" else [m for m in meant.split(",") if m])
+
+
+def test_a_named_person_we_know_nothing_about_brings_up_nobody_else(genie, told):  # noqa: F811
+    turn = genie(told, "dinner for my daughter", [("search_restaurants", {})], "Here.")
+    assert "before" not in turn.text and blocked(told) == []
+
+
+def test_only_the_named_person_is_left_out(genie, told):  # noqa: F811
+    asked = genie(told, "dinner for my wife")
+    assert "**dairy** (wife)" in asked.text and "friend" not in asked.text
+    genie(told, "yes", [("search_restaurants", {})], "Here.")
+    assert blocked(told) == ["dairy"]
+
+
+@pytest.mark.parametrize(("answer", "count"), [("only mom", "mother"), ("just the kids", "younger daughter,elder daughter"), ("not my biwi", "younger daughter,elder daughter,mother,friend,ravi")])
+def test_the_answer_may_use_another_word(answer, count):
+    assert ",".join(others.answered(answer, KNOWN)) == count
