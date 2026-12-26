@@ -47,6 +47,28 @@ ANYBODY = re.compile(r"\b(?:guests?|visitors?|people|everyone|everybody|others|p
 NOT_PEOPLE = re.compile(r"\bmother dairy\b|\bbaby corn\b|\bkids?'? meals?\b", re.IGNORECASE)
 
 
+# Someone we have no word for: "my fiancée", "me and Aman", "Aman ke liye". Then we aren't sure, and ask.
+A_NAME = re.compile(
+    r"\b(?:me|i|myself|main) (?:and|&|\+|aur) (?:my )?([^\W\d_]{3,})|\b(?:for|with) (?:my|our) (?:\w+ )??([^\W\d_]{3,})(?=\W*$|\s*[,.!?;]|\s+(?:and|who|under|with|in|please|pls|he|she|you|to|for)\b)"
+    r"|\b(?:mere|meri|mera) ([^\W\d_]{3,}) (?:ke liye|ke saath|aur)|\b(?i:for|with|and) (?-i:([A-Z][a-z]{2,}))\b|\b(?-i:([A-Z][a-z]{2,})) ke (?:liye|saath)",
+    re.IGNORECASE,
+)
+NOT_A_NAME = set((
+    "dinner lunch breakfast brunch snack snacks meal meals supper dessert birthday party order budget cart evening morning night "
+    "today tonight tomorrow weekend diet health stomach taste mood trip office home house self usual address account profile card "
+    "monday tuesday wednesday thursday friday saturday sunday diwali holi eid christmas navratri new year delivery free "
+    "show get give find need want order add make tell see please have had food something anything some the any all you will would can "
+    "like love are was also then not only just too under with veg nonveg vegetarian vegan jain spicy hot sweet cold fresh light quick "
+    "north south indian chinese italian mughlai bengali punjabi street healthy seafood rice dosa biryani idli vada paneer chicken "
+    "mutton fish egg eggs dal roti naan pizza burger noodles soup salad tea coffee lassi raita chutney curry thali khana kuch"
+).split())
+
+
+def _someone_new(text: str) -> bool:
+    words = [w.lower() for found in A_NAME.findall(NOT_PEOPLE.sub(" ", text)) for w in found if w]
+    return any(w not in NOT_A_NAME and w not in KIND and not FAMILY.fullmatch(w) and not people.ONLY_ME.search(w) for w in words)
+
+
 def _kinds(text: str) -> set[str]:
     return {KIND[w] for w in re.findall(r"[\w\u0900-\u097f-]+", NOT_PEOPLE.sub(" ", text)) if w in KIND}
 
@@ -62,10 +84,11 @@ def _named(text: str, saved: who.People) -> set[str]:
     return exact | {n for n in saved if _kinds(n) & (kinds - settled)}
 
 
-def _meant(text: str, saved: who.People) -> set[str]:
-    """Whose allergies this order may be about. If the message says who eats, only theirs."""
+def _meant(text: str, saved: who.People, someone_new: bool) -> set[str]:
+    """Whose allergies this order may be about. If the message says who eats, only theirs. If we aren't
+    sure who that is, everyone's: we ask, so the customer decides."""
     named = _named(text, saved)
-    if ANYBODY.search(text):
+    if ANYBODY.search(text) or someone_new:
         return set(saved)
     # We don't know if "Ravi" is a friend or family, so he counts for both.
     unknown = {n for n in saved if not _kinds(n)}
@@ -80,11 +103,13 @@ def to_ask(text: str, saved: who.People, blocked: set[str]) -> who.People:
     """Whose allergies to ask about before this order. Nobody, if it is only for the customer or if we
     remember nothing. What the message itself tells us is not asked again."""
     # "My friend is allergic to eggs" tells us something. "Dinner for my friend" is an order for others.
-    parts = re.split(r"[,.;!?\n।]+|\b(?:who|but|because|and i'm|and i am)\b", text.lower().replace("’", "'"))
-    plain = ", ".join(p for p in parts if not (arguments.mentions_allergy(p) or arguments.allergies(p)))
-    if people.ONLY_ME.search(plain) or not (_named(plain, saved) or people.someone_else_eats(plain)):
+    parts = re.split(r"[,.;!?\n।]+|\b(?:who|but|because|and i'm|and i am)\b", text.replace("’", "'"), flags=re.IGNORECASE)
+    written = ", ".join(p for p in parts if not (arguments.mentions_allergy(p) or arguments.allergies(p)))
+    plain, known = written.lower(), "|".join(re.escape(n) for n in saved if n)
+    someone_new = _someone_new(re.sub(rf"\b(?:{known})\b", "friend", written, flags=re.IGNORECASE) if known else written)
+    if people.ONLY_ME.search(plain) or not (someone_new or _named(plain, saved) or people.someone_else_eats(plain)):
         return {}
-    meant = _meant(plain, saved)
+    meant = _meant(plain, saved, someone_new)
     told = blocked | arguments.allergies(text)
     return {n: left for n, foods in saved.items() if n in meant and (left := sorted(set(foods) - told))}
 
@@ -102,7 +127,19 @@ def answered(text: str, asked: who.People) -> who.People:
         if ONLY.search(plain) or len(plain.split()) <= 3 and not consent.refuses(plain):
             return {name: foods for name, foods in asked.items() if name in named}
         return rest if CLEAR_NO.search(plain) or re.search(r"\bnot\b", plain) else asked
+    # They read the names of the allergies in our question, so "only peanut" is an answer too.
+    if foods := arguments.named(plain) & who.said(asked):
+        no = consent.refuses(plain) or CLEAR_NO.search(plain)
+        if EXCEPT.search(plain):
+            return _without(asked, foods)
+        if ONLY.search(plain) or len(plain.split()) <= 3 and not no:
+            return _without(asked, who.said(asked) - foods)
+        return asked  # "no peanuts" may mean both
     return {} if CLEAR_NO.search(plain) else asked
+
+
+def _without(known: who.People, foods: set[str]) -> who.People:
+    return {name: left for name, theirs in known.items() if (left := [f for f in theirs if f not in foods])}
 
 
 def is_only_an_answer(text: str) -> bool:

@@ -105,8 +105,8 @@ def as_fact(known: People) -> str:
     return f"\nAllergies told in this chat: {'; '.join(lines)}." if lines else ""
 
 
-def with_names(known: People, lang: int) -> str:
-    return ", ".join(f"**{phrases.foods(foods, lang)}** ({name})" for name, foods in known.items() if foods)
+def with_names(known: People, lang: int, between: str = ", ") -> str:
+    return between.join(f"**{phrases.foods(foods, lang)}** ({name})" for name, foods in known.items() if foods)
 
 
 def understood(saved: set[str], new: People, lang: int) -> str:

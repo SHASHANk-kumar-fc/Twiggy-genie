@@ -62,7 +62,8 @@ erDiagram
   be somebody else by then. But
   we do remember it, and when the customer orders for others again, code asks: "Should I leave these out this time?"
   If the message says who eats, it asks only
-  about them: "my wife" never brings up a friend. "For two" may be anybody, so it asks about all. An unclear answer
+  about them: "my wife" never brings up a friend. "For two", or a name it doesn't know, may be anybody, so it asks about
+  all, with the allergies listed in the question. An unclear answer
   leaves them out. That question comes before the AI, and its "yes" can never place an order. The
   profile page lists what we remember about other people, with a Forget button.
   Another assistant sends one list, so there every allergy stays. Only the

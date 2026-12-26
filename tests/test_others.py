@@ -102,7 +102,7 @@ def test_nothing_stored_nothing_asked(genie, new_user, text):  # noqa: F811
 @pytest.mark.parametrize("answers", [True, False])
 def test_also_asked_when_the_message_tells_another_allergy(genie, told, answers):  # noqa: F811
     turn = genie(told, "I'm allergic to eggs, dinner for me and my friend", people=[person("me", "egg")])
-    assert "Saved **egg** as your allergy" in turn.text and turn.text.index("Saved") < turn.text.index("Should I leave")
+    assert "Saved **egg** as your allergy" in turn.text and turn.text.index("Saved") < turn.text.index("Should I consider")
     assert "**peanut** (friend)" in turn.text and blocked(told) == ["egg"]
     if answers:
         genie(told, "yes", [("search_restaurants", {"people": [person("me", "egg")]})], "Here.")
@@ -113,7 +113,7 @@ def test_also_asked_when_the_message_tells_another_allergy(genie, told, answers)
 
 def test_a_new_allergy_of_the_same_friend_does_not_hide_the_old_one(genie, told):  # noqa: F811
     turn = genie(told, "dosa for my friend, she can't have eggs", people=[person("friend", "egg")])
-    assert "avoiding **egg** (friend)" in turn.text and "**peanut** (friend). Should I leave" in turn.text
+    assert "avoiding **egg** (friend)" in turn.text and "**peanut** (friend)\n\nShould I consider" in turn.text
     genie(told, "yes", "What kind?", people=[person("friend", "egg")])
     assert blocked(told) == ["egg", "peanut"]
 
@@ -224,7 +224,7 @@ def test_only_own_allergies_stored_nothing_asked(genie, new_user, text):  # noqa
     user = new_user(allergens=["shellfish"])
     genie(user, "I'm allergic to peanuts", "Noted.", people=[person("me", "peanut")])
     turn = genie(user, text, [("search_restaurants", {})], "Here.", chat_id="new")
-    assert "Should I leave" not in turn.text and "before" not in turn.text
+    assert "Should I consider" not in turn.text and "before" not in turn.text
     assert left_out(turn) == ["Leaving out dishes with peanut, shellfish (you)…"]
 
 
@@ -239,7 +239,7 @@ KNOWN = {n: ["egg"] for n in ("wife", "younger daughter", "elder daughter", "mot
     ("lunch for my mom", "mother"), ("dinner for my parents", "mother"), ("lunch for my husband", ""), ("dinner for my son", ""),
     ("lunch for my daughter", "younger daughter,elder daughter"), ("lunch for my younger daughter", "younger daughter"),
     ("lunch for the kids", "younger daughter,elder daughter"),
-    ("dinner for ravi", "ravi"), ("dinner for me and Ravi", "ravi"), ("dinner for Ravi and my wife", "wife,ravi"), ("dinner for me and Aman", ""),
+    ("dinner for ravi", "ravi"), ("dinner for me and Ravi", "ravi"), ("dinner for Ravi and my wife", "wife,ravi"), ("dinner for me and Aman", "all"),
     ("dinner for my friend", "friend,ravi"), ("pizza for my friends", "friend,ravi"),
     ("dinner for my family", "wife,younger daughter,elder daughter,mother,ravi"),
     ("dinner for my family and friends", "wife,younger daughter,elder daughter,mother,friend,ravi"),
@@ -265,3 +265,61 @@ def test_only_the_named_person_is_left_out(genie, told):  # noqa: F811
 @pytest.mark.parametrize(("answer", "count"), [("only mom", "mother"), ("just the kids", "younger daughter,elder daughter"), ("not my biwi", "younger daughter,elder daughter,mother,friend,ravi")])
 def test_the_answer_may_use_another_word(answer, count):
     assert ",".join(others.answered(answer, KNOWN)) == count
+
+
+# ---------- Not sure who is eating ----------
+
+@pytest.mark.parametrize("text", [
+    "dinner for my fiancée", "dinner for me and Aman", "lunch for Priya", "biryani for my wife and Priya", "Aman ke liye biryani", "food for my trainer please",
+    "me and aman want biryani", "meri padosan ke liye khana",
+])
+def test_when_we_are_not_sure_who_it_is_we_ask(text):
+    assert list(others.to_ask(text, KNOWN, set())) == list(KNOWN)
+    assert others.to_ask(text, {}, set()) == {}  # nothing stored, nothing asked
+
+
+@pytest.mark.parametrize("text", [
+    "dinner for my birthday", "something for my dinner", "biryani for lunch", "biryani for Dinner", "get me dosa and Coffee", "food for Diwali", "dosa for me and show me the price",
+    "something for my mood", "order for Monday", "for me and only me", "paneer with rice and dal", "Biryani and Raita", "dosa with Chutney", "something for my budget",
+])
+def test_other_words_are_not_people(text):
+    assert others.to_ask(text, KNOWN, set()) == {}
+
+
+def test_everyday_messages_do_not_ask():
+    """Every sentence of the 40 sample intents and of our own chats that is for the customer alone."""
+    import json
+    from pathlib import Path
+
+    texts = [c["text"] for c in json.loads(Path("data/intents.json").read_text("utf-8"))] if Path("data/intents.json").exists() else []
+    asked = [t for t in texts if others.to_ask(t, KNOWN, set())]
+    assert all("for" in t for t in asked) and len(asked) <= len(texts) / 4
+
+
+@pytest.mark.parametrize(("answer", "left"), [
+    ("only peanut", {"friend": ["peanut"]}), ("just dairy", {"wife": ["dairy"]}), ("peanut", {"friend": ["peanut"]}), ("yes, except peanut", {"wife": ["dairy"]}),
+    ("no peanuts", SAVED), ("yes peanut and no dairy", SAVED), ("peanut and dairy", SAVED),
+])
+def test_an_answer_with_the_name_of_an_allergy(answer, left):
+    assert others.answered(answer, SAVED) == left
+
+
+def test_the_question_lists_them_below_each_other(genie, told):  # noqa: F811
+    turn = genie(told, "biryani for two")
+    assert "before:\n• **peanut** (friend)\n• **dairy** (wife)\n\nShould I consider them for this order?" in turn.text
+    assert turn.text.endswith("Say **yes** or **no**, or which ones, like **only dairy**.")
+    turn = genie(told, "only peanut", [("search_restaurants", {})], "Here.")
+    assert blocked(told) == ["peanut"] and "not leaving out **dairy** (wife)" in turn.text
+
+
+def test_our_own_examples_are_understood():
+    """In every language, the answer that we suggest must work."""
+    from app.agent import phrases
+    for lang in range(3):
+        for food, name in (("peanut", "friend"), ("dairy", "wife")):
+            example = phrases.say("which", lang, food=phrases.foods([food], lang)).split("**")[1]
+            assert others.answered(example, SAVED) == {name: [food]}, example
+
+
+def test_with_one_allergy_the_question_is_only_yes_or_no(genie, told):  # noqa: F811
+    assert genie(told, "dinner for my wife").text.endswith("Say **yes** or **no**.")

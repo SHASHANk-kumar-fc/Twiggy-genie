@@ -18,13 +18,14 @@ SAY = {
         "**{foods}** आपकी एलर्जी में सेव कर लिया है।",
     ),
     "ask others": (
-        "You told me about other people's allergies before: {foods}. Should I leave these out this time? "
-        "Say **yes**, **no**, or who is eating.",
-        "Aapne pehle doosron ki allergy batayi thi: {foods}. Kya is baar bhi yeh hata doon? "
-        "**Haan**, **nahi**, ya kaun kha raha hai, yeh bataiye.",
-        "आपने पहले दूसरों की एलर्जी बताई थी: {foods}। क्या इस बार भी इन्हें हटा दूँ? "
-        "**हाँ**, **नहीं**, या कौन खा रहा है, यह लिखिए।",
+        "You told me about these allergies before:\n• {foods}\n\nShould I consider them for this order? "
+        "Say **yes** or **no**{which}.",
+        "Aapne pehle yeh allergies batayi thi:\n• {foods}\n\nKya is order mein inka dhyan rakhoon? "
+        "**Haan** ya **nahi** boliye{which}.",
+        "आपने पहले ये एलर्जी बताई थीं:\n• {foods}\n\nक्या इस ऑर्डर में इनका ध्यान रखूँ? "
+        "**हाँ** या **नहीं** लिखिए{which}।",
     ),
+    "which": (", or which ones, like **only {food}**", ", ya kaunsi, jaise **sirf {food}**", ", या कौन सी, जैसे **सिर्फ {food}**"),
     "not this time": (
         "As you said, I'm not leaving out {foods} this time.",
         "Jaisa aapne kaha, is baar {foods} nahi hata raha hoon.",

@@ -700,14 +700,17 @@ class Turn:
             await self.block()
             if line := await self.settle():
                 yield self.say(f"{line}\n\n")
-        yield self.say(self.phrase("ask others", foods=who.with_names(asked, self.lang)))
+        several = sorted(who.said(asked))
+        which = self.phrase("which", food=phrases.foods(several[:1], self.lang)) if len(several) > 1 else ""
+        yield self.say(self.phrase("ask others", foods=who.with_names(asked, self.lang, "\n• "), which=which))
         self.messages[-1]["ask_others"] = {"people": asked, "request": self.user_text}
 
     async def after_the_question(self, question: dict, facts: str) -> AsyncIterator[dict]:
         """Goes on with the request that we interrupted, now that we know whose allergies count."""
         asked, answer = question["people"], self.user_text
         self.agreed = others.answered(answer, asked)
-        self.declined = {name: foods for name, foods in asked.items() if name not in self.agreed}
+        left = {name: [f for f in foods if f not in self.agreed.get(name, [])] for name, foods in asked.items()}
+        self.declined = {name: foods for name, foods in left.items() if foods}
         dropped = who.said(self.declined) - who.said(self.agreed)
         if dropped:
             await run_in_threadpool(_not_this_time, self.user_id, dropped)
