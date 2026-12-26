@@ -1,0 +1,68 @@
+"""The allergies that the customer told us about other people. They are remembered, but never used on our
+own: "my friend" may be somebody else this time. When the customer orders for others again, we ask."""
+
+import re
+
+from app.agent import arguments, consent, people, who
+
+MOST = 12  # people we remember, the newest ones
+
+CLEAR_NO = re.compile(
+    r"^\W*(?:no|nope|nah|nahi|nahin|नहीं|मत)\b(?=\W*$|\s*[,.!;।]|\s+(?:need|thanks|thank|it|it's|its|they|this|that|don't|dont|he|she|consider"
+    r"|ignore|karo|karna|chahiye|ji|zarurat|different|another|someone|not)\b)"
+    r"|\b(?:ignore|skip|forget) (?:them|it|that|those|this|all|his|her|their)\b"
+    r"|\bnot (?:this time|needed|today|now|necessary|required|the same|for them|for him|for her|relevant)\b"
+    r"|\b(?:don't|dont|do not) (?:consider|avoid|need|use|include|worry|leave)\b"
+    r"|\b(?:different|another|new|other) (?:friend|person|people|guests?|group|one)\b|\bsomeone else\b"
+    r"|\bzaroorat nahi\b|\bzarurat nahi\b|\brehne do\b|\bmat karo\b|नहीं|ज़रूरत नहीं|रहने दो",
+    re.IGNORECASE,
+)
+UNSURE = re.compile(r"\b(?:not sure|don't know|dont know|no idea|maybe|pata nahi)\b|पता नहीं", re.IGNORECASE)
+ONLY = re.compile(r"\b(?:only|just|sirf|bas)\b|सिर्फ|बस", re.IGNORECASE)
+EXCEPT = re.compile(r"\b(?:except|but not|other than|apart from|chhod ke|chhodkar|ke alawa)\b", re.IGNORECASE)
+
+
+def _named(text: str, saved: who.People) -> set[str]:
+    return {name for name in saved if len(name) > 1 and re.search(rf"\b{re.escape(name)}(?:'?s)?\b", text)}
+
+
+def to_ask(text: str, saved: who.People, blocked: set[str]) -> who.People:
+    """Whose allergies to ask about before this order. Nobody, if it is only for the customer, or if the
+    message itself tells us an allergy."""
+    plain = text.lower().replace("’", "'")
+    named = _named(plain, saved)
+    if arguments.mentions_allergy(text) or arguments.allergies(text) or people.ONLY_ME.search(plain):
+        return {}
+    if not named and not people.someone_else_eats(text):
+        return {}
+    open_ = {name: sorted(set(foods) - blocked) for name, foods in saved.items()}
+    return {name: foods for name, foods in open_.items() if foods and (not named or name in named)}
+
+
+def answered(text: str, asked: who.People) -> who.People:
+    """Whose allergies count this time. If the answer isn't clear, everyone's do: that only hides food."""
+    plain = text.lower().replace("’", "'")
+    named = _named(plain, asked)
+    rest = {name: foods for name, foods in asked.items() if name not in named}
+    if UNSURE.search(plain):
+        return asked
+    if named:
+        if EXCEPT.search(plain):
+            return rest
+        if ONLY.search(plain) or len(plain.split()) <= 3 and not consent.refuses(plain):
+            return {name: asked[name] for name in named}
+        return rest if CLEAR_NO.search(plain) or re.search(r"\bnot\b", plain) else asked
+    return {} if CLEAR_NO.search(plain) else asked
+
+
+def is_only_an_answer(text: str) -> bool:
+    """"Yes" or "no, only my wife". Then the request itself is in the message before it."""
+    return len(text.split()) <= 6 and not re.search(r"\d", text)
+
+
+def remember(saved: list[dict] | None, new: who.People) -> list[dict]:
+    known = {entry["who"]: entry["foods"] for entry in saved or []}
+    for name, foods in new.items():
+        merged = sorted({*known.pop(name, []), *foods})
+        known[name] = merged  # the newest last
+    return [{"who": name, "foods": foods} for name, foods in known.items()][-MOST:]

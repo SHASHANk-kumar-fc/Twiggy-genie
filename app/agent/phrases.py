@@ -17,6 +17,26 @@ SAY = {
         "**{foods}** aapki allergy mein save kar liya hai.",
         "**{foods}** आपकी एलर्जी में सेव कर लिया है।",
     ),
+    "ask others": (
+        "You told me about other people's allergies before: {foods}. Should I leave these out this time? "
+        "Say **yes**, **no**, or who is eating.",
+        "Aapne pehle doosron ki allergy batayi thi: {foods}. Kya is baar bhi yeh hata doon? "
+        "**Haan**, **nahi**, ya kaun kha raha hai, yeh bataiye.",
+        "आपने पहले दूसरों की एलर्जी बताई थी: {foods}। क्या इस बार भी इन्हें हटा दूँ? "
+        "**हाँ**, **नहीं**, या कौन खा रहा है, यह लिखिए।",
+    ),
+    "not this time": (
+        "As you said, I'm not leaving out {foods} this time.",
+        "Jaisa aapne kaha, is baar {foods} nahi hata raha hoon.",
+        "जैसा आपने कहा, इस बार {foods} नहीं हटा रहा हूँ।",
+    ),
+    "leaving out": (
+        "Leaving out dishes with {foods}…",
+        "Inke bina dishes dekh raha hoon: {foods}…",
+        "इनके बिना डिश देख रहा हूँ: {foods}…",
+    ),
+    "you": ("you", "aap", "आप"),
+    "today": ("today", "aaj", "आज"),
     "avoiding": (
         "In this chat I'm avoiding {foods}.",
         "Is chat mein main yeh avoid kar raha hoon: {foods}.",

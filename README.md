@@ -42,6 +42,7 @@ and choose **Connect your AI**. That token works for 45 days.
 | Cancelling, with the full amount charged | Done |
 | Reordering from past orders | Done |
 | Suggestions ranked by diet, allergies, budget and past orders | Done |
+| Group orders: remembers other people's allergies, and asks before using them again | Done |
 | Browse and filter by rating, price and price level | Done |
 | Past chats and order history | Done |
 | Live order status in the chat (simulated deliveries) | Done |
@@ -81,7 +82,7 @@ python -m evals.run                                         # with the app runni
 python -m evals.run --url https://YOUR-APP.onrender.com
 ```
 
-The script talks to Genie as a customer for all 40 sample intents and 34 chats of our own. It
+The script talks to Genie as a customer for all 40 sample intents and 36 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
 own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
 There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost is worked
@@ -89,7 +90,7 @@ out for the model in your `.env`. For a model that the script doesn't know, set 
 `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
 **Results:** run on 25 Dec 2026 (23:28 UTC) with `gemini-3.5-flash-lite`: 40 of 40 sample intents and 34 of 34 of
-our own chats passed, and none of the 74 broke a rule. A chat used 2.9 tool calls on average, a reply took 3.7
+our own chats passed, and none of the 74 broke a rule (`saved-friend-yes` and `saved-friend-no` were added later). A chat used 2.9 tool calls on average, a reply took 3.7
 seconds (median), and a chat would cost $0.0065 at the paid price. The full table is in `evals/results.md`.
 
 Reading those chats still showed two things that the script can't see. In one, our "say yes" line came twice. In

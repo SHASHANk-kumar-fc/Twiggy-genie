@@ -191,8 +191,22 @@ $("#open-profile").onclick = $("#place").onclick = async () => {
   const form = $("#profile-form");
   for (const key of ["name", "address", "city", "diet", "budget"]) form.elements[key].value = me[key] ?? "";
   form.elements.allergens.value = me.allergens.join(", ").replaceAll("_", " ");
+  showOthers();
   $("#profile-dialog").showModal();
 };
+// What the customer said in a chat about friends or family. Genie asks before it uses any of this.
+function showOthers() {
+  $("#others").hidden = !me.others?.length;
+  $("#others ul").replaceChildren(...(me.others ?? []).map((person) => el("li", {},
+    el("span", { textContent: `${person.who}: ${person.foods.join(", ").replaceAll("_", " ")}` }),
+    el("button", {
+      type: "button", className: "quiet", textContent: "Forget", ariaLabel: `Forget allergies of ${person.who}`,
+      onclick: async () => {
+        me = await json(`/me/others/${encodeURIComponent(person.who)}`, "DELETE");
+        showOthers();
+      },
+    }))));
+}
 $("#profile-form").onsubmit = (event) => {
   event.preventDefault();
   submit(event.target, async () => {
@@ -680,6 +694,9 @@ async function send(text) {
         answer = null;
         said = "";
         add(waiting);
+      } else if (event.type === "left_out") {
+        add(waiting);
+        waiting.textContent = event.text;
       } else if (event.type === "waiting") {
         add(waiting); // it may be gone after the first words
         waiting.textContent = `One moment, a lot of people are asking right now (about ${event.seconds} seconds)`;

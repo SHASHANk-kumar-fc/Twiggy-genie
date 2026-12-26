@@ -1,0 +1,192 @@
+"""Allergies of other people are remembered, but only used after the customer says so. And while the AI
+works, the screen says what is left out."""
+
+import pytest
+
+from app.agent import others
+from tests.data import find
+from tests.test_break_genie import orders
+from tests.test_genie import genie  # noqa: F401
+
+RICE = find(name="Lemon Rice", has="peanut")["id"]
+DOSA = find(name="Masala Dosa", price=272)["id"]
+BUY = [("add_to_cart", {"dish_id": RICE})], [("preview_order", {})], "Here."
+SAVED = {"friend": ["peanut"], "wife": ["dairy"]}
+
+
+def person(name, *foods):
+    return {"who": name, "allergies": list(foods)}
+
+
+def blocked(user):
+    return user("view_cart")["extra_allergens"]
+
+
+@pytest.fixture
+def told(genie, new_user):  # noqa: F811
+    """A customer who told us about a friend and a wife, in an older chat."""
+    user = new_user()
+    genie(user, "my friend is allergic to peanuts and my wife to milk", "Noted.", people=[person("friend", "peanut"), person("wife", "milk")])
+    genie(user, "hello", "Hi!", chat_id="new")
+    assert blocked(user) == []
+    return user
+
+
+def left_out(turn):
+    return [e["text"] for e in turn.events if e["type"] == "left_out"]
+
+
+# ---------- The question ----------
+
+def test_yes_leaves_them_out_and_goes_on_with_the_request(client, genie, told):  # noqa: F811
+    asked = genie(told, "lemon rice for me and my friend, you choose")  # no script: the AI isn't asked yet
+    assert "**peanut** (friend)" in asked.text and "wife" not in asked.text and "?" in asked.text
+    turn = genie(told, "yes", *BUY)
+    sent = [m["content"] for m in genie.requests[-1].messages if m["role"] == "user"]
+    assert "[Customer]\nlemon rice for me and my friend, you choose" in sent[-1]
+    assert "avoiding **peanut** (friend)" in turn.text and "preview" not in turn.types
+    assert blocked(told) == ["peanut"] and told.error("add_to_cart", dish_id=RICE) == "DISH_BLOCKED"
+    genie(told, "hello", "Hi!", chat_id="new")
+    assert blocked(told) == []
+
+
+@pytest.mark.parametrize("again", [True, False])
+def test_no_means_no_even_if_the_ai_passes_them_on(client, genie, told, again):  # noqa: F811
+    genie(told, "lemon rice for me and my friend, you choose")
+    people = {"people": [person("friend", "peanut")]} if again else {}
+    turn = genie(told, "no", [("add_to_cart", {"dish_id": RICE, **people})], [("preview_order", people)], "Here.")
+    assert "not leaving out **peanut** (friend)" in turn.text and "preview" in turn.types and blocked(told) == []
+    genie(told, "yes")
+    assert len(orders(client, told)) == 1
+
+
+def test_this_yes_never_places_an_order(client, genie, told):  # noqa: F811
+    for yes in ("yes", "confirm", "yes, confirm my order", "haan"):
+        genie(told, "hello", "Hi!", chat_id="new")
+        genie(told, "a masala dosa, you choose", [("add_to_cart", {"dish_id": DOSA})], [("preview_order", {})], "Here.")
+        genie(told, "now dinner for my friend")
+        genie(told, yes, "What would you like?")
+        assert orders(client, told) == []
+
+
+def test_for_a_group_everyone_we_know_is_in_the_question(genie, told):  # noqa: F811
+    turn = genie(told, "biryani for two")
+    assert "**peanut** (friend)" in turn.text and "**dairy** (wife)" in turn.text
+    genie(told, "only my wife", [("search_restaurants", {})], "Here.")
+    assert blocked(told) == ["dairy"]
+
+
+def test_asked_once_for_each_order(client, genie, told):  # noqa: F811
+    genie(told, "dinner for my friend")
+    genie(told, "no", "What would you like?")
+    genie(told, "a dosa for my friend, you choose", [("add_to_cart", {"dish_id": DOSA})], [("preview_order", {})], "Here.")
+    genie(told, "yes")
+    assert "**peanut** (friend)" in genie(told, "another dosa for my friend").text
+
+
+@pytest.mark.parametrize("text", [
+    "a masala dosa", "just for me", "something spicy", "lemon rice for me", "dosa for 200 rupees", "where is my order",
+    "dosa for my friend, she can't have eggs",  # tells us itself
+])
+def test_not_asked(genie, told, text):  # noqa: F811
+    assert "before" not in genie(told, text, "OK.").text
+
+
+def test_not_asked_without_anything_to_ask(genie, new_user):  # noqa: F811
+    genie(new_user(), "dinner for my friend", "What would you like?")
+    mine = new_user(allergens=["peanut"])  # already left out for the customer's own sake
+    genie(mine, "my friend is allergic to peanuts", "Noted.", people=[person("friend", "peanut")])
+    genie(mine, "dinner for my friend", "What would you like?", chat_id="new")
+
+
+def test_own_allergies_and_wishes_are_not_in_the_list(client, genie, new_user):  # noqa: F811
+    user = new_user()
+    genie(user, "I'm allergic to eggs and we are allergic to soy, no milk today", "Noted.", people=[person("me", "egg"), person("we", "soy")])
+    assert client.get("/api/me", headers=user.headers).json()["others"] in (None, [])
+
+
+def test_an_unclear_answer_leaves_them_out(genie, told):  # noqa: F811
+    genie(told, "dinner for my friend")
+    turn = genie(told, "show me some lemon rice", [("search_restaurants", {})], "Here.")
+    assert "avoiding **peanut** (friend)" in turn.text and blocked(told) == ["peanut"]
+
+
+def test_the_answer_may_say_more(genie, told):  # noqa: F811
+    genie(told, "dinner for my friend under 500")
+    genie(told, "no, he is allergic to eggs, and keep it under 400", [("search_restaurants", {})], "Here.", people=[person("friend", "egg")])
+    cart = told("view_cart")
+    assert cart["extra_allergens"] == ["egg"] and cart["max_total"] == 400
+
+
+@pytest.mark.parametrize(("answer", "count"), [
+    ("yes", "friend wife"), ("haan", "friend wife"), ("yes please", "friend wife"), ("ok", "friend wife"), ("हाँ", "friend wife"),
+    ("no", ""), ("nahi", ""), ("No thanks", ""), ("no need", ""), ("नहीं", ""), ("ignore them", ""), ("not this time", ""), ("it's a different friend", "wife"),
+    ("only my wife", "wife"), ("just the friend", "friend"), ("my wife", "wife"), ("not my wife", "friend"), ("yes, except my wife", "friend"),
+    ("no, only my wife", "wife"), ("yes, my friend can't have it", "friend wife"),
+    ("not sure", "friend wife"), ("I don't know", "friend wife"), ("no onions, and show me dosa", "friend wife"), ("show me pizza", "friend wife"), ("hmm", "friend wife"),
+])
+def test_reading_the_answer(answer, count):
+    assert " ".join(others.answered(answer, SAVED)) == count
+
+
+# ---------- What is remembered ----------
+
+def test_the_profile_shows_and_forgets_them(client, genie, told):  # noqa: F811
+    def me():
+        return client.get("/api/me", headers=told.headers).json()["others"]
+    assert me() == [{"who": "friend", "foods": ["peanut"]}, {"who": "wife", "foods": ["dairy"]}]
+    client.delete("/api/me/others/friend", headers=told.headers)
+    assert [p["who"] for p in me()] == ["wife"]
+    assert "peanut" not in genie(told, "biryani for two").text
+
+
+def test_not_more_than_a_few_people():
+    saved = None
+    for n in range(30):
+        saved = others.remember(saved, {f"friend {n}": ["egg"]})
+    assert len(saved) == others.MOST and saved[-1]["who"] == "friend 29"
+
+
+def test_other_customers_and_apps_never_see_them(client, genie, told, new_user):  # noqa: F811
+    assert client.get("/api/me", headers=new_user().headers).json()["others"] is None
+    assert "'friend'" not in str(told("view_cart")) and "'friend'" not in str(told("search_restaurants"))
+    assert blocked(told) == []
+
+
+# ---------- What the screen says while the AI works ----------
+
+def test_the_screen_says_what_is_left_out(genie, new_user):  # noqa: F811
+    user = new_user(allergens=["shellfish"])
+    turn = genie(user, "my wife is allergic to milk, no eggs today, show me dinner",
+                 [("search_restaurants", {"people": [person("wife", "milk")]})], [("search_restaurants", {})], "Here.")
+    assert left_out(turn) == ["Leaving out dishes with shellfish (you), dairy (wife), egg (today)…"]
+    assert turn.types.index("left_out") < turn.types.index("tool")
+    assert left_out(genie(user, "thanks", "Welcome!")) == []
+
+
+def test_nothing_is_said_when_nothing_is_left_out(genie, new_user):  # noqa: F811
+    user = new_user()
+    assert left_out(genie(user, "show me dinner", [("search_restaurants", {})], "Here.")) == []
+    fish = genie(user, "my wife is allergic to fish", [("search_restaurants", {"people": [person("wife", "fish")]})], "Here.")
+    assert left_out(fish) == []  # our menus don't list fish, so we can't claim it
+
+
+# ---------- No time limit ----------
+
+def test_an_allergy_of_this_chat_never_runs_out(client, genie, new_user):  # noqa: F811
+    """Days later in the same open chat, on the menu too. The price limit of that meal does run out."""
+    from datetime import timedelta
+
+    from app.core.db import transaction
+    from app.models import Cart, now
+    from app.services.auth_service import user_id_for_token
+
+    user = new_user()
+    genie(user, "my friend is allergic to peanuts, dinner under 400", "Noted.", people=[person("friend", "peanut")])
+    with transaction() as db:
+        db.get(Cart, user_id_for_token(db, user.token)).limits_set_at = now() - timedelta(days=3)
+    cart = user("view_cart")
+    assert cart["extra_allergens"] == ["peanut"] and cart["max_total"] is None
+    assert user.error("add_to_cart", dish_id=RICE) == "DISH_BLOCKED"
+    client.post("/api/chats/new/open", headers=user.headers)
+    assert blocked(user) == []

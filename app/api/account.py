@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from app.core.db import Db
 from app.core.security import RateLimit, bearer_token, current_user
 from app.models import User
+from app.schemas.text import ShortText
 from app.schemas.user import (
     EvalProfile,
     LoginIn,
@@ -50,6 +51,12 @@ def get_profile(user: Me) -> ProfileOut:
 @router.put("/me")
 def update_profile(data: ProfileIn, user: Me, db: Db) -> ProfileOut:
     auth_service.apply_profile(user, data)
+    return profile_out(user)
+
+
+@router.delete("/me/others/{who}")
+def forget_other_person(who: ShortText, user: Me) -> ProfileOut:
+    user.others = [person for person in user.others or [] if person["who"] != who]
     return profile_out(user)
 
 

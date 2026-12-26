@@ -1,7 +1,7 @@
 """Whose allergy is it? The AI reads that from the message, because words can say "me too" in endless
 ways. It is sometimes wrong, so its answer never decides what is safe: every food in it is blocked for
-everyone in this chat. It only decides what is saved for the next chat. We only use what the customer
-tells us, and never ask about other people."""
+everyone in this chat. It only decides what is kept: "me" for good, and the others as something to ask
+about later, see others.py."""
 
 import re
 
@@ -103,6 +103,10 @@ def is_missing(text: str, heard: set[str], known: People) -> bool:
 def as_fact(known: People) -> str:
     lines = [f"{name}: {', '.join(foods)}" for name, foods in known.items() if foods]
     return f"\nAllergies told in this chat: {'; '.join(lines)}." if lines else ""
+
+
+def with_names(known: People, lang: int) -> str:
+    return ", ".join(f"**{phrases.foods(foods, lang)}** ({name})" for name, foods in known.items() if foods)
 
 
 def understood(saved: set[str], new: People, lang: int) -> str:

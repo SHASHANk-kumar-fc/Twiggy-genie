@@ -36,15 +36,11 @@ def contents(cart: Cart) -> str:
     return f"{items} from {cart.items[0].dish.restaurant.name}" if items else ""
 
 
-def forget_limits(cart: Cart, same_chat: bool = False) -> None:
-    """The price, time and diet were for one meal. The user's own allergies stay until
-    they remove them. What the chat avoids stays after an order. If it runs out after 3 hours, the next
-    message or checkout in that chat brings it back: see `set_chat_foods`."""
-    cart.replaced = None
+def forget_limits(cart: Cart) -> None:
+    """The price, time and diet were for one meal. Allergies have no time limit: the user's own stay until
+    they remove them, and what the chat avoids stays until a new chat starts, see `set_chat_foods`."""
     cart.diets = []
-    cart.max_total = cart.max_eta_minutes = cart.raised_from = None
-    if not (same_chat and cart.avoid):
-        cart.avoid = cart.limits_set_at = None
+    cart.replaced = cart.max_total = cart.raised_from = cart.max_eta_minutes = cart.limits_set_at = None
 
 
 def remember_limits(
@@ -160,8 +156,6 @@ def set_chat_foods(cart: Cart, foods: set[str]) -> None:
     chat, even with food in the cart: we can't know if the same people are eating."""
     foods = foods - set(cart.allergens) - set(cart.removed or [])
     cart.avoid = sorted(foods) or None
-    if foods and cart.limits_set_at is None:
-        cart.limits_set_at = now()
 
 
 def remove_allergy(db: Session, user: User, name: str) -> CartOut:
@@ -180,7 +174,8 @@ def start_over(db: Session, user: User, clear_allergies: bool) -> CartOut:
     cart.items.clear()
     if clear_allergies:
         cart.removed = sorted({*(cart.removed or []), *(cart.avoid or [])})
-    forget_limits(cart, same_chat=not clear_allergies)
+        cart.avoid = None
+    forget_limits(cart)
     if clear_allergies:
         cart.removed = sorted({*(cart.removed or []), *cart.allergens})
         cart.allergens = []

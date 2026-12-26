@@ -291,21 +291,11 @@ def test_the_second_question_as_gemini_gets_it(monkeypatch, answer):
 FRIEND = [person("friend", "peanut")]
 
 
-def hours_later(user):
-    with transaction() as db:
-        cart = db.get(Cart, user_id_for_token(db, user.token))
-        cart.limits_set_at = cart.limits_set_at and cart.limits_set_at - timedelta(hours=4)
-
-
-@pytest.mark.parametrize("reopened", [True, False])
-def test_checkout_in_a_chat_knows_what_was_said_in_it(client, genie, new_user, reopened):  # noqa: F811
-    """Hours later, or in an old chat, the customer orders from the menu without writing a word."""
+def test_checkout_in_a_chat_knows_what_was_said_in_it(client, genie, new_user):  # noqa: F811
+    """In an old chat, the customer orders from the menu without writing a word."""
     user = new_user()
     chat_id = genie(user, "my friend is allergic to peanuts", "Noted.", people=FRIEND).events[0]["chat_id"]
-    if reopened:
-        new_chat(genie, user)
-    else:
-        hours_later(user)
+    new_chat(genie, user)
     user("add_to_cart", dish_id=RICE)
     shown = client.post(f"/api/orders/preview?chat_id={chat_id}", headers=user.headers)
     assert shown.status_code == 409 and "peanut" in shown.text

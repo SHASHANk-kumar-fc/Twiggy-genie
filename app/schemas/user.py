@@ -35,6 +35,11 @@ class TokenOut(BaseModel):
     token: str
 
 
+class OtherPerson(BaseModel):
+    who: str
+    foods: list[str]
+
+
 class ProfileOut(BaseModel):
     name: str
     email: str | None
@@ -43,3 +48,4 @@ class ProfileOut(BaseModel):
     diet: str
     allergens: list[str]
     budget: int | None
+    others: list[OtherPerson] | None  # allergies of other people, told in a chat

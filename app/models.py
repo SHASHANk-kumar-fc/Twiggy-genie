@@ -38,6 +38,8 @@ class User(Base):
     diet: Mapped[str]
     allergens: Mapped[list[str]] = mapped_column(JSON)
     budget: Mapped[int | None]
+    # Told in a chat: [{"who": "friend", "foods": ["peanut"]}]. Never used without asking, see others.py.
+    others: Mapped[list[dict] | None] = mapped_column(JSON)
     is_eval: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(UtcTime, default=now)
 
