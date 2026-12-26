@@ -13,5 +13,7 @@ services:
       # sync: false means Render asks for the value, so it is never in this file.
       - key: DATABASE_URL
         sync: false
-      - key: OPENAI_API_KEY
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
         sync: false

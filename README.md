@@ -70,7 +70,9 @@ To use Gemini's free tier, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` in `.en
 
 1. Create a Postgres database on [Neon](https://neon.tech).
 2. On [Render](https://render.com), create a Blueprint from this repo. It reads `render.yaml`.
-3. Enter `DATABASE_URL` and `OPENAI_API_KEY` when Render asks. Tables and data are added on first start.
+3. Enter `DATABASE_URL` and `GEMINI_API_KEY` when Render asks. Tables and data are added on first start.
+
+To use OpenAI instead, set `AI_PROVIDER` to `openai` in `render.yaml` and add `OPENAI_API_KEY` on Render.
 
 ## Evals
 
@@ -107,3 +109,6 @@ Genie offered ₹544. The AI had put 400 in the price of one dish instead of the
 | 22-23 Dec | Claude, ChatGPT, Perplexity | Research and reviewing the problem checklist |
 | 23 Dec | Claude | Wrote the first MCP server and its tests |
 | 24 Dec | Claude | Wrote the database, rules, ordering, Genie, website, tests and evals |
+| 25 Dec | Claude, other AI chats | Reviewed Genie by trying to break it. Claude fixed what they found, with a test for each |
+| 25-26 Dec | Gemini 3.5 Flash-Lite | Runs Genie itself, also in the live eval runs |
+| 26 Dec | Claude, other AI chats | Discussed whose allergy counts in a group order. Claude wrote it, the "show more" list and their tests |
