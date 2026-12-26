@@ -216,3 +216,13 @@ def test_an_allergy_of_this_chat_never_runs_out(client, genie, new_user):  # noq
     assert user.error("add_to_cart", dish_id=RICE) == "DISH_BLOCKED"
     client.post("/api/chats/new/open", headers=user.headers)
     assert blocked(user) == []
+
+
+@pytest.mark.parametrize("text", ["biryani for two", "dinner for me and my friend", "lunch for my family"])
+def test_only_own_allergies_stored_nothing_asked(genie, new_user, text):  # noqa: F811
+    """From the profile and from a chat. They are left out without a question, as always."""
+    user = new_user(allergens=["shellfish"])
+    genie(user, "I'm allergic to peanuts", "Noted.", people=[person("me", "peanut")])
+    turn = genie(user, text, [("search_restaurants", {})], "Here.", chat_id="new")
+    assert "Should I leave" not in turn.text and "before" not in turn.text
+    assert left_out(turn) == ["Leaving out dishes with peanut, shellfish (you)…"]
