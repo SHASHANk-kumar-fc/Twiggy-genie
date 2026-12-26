@@ -691,6 +691,15 @@ class Turn:
 
     async def ask_about_others(self, asked: who.People) -> AsyncIterator[dict]:
         self.shown = None  # an older preview can't be confirmed by the answer
+        if arguments.mentions_allergy(self.user_text) or arguments.allergies(self.user_text):
+            # Kept now, because the customer may never answer the question.
+            self.heard = arguments.allergies(self.user_text)
+            self.told = set(self.heard)
+            self.messages[self.user_index]["wishes"] = []
+            self.came_back(self.heard)
+            await self.block()
+            if line := await self.settle():
+                yield self.say(f"{line}\n\n")
         yield self.say(self.phrase("ask others", foods=who.with_names(asked, self.lang)))
         self.messages[-1]["ask_others"] = {"people": asked, "request": self.user_text}
 

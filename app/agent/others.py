@@ -27,15 +27,17 @@ def _named(text: str, saved: who.People) -> set[str]:
 
 
 def to_ask(text: str, saved: who.People, blocked: set[str]) -> who.People:
-    """Whose allergies to ask about before this order. Nobody, if it is only for the customer, or if the
-    message itself tells us an allergy."""
-    plain = text.lower().replace("’", "'")
+    """Whose allergies to ask about before this order. Nobody, if it is only for the customer or if we
+    remember nothing. What the message itself tells us is not asked again."""
+    # "My friend is allergic to eggs" tells us something. "Dinner for my friend" is an order for others.
+    parts = re.split(r"[,.;!?\n।]+|\b(?:who|but|because|and i'm|and i am)\b", text.lower().replace("’", "'"))
+    plain = ", ".join(p for p in parts if not (arguments.mentions_allergy(p) or arguments.allergies(p)))
     named = _named(plain, saved)
-    if arguments.mentions_allergy(text) or arguments.allergies(text) or people.ONLY_ME.search(plain):
+    if people.ONLY_ME.search(plain):
         return {}
-    if not named and not people.someone_else_eats(text):
+    if not named and not people.someone_else_eats(plain):
         return {}
-    open_ = {name: sorted(set(foods) - blocked) for name, foods in saved.items()}
+    open_ = {name: sorted(set(foods) - blocked - arguments.allergies(text)) for name, foods in saved.items()}
     return {name: foods for name, foods in open_.items() if foods and (not named or name in named)}
 
 

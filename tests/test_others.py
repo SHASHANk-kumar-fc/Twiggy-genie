@@ -86,10 +86,36 @@ def test_asked_once_for_each_order(client, genie, told):  # noqa: F811
 
 @pytest.mark.parametrize("text", [
     "a masala dosa", "just for me", "something spicy", "lemon rice for me", "dosa for 200 rupees", "where is my order",
-    "dosa for my friend, she can't have eggs",  # tells us itself
+    "my friend is allergic to eggs", "my friend is allergic to eggs, show me dosas",  # tells us something, no order for others
+    "dosa for my friend, she can't have peanuts",  # what we would ask about
 ])
 def test_not_asked(genie, told, text):  # noqa: F811
     assert "before" not in genie(told, text, "OK.").text
+
+
+@pytest.mark.parametrize("text", ["biryani for two", "dinner for me and my friend", "lunch for my family", "food for 5 people", "my friends are coming, show me food"])
+def test_nothing_stored_nothing_asked(genie, new_user, text):  # noqa: F811
+    turn = genie(new_user(), text, "Here are some ideas.")
+    assert "llerg" not in turn.text and turn.text.startswith("Here are some ideas.")
+
+
+@pytest.mark.parametrize("answers", [True, False])
+def test_also_asked_when_the_message_tells_another_allergy(genie, told, answers):  # noqa: F811
+    turn = genie(told, "I'm allergic to eggs, dinner for me and my friend", people=[person("me", "egg")])
+    assert "Saved **egg** as your allergy" in turn.text and turn.text.index("Saved") < turn.text.index("Should I leave")
+    assert "**peanut** (friend)" in turn.text and blocked(told) == ["egg"]
+    if answers:
+        genie(told, "yes", [("search_restaurants", {"people": [person("me", "egg")]})], "Here.")
+        assert blocked(told) == ["egg", "peanut"]
+    genie(told, "hello", "Hi!", chat_id="new")
+    assert blocked(told) == ["egg"]
+
+
+def test_a_new_allergy_of_the_same_friend_does_not_hide_the_old_one(genie, told):  # noqa: F811
+    turn = genie(told, "dosa for my friend, she can't have eggs", people=[person("friend", "egg")])
+    assert "avoiding **egg** (friend)" in turn.text and "**peanut** (friend). Should I leave" in turn.text
+    genie(told, "yes", "What kind?", people=[person("friend", "egg")])
+    assert blocked(told) == ["egg", "peanut"]
 
 
 def test_not_asked_without_anything_to_ask(genie, new_user):  # noqa: F811
