@@ -675,6 +675,15 @@ $("#open-orders").onclick = async () => {
 const browse = $("#browse-dialog");
 const browseError = (text) => { browse.querySelector(".error").textContent = text; };
 
+// Every row has two ratings. The one that was filtered on is ticked, so a 4.9 dish from a 3.5 restaurant
+// doesn't look like a mistake.
+const filterValue = (name) => Number($("#browse-form").elements[name].value) || 0;
+function filteredRatings(dish, restaurant) {
+  const part = (stars, of, field) => (filterValue(field)
+    ? el("strong", { textContent: `✓ ★ ${stars} ${of}` }) : el("span", { textContent: `★ ${stars} ${of}` }));
+  return [part(dish, "dish", "min_rating"), ", ", part(restaurant, "restaurant", "min_restaurant_rating")];
+}
+
 const priceBand = (place) => "₹".repeat(place.price_band);
 
 function dishRow(dish, place, showPlace = true) {
@@ -711,23 +720,28 @@ function dishRow(dish, place, showPlace = true) {
     el("div", {},
       el("strong", { textContent: dish.name }),
       el("div", { className: "soft", textContent: facts.filter(Boolean).join(", ") }),
-      el("div", { className: "soft", textContent: showPlace ? ratings(dish.rating, place.rating) : `★ ${dish.rating}` }),
+      el("div", { className: "soft" }, ...(showPlace ? filteredRatings(dish.rating, place.rating) : [`★ ${dish.rating}`])),
       dish.your_taste ? el("div", { className: "taste", textContent: dish.your_taste }) : null,
       dish.over_usual_budget ? el("div", { className: "over", textContent: OVER_BUDGET }) : null,
       dish.allowed ? null : el("div", { className: "blocked", textContent: `Not for you: ${dish.blocked_because.join(", ")}` })),
     button);
 }
 
-async function showMenu(place) {
+async function showMenu(place, whole = false) {
   browseError("");
-  const { dishes } = await json(`/restaurants/${place.restaurant_id}/menu`);
+  const { dishes: all } = await json(`/restaurants/${place.restaurant_id}/menu`);
+  const rating = whole ? 0 : filterValue("min_rating"), price = whole ? 0 : filterValue("max_price");
+  const dishes = all.filter((d) => d.rating >= rating && (!price || d.price <= price));
+  const kept = [rating ? `rated ${rating} or more` : null, price ? `up to ${rupees(price)}` : null].filter(Boolean).join(", ");
   dishes.sort((a, b) => b.allowed - a.allowed || b.rating - a.rating);
   $("#browse-search").hidden = true;
   $("#browse-list").replaceChildren(
     el("li", {},
       el("div", {},
         el("h2", { textContent: place.name }),
-        el("div", { className: "soft", textContent: `★ ${place.rating}, ${priceBand(place)}, ${place.cuisine}` })),
+        el("div", { className: "soft", textContent: `★ ${place.rating}, ${priceBand(place)}, ${place.cuisine}` }),
+        kept ? el("div", { className: "soft", textContent: `${dishes.length} of ${all.length} dishes: ${kept}.` }) : null,
+        kept ? el("button", { type: "button", className: "link", textContent: "Show the whole menu", onclick: () => showMenu(place, true).catch((e) => browseError(e.message)) }) : null),
       el("button", { type: "button", className: "quiet", textContent: "Back", onclick: runBrowse })),
     ...dishes.map((dish) => dishRow(dish, place, false)));
   $("#browse-list").scrollTop = 0;
@@ -740,6 +754,9 @@ async function runBrowse() {
   filters.max_price ||= 0;
   browseError("");
   $("#browse-search").hidden = false;
+  const note = $("#browse-note"), list = $("#browse-list");
+  note.textContent = "Searching…";
+  list.classList.add("old"); // still the answer to the filters before
   try {
     const found = await json(`/restaurants?${new URLSearchParams({ ...filters, limit: 20 })}`);
     if (mine !== browseCount) return; // a newer search has started
@@ -766,21 +783,37 @@ async function runBrowse() {
       dishes.sort((a, b) => overLast(a, b) || by(a, b));
       rows = dishes.map(({ dish, place }) => dishRow(dish, place));
     }
-    $("#browse-note").textContent = found.based_on.length ? `Only what fits you: ${found.based_on.join(", ")}` : "";
-    $("#browse-list").replaceChildren(...rows);
+    const count = show === "restaurants" ? `${rows.length} restaurant${rows.length === 1 ? "" : "s"}`
+      : rows.length < found.dishes_found ? `The best ${rows.length} of ${found.dishes_found} dishes, up to 3 from each restaurant`
+        : `${rows.length} dish${rows.length === 1 ? "" : "es"}`;
+    const only = [
+      filterValue("min_rating") ? `Dishes rated ${filterValue("min_rating")} or more` : null,
+      filterValue("min_restaurant_rating") ? `restaurants rated ${filterValue("min_restaurant_rating")} or more` : null,
+    ].filter(Boolean).join(", ");
+    note.textContent = [only ? `${only[0].toUpperCase()}${only.slice(1)}.` : "", `${count}.`, found.based_on.length ? `Only what fits you: ${found.based_on.join(", ")}.` : ""].filter(Boolean).join(" ");
+    list.replaceChildren(...rows);
     if (!rows.length) {
       const why = Object.entries(found.dishes_hidden).map(([reason, n]) => `${n}: ${reason}`).join("; ");
       $("#browse-list").append(el("li", {
-        className: "soft", textContent: `Nothing matches. ${why ? `Left out: ${why}.` : "Try a lower rating."}` }));
+        className: "soft", textContent: `Nothing matches. ${why ? `Left out: ${why}.` : "Take away a filter, or press Clear."}` }));
     }
-    $("#browse-list").scrollTop = 0;
+    list.scrollTop = 0;
   } catch (e) {
+    if (mine !== browseCount) return;
+    note.textContent = "";
     browseError(e.message);
   }
+  if (mine === browseCount) list.classList.remove("old");
 }
 $("#open-browse").onclick = () => { browse.showModal(); runBrowse(); };
-$("#browse-form").onchange = runBrowse;
-$("#browse-form").onsubmit = (event) => { event.preventDefault(); runBrowse(); };
+// A menu applies at once. What is typed waits for Apply or Enter.
+$("#browse-form").onchange = (event) => { if (event.target.matches("select, [type=radio]")) runBrowse(); };
+$("#browse-form").onreset = () => setTimeout(runBrowse); // after the browser has emptied the fields
+$("#browse-form").onsubmit = async (event) => {
+  event.preventDefault();
+  await runBrowse();
+  if (innerWidth < 600) $("#browse-note").scrollIntoView(); // on a phone the filters fill the screen
+};
 
 // ---------- Chat ----------
 

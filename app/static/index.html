@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Twiggy Genie</title>
   <link rel="icon" href="/static/icon.svg">
-  <link rel="stylesheet" href="/static/style.css?v=4">
+  <link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
   <header id="top">
@@ -120,6 +120,10 @@
               <option value="price">Lowest price</option><option value="eta">Fastest</option>
             </select>
           </label>
+          <div class="row apply">
+            <button type="submit" class="main">Apply</button>
+            <button type="reset" class="quiet">Clear</button>
+          </div>
         </div>
       </form>
       <p id="browse-note" class="soft" aria-live="polite"></p>
@@ -183,6 +187,6 @@
     <button type="button" class="link locate">Use my exact location for delivery times</button>
   </template>
 
-  <script type="module" src="/static/app.js?v=11"></script>
+  <script type="module" src="/static/app.js?v=12"></script>
 </body>
 </html>

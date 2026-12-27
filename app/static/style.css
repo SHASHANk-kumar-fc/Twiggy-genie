@@ -126,3 +126,5 @@ code { display: block; background: var(--page); padding: .6rem; border-radius: 8
 #others ul { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .4rem; }
 #others li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 #others h3 { margin: 1rem 0 0; font-size: 1rem; }
+#browse-list.old { opacity: .4; }
+.filters .apply { align-self: end; }
