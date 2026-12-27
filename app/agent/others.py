@@ -7,16 +7,6 @@ from app.agent import arguments, consent, people, who
 
 MOST = 12  # people we remember, the newest ones
 
-CLEAR_NO = re.compile(
-    r"^\W*(?:no|nope|nah|nahi|nahin|नहीं|मत)\b(?=\W*$|\s*[,.!;।]|\s+(?:need|thanks|thank|it|it's|its|they|this|that|don't|dont|he|she|consider"
-    r"|ignore|karo|karna|chahiye|ji|zarurat|different|another|someone|not)\b)"
-    r"|\b(?:ignore|skip|forget) (?:them|it|that|those|this|all|his|her|their)\b"
-    r"|\bnot (?:this time|needed|today|now|necessary|required|the same|for them|for him|for her|relevant)\b"
-    r"|\b(?:don't|dont|do not) (?:consider|avoid|need|use|include|worry|leave)\b"
-    r"|\b(?:different|another|new|other) (?:friend|person|people|guests?|group|one)\b|\bsomeone else\b"
-    r"|\bzaroorat nahi\b|\bzarurat nahi\b|\brehne do\b|\bmat karo\b|नहीं|ज़रूरत नहीं|रहने दो",
-    re.IGNORECASE,
-)
 UNSURE = re.compile(r"\b(?:not sure|don't know|dont know|no idea|maybe|pata nahi)\b|पता नहीं", re.IGNORECASE)
 ONLY = re.compile(r"\b(?:only|just|sirf|bas)\b|सिर्फ|बस", re.IGNORECASE)
 EXCEPT = re.compile(r"\b(?:except|but not|other than|apart from|chhod ke|chhodkar|ke alawa)\b", re.IGNORECASE)
@@ -99,6 +89,76 @@ def _meant(text: str, saved: who.People, someone_new: bool) -> set[str]:
     return named if named or _kinds(text) or FAMILY.search(text) else set(saved)
 
 
+def named(text: str, saved: who.People) -> set[str]:
+    return _named(text.lower().replace("’", "'"), saved)
+
+
+def names_somebody(text: str) -> bool:
+    return bool(_kinds(text))
+
+
+# Words after which "it is only his allergy" isn't certain any more.
+MAYBE_BOTH = re.compile(
+    r"\b(?:me too|same|also|as well|too|bhi|both|either|we|us|our|i am|i'm|i do|i have|mine|myself|and me|and i|me and|like me|hum|dono|everyone|all of)\b|भी|दोनों|हम", re.IGNORECASE)
+OF_AGE = r"(?:younger|elder|older|eldest|youngest|little|big|small|best|chhoti|chhota|badi|bada)"
+
+
+def whose(text: str, typed: list[str] | None = None) -> dict[str, str]:
+    """{"peanut": "friend"} for "my friend is allergic to peanuts", {"peanut": "me"} for "I'm allergic to
+    peanuts". Only where the words leave no doubt: it corrects the AI, which sometimes mixes the two up.
+    `typed` is everything the customer wrote before: "he" is the friend, if the friend is the only one there."""
+    text = text.replace("’", "'")
+    found: dict[str, set[str]] = {}
+    parts = [p for p in re.split(r"[,.;!?\n।]+|\b(?:but|while|whereas|lekin)\b|\band (?=(?:my|i|i'm|he|she)\b)", text, flags=re.IGNORECASE) if p and p.strip()]
+    for part in parts:
+        foods = arguments.allergies(part)
+        first = re.search(r"\b(?:i|i'm|im|me|mujhe|main|mujhko)\b|मुझे|मैं", part, re.IGNORECASE)
+        kinds = _kinds(part)
+        a_name = re.search(r"^\W*(?:and |so |ki )?([A-Z][a-z]{2,}) (?:is|has|can't|cannot|gets|ko)\b", part)
+        if a_name and (a_name[1].lower() in NOT_A_NAME or a_name[1].lower() in KIND):
+            a_name = None
+        owner = "?"
+        if re.search(r"\b(?:was|were|used to|as an?)\b", part, re.IGNORECASE):
+            pass  # "he was allergic as a baby"
+        elif first and not kinds and not a_name:
+            owner = who.ME
+        elif not first and len(kinds) == 1 and not a_name:
+            word = re.search(rf"(?:\b({OF_AGE}) )?(?<![\w\u0900-\u097f])({'|'.join(w for w in KIND if KIND[w] in kinds)})(?![\w\u0900-\u097f])", part.lower())
+            owner = " ".join(w for w in word.groups() if w) if word else "?"
+        elif a_name and not first and not kinds:
+            owner = a_name[1]
+        elif not first and not kinds and re.search(r"\b(?:he|she|him|her)\b", part, re.IGNORECASE):
+            somebody = {w for t in [*(typed or []), text] for w in re.findall(r"[a-z\u0900-\u097f]+", NOT_PEOPLE.sub(" ", t.lower())) if w in KIND}
+            owner = somebody.pop() if len(somebody) == 1 else "?"
+        for food in foods:
+            found.setdefault(food, set()).add(owner)
+    sure = {food: next(iter(names)) for food, names in found.items() if len(names) == 1 and "?" not in names}
+    if any(name != who.ME for name in sure.values()) and re.search(r"\b(?:me|i|myself|main) (?:and|&|\+|aur|or)\b", text, re.IGNORECASE):
+        return {food: name for food, name in sure.items() if name == who.ME}
+    if any(name != who.ME for name in sure.values()) and MAYBE_BOTH.search(" , ".join(p for p in parts if not arguments.allergies(p) or _kinds(p))):
+        return {food: name for food, name in sure.items() if name == who.ME}
+    return sure
+
+
+def sort_by_words(text: str, heard: who.People, typed: list[str] | None = None) -> who.People:
+    """The AI's list, corrected where the words are clear about who has the allergy."""
+    result = {name: list(foods) for name, foods in heard.items()}
+    for food, owner in whose(text, typed).items():
+        has_it = [n for n in result if food in result[n]]
+        if not has_it:
+            continue
+        others_ = [n for n in has_it if n != who.ME]
+        if owner == who.ME and who.ME not in has_it:
+            result.setdefault(who.ME, []).append(food)
+            for n in others_:
+                result[n].remove(food)
+        elif owner != who.ME and who.ME in has_it:
+            result[who.ME].remove(food)
+            if not others_:
+                result.setdefault(owner, []).append(food)
+    return {name: foods for name, foods in result.items() if foods}
+
+
 def _surely(text: str, saved: who.People) -> set[str]:
     """Those the message names so clearly that we don't have to ask: "Ravi", "my younger daughter", or
     "my wife" if we remember one. Not "my friend", and not "my daughter" if we remember two."""
@@ -133,28 +193,64 @@ def sort_out(text: str, saved: who.People, blocked: set[str]) -> tuple[who.Peopl
     return {n: f for n, f in left.items() if n in sure}, {n: f for n, f in left.items() if n in meant - sure}
 
 
+KEEP = re.compile(
+    r"\b(?:consider|include|remember|keep|avoid|careful|serious\w*|severe\w*|die|dies|dead|kill\w*|danger\w*|sick|still|must|important|always|of course|definitely|same|has it|allergic"
+    r"|dhyan|yaad|zaroor|yes|yeah|yep|haan|sure)\b|हाँ|हां|ध्यान|ज़रूर|जरूर", re.IGNORECASE,
+)
+# "Don't forget them", "never ignore that", "don't leave them out": the "don't" is about forgetting.
+DONT_DROP = re.compile(r"\b(?:don't|dont|do not|never|not to|mat|didn't|can't|cannot) (?:\w+ )?(?:forget|ignore|skip|drop|remove|miss|leave|worry|bhool\w*)\b|\bbhool\w* mat\b|\bmat bhool\w*", re.IGNORECASE)
+NOT_NEEDED = re.compile(
+    r"\b(?:no need|not (?:this time|needed|today|now|necessary|required|the same|for (?:them|him|her)|relevant|coming|eating|with (?:us|me))|zaroorat nahi|zarurat nahi|rehne do|mat karo)\b"
+    r"|\b(?:different|another|new|other) (?:friend|person|people|guests?|group|one)\b|\bsomeone else\b|\b(?:ignore|skip|forget|drop|remove) (?:them|it|that|those|this|all|his|her|their)\b"
+    r"|\b(?:don't|dont|do not) (?:consider|avoid|need|use|include|leave out)\b|\b(?:isn't|aren't|not) (?:coming|eating|joining)\b|ज़रूरत नहीं|रहने दो", re.IGNORECASE,
+)
+NO = re.compile(r"^\W*(?:no|nope|nah|nahi|nahin|नहीं|मत)(?!\w)[\s,.!;।]*", re.IGNORECASE)
+AFTER_NO = re.compile(
+    r"\W*(?:(?:thanks|thank|you|please|pls|ji|need|it's|its|it|is|fine|ok|okay|they|he|she|that's|all|chahiye|karo|not|this|time|no|nope|nah|nahi|bhai|yaar|don't|for|today)\b\W*)*"
+    r"(?:(?:just |now |go ahead and |then |i want |i'd like |let's )*(?:show|get|give|order|add|find|search|bring|make|continue|go|proceed|i want|i'd like|dikhao|mangao|lao)\b.*)?", re.IGNORECASE | re.DOTALL,
+)
+
+
+def _refuses(plain: str) -> bool:
+    """Only a plain "no" or a clear reason drops an allergy. "No! he'll die" keeps it, and so does
+    everything that we don't understand."""
+    if DONT_DROP.search(plain):
+        return False
+    if NOT_NEEDED.search(plain):
+        return not re.search(r"\b(?:yes|yeah|haan|die|danger\w*|careful|serious\w*)\b", plain)
+    return bool((no := NO.match(plain)) and not KEEP.search(plain) and AFTER_NO.fullmatch(plain[no.end() :]))
+
+
 def answered(text: str, asked: who.People) -> who.People:
     """Whose allergies count this time. If the answer isn't clear, everyone's do: that only hides food."""
     plain = text.lower().replace("’", "'")
     named = _named(plain, asked)
     rest = {name: foods for name, foods in asked.items() if name not in named}
-    if UNSURE.search(plain):
+    if UNSURE.search(plain) or DONT_DROP.search(plain):
         return asked
+    if re.search(r"\b(?:different|another|new|other) (?:friend|person|people|guests?|group|one)\b", plain) and _refuses(plain):
+        return rest
     if named:
         if EXCEPT.search(plain):
             return rest
         if ONLY.search(plain) or len(plain.split()) <= 3 and not consent.refuses(plain):
             return {name: foods for name, foods in asked.items() if name in named}
-        return rest if CLEAR_NO.search(plain) or re.search(r"\bnot\b", plain) else asked
+        words = "|".join(re.escape(w) for w in sorted({*(n.lower() for n in named), *KIND}, key=len, reverse=True))
+        about = NO.sub("", re.sub(rf"(?<!\w)(?:my |the )?(?:{words})(?:'?s)?(?!\w)", "them", plain))
+        if DONT_DROP.search(plain) or KEEP.search(about):
+            return asked
+        return rest if _refuses(about) or _refuses(plain) or re.search(r"\bnot them\b", about) else asked
     # They read the names of the allergies in our question, so "only peanut" is an answer too.
     if foods := arguments.named(plain) & who.said(asked):
-        no = consent.refuses(plain) or CLEAR_NO.search(plain)
+        if DONT_DROP.search(plain):
+            return asked
+        no = consent.refuses(plain)
         if EXCEPT.search(plain):
             return _without(asked, foods)
         if ONLY.search(plain) or len(plain.split()) <= 3 and not no:
             return _without(asked, who.said(asked) - foods)
         return asked  # "no peanuts" may mean both
-    return {} if CLEAR_NO.search(plain) else asked
+    return {} if _refuses(plain) else asked
 
 
 def _without(known: who.People, foods: set[str]) -> who.People:

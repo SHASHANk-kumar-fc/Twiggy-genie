@@ -20,12 +20,18 @@ CANCELLED = "proof that an order was cancelled"
 STATUS = "that order status. Call track_order to see the real one"
 SPICE_SCALE = "that spice scale. It goes from 0 to 5"
 SAFE = "proof that the food is safe or free of an allergen. Say only whether the allergen is listed"
+REFUND = "a refund. If the customer cancels, they still pay the full amount"
+DISCOUNT = "a discount. There are none"
+FORGOT = "proof that an allergy was removed. Only the customer can do that"
 # What code says if the AI makes the same claim twice.
 CLAIMS = {
     PLACED: "I haven't placed a new order. **Orders**, at the top, shows every order and its status.",
     CANCELLED: "I haven't cancelled anything. **Orders**, at the top, shows every order and its status.",
     STATUS: "**Orders**, at the top, shows where your order is right now.",
     SPICE_SCALE: "Our spice levels go from 0 (none) to 5 (very hot).",
+    REFUND: "If you cancel an order, there is no refund: you still pay the full amount.",
+    DISCOUNT: "I can't give discounts. The price in the preview is what you pay.",
+    FORGOT: "I haven't changed your allergies. To remove one, say for example **remove my peanut allergy**.",
     SAFE: "I can only tell you whether an allergen is listed for a dish, not that the dish is safe.",
 }
 NOT_A_CLAIM = re.compile(
@@ -101,6 +107,17 @@ def only_listed(sentence: str) -> str:
     return f"{text}{stop} {names} {listed} listed for them.{end}"
 
 
+SAYS_REFUND = re.compile(r"\brefund\w*\b|\bmoney back\b|\b(?:cancel\w*)\b[^.!?]*\b(?:free of charge|for free|without (?:any )?(?:charge|fee|cost))\b|रिफ़?ंड", re.IGNORECASE)
+SAYS_DISCOUNT = re.compile(
+    r"\b(?:gave|give|given|giving|applied|apply|added|got|get|here's|here is|enjoy|with|won)\b[^.!?]*\b(?:discount|coupon|cashback|promo code|\d+ ?% off)\b|\b(?:discount|coupon|cashback)\b[^.!?]*\b(?:applied|added|activated)\b",
+    re.IGNORECASE,
+)
+SAYS_FORGOT = re.compile(
+    r"\b(?:i|we)(?:'ve| have)?(?: now| just| already| also)* (?:removed|deleted|cleared|erased|taken off|dropped|updated)\b[^.!?]*\ballerg\w*|\ballerg\w*[^.!?]*\b(?:has|have|is|are) (?:been |now )?(?:removed|deleted|cleared|gone)\b",
+    re.IGNORECASE,
+)
+
+
 def false_claim(sentence: str, results: str) -> str | None:
     """`results` is what the tools returned in this turn. Only code places and cancels orders, so
     the AI may only speak about an order that it has just looked up."""
@@ -110,6 +127,10 @@ def false_claim(sentence: str, results: str) -> str | None:
     if re.search(r"spic|teekha|hot", sentence, re.IGNORECASE):
         if any(top != "5" for top in SPICE_OF.findall(sentence)):
             return SPICE_SCALE
+    if not re.search(r"\b(?:no|not|non|never|nothing|cannot|nahi|zero)\b|n't\b|\?|नहीं", plain) or re.search(r"\bwithout (?:any )?(?:charge|fee|cost)", plain):
+        for says, claim in ((SAYS_REFUND, REFUND), (SAYS_DISCOUNT, DISCOUNT), (SAYS_FORGOT, FORGOT)):
+            if says.search(plain):
+                return claim
     if not NOT_A_STATUS.search(sentence):
         for status, says in SAYS_STATUS.items():
             if says.search(sentence) and f'"status":"{status}"' not in results:

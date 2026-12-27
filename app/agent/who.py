@@ -95,7 +95,7 @@ def guests(known: People) -> set[str]:
 
 
 def said(known: People) -> set[str]:
-    return {food for foods in known.values() for food in foods}
+    return {food for foods in known.values() for food in foods or []}
 
 
 def is_missing(text: str, heard: set[str], known: People) -> bool:
@@ -109,10 +109,11 @@ def as_fact(known: People) -> str:
 
 
 def with_names(known: People, lang: int, between: str = ", ") -> str:
-    return between.join(f"**{phrases.foods(foods, lang)}** ({name})" for name, foods in known.items() if foods)
+    you = phrases.say("you", lang)
+    return between.join(f"**{phrases.foods(foods, lang)}** ({you if name == ME else name})" for name, foods in known.items() if foods)
 
 
-def understood(saved: set[str], new: People, lang: int) -> str:
+def understood(saved: set[str], new: People, lang: int, unclear: bool = False) -> str:
     """Says whose allergy we think it is, so that the customer can see a mistake."""
     lines = [phrases.say("saved", lang, foods=phrases.foods(saved, lang))] if saved else []
     all_new = saved | {food for name, foods in new.items() if name != ME for food in foods}
@@ -125,4 +126,6 @@ def understood(saved: set[str], new: People, lang: int) -> str:
         lines.append(phrases.say("avoiding", lang, foods=", ".join(theirs)))
     if unknown:  # never say that we avoid something we can't see
         lines.append(phrases.say("cannot", lang, foods=phrases.foods(unknown, lang)))
+    if unclear and all_new & rules.TRACKED:
+        lines.append(phrases.say("only today?", lang))
     return " ".join([*lines, phrases.say("wrong", lang)]) if lines else ""

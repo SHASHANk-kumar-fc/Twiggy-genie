@@ -85,7 +85,9 @@ def test_two_dosas_over_the_limit_are_not_offered(genie, new_user):  # noqa: F81
 def test_chicken_is_still_there_after_a_veg_search(genie, new_user):  # noqa: F811
     user = new_user(diet="nonveg")
     genie(user, "show a veg dinner", [("search_restaurants", {"diet": "veg", "food_type": "meal"})], "Here.")
-    assert user("search_restaurants", query="butter chicken")["dishes_found"] > 0
+    assert user("search_restaurants", query="butter chicken")["dishes_found"] == 0  # veg until they say otherwise
+    turn = genie(user, "show me butter chicken", [("search_restaurants", {"query": "butter chicken"})], "Here.")
+    assert "options" in turn.types
 
 
 @pytest.mark.parametrize(("text", "yes"), [

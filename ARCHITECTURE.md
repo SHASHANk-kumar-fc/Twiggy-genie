@@ -57,20 +57,24 @@ erDiagram
   safe: every food in it is blocked for everyone until the chat ends. It only decides what is kept: the entry
   "me". If it leaves out an allergy that the words mention, code asks it once more, and what is then still
   unclear counts as the customer's own. The AI also mixes up "I'm allergic to peanuts" and "no peanuts today", so
-  an allergy is only saved if the words say that it is one (`unsure.py`). "I hate peanuts" is left out until the
-  chat ends. If it could be either ("I can't eat peanuts"), we leave it out and ask once: "Is peanut an allergy?"
-  With a preview open we only mention it, because there "yes" places the order. Genie always says whose allergy it understood. While the AI works, the
+  code reads the words too (`unsure.py`). "I hate peanuts" is left out until the chat ends. If it could be either
+  ("I can't eat peanuts"), it is saved, because forgetting an allergy is worse than keeping one too many, and Genie
+  says how to undo it: "just today". The AI also mixes up "me" and "my friend", so where the words are clear
+  about who has it, code corrects that (`others.whose`). Otherwise the AI's answer stands. Genie always says whose allergy it understood. While the AI works, the
   screen says what is left out, and for whom. An earlier version guessed the owner with word patterns, and lost a customer's own allergy at "same for
   me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button. A new chat takes nothing over, because "my friend" may
   be somebody else by then. But
   we do remember it, under the name that the customer used ("Ravi", "younger daughter"). When a later order names
   somebody so clearly, theirs count at once. If it isn't clear who is meant ("my friend", "for two", a name we
-  don't know), code lists the allergies and asks: "Should I consider them for this order?" An unclear answer leaves
-  them out. That question comes before the AI, and its "yes" can never place an order. The
+  don't know), code lists the allergies and asks: "Should I consider them for this order?" Only a plain "no" or
+  a reason ("a different friend") sets them aside, for this time only. Any other answer keeps them. That question comes before the AI, and its "yes" can never place an order. The
   profile page lists what we remember about other people, with a Forget button.
   Another assistant sends one list, so there every allergy stays. Only the
-  user can remove an allergy, in the cart on the website. An AI gets no tool for that, or it could be
-  talked into it. Everyone who uses Claude has a website account, because their token comes from there.
+  user can remove an allergy: in the cart on the website, or with "remove my peanut allergy" and a yes, which
+  code reads (`forget.py`). The same allergy of somebody else stays. An AI gets no tool for that, or it could be
+  talked into it. A diet said in a chat ("I'm vegetarian", "veg today") is read by code too (`diet.py`) and
+  lasts until the chat ends. Asking for chicken ends "veg today", but not "I'm vegetarian". Every chat sets its own
+  limits again before anything is shown or ordered, so a second tab is no way around them. Everyone who uses Claude has a website account, because their token comes from there.
 - A **chat** remembers which preview it showed.
 
 ## How an order is placed

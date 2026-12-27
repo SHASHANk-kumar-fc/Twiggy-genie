@@ -165,6 +165,18 @@ def may_add(
     )
 
 
+ASKS = re.compile(r"^\W*(?:is|are|was|does|do|did|has|have|how|what|which|why|when|where|who|kya|kitn\w*|kaisa|kaisi)\b|\?\W*$|\bhai kya\b", re.IGNORECASE)
+CHANGES = re.compile(
+    r"\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|do|teen|double|another|more|extra|add|make|change|increase|reduce|less|fewer|remove|order|get|give|want|same|again|swap|replace|instead|for us|people|bana|kar|karo|aur)\b",
+    re.IGNORECASE,
+)
+
+
+def only_asks(text: str) -> bool:
+    """"Is it spicy?" asks, and "can you make it two?" wants a change."""
+    return bool(ASKS.search(text)) and not CHANGES.search(re.sub(r"^\W*(?:do|does) ", "", text, flags=re.IGNORECASE))
+
+
 def dish_to_replace(text: str, cart: list[tuple[str, str]]) -> str | None:
     """For "swap the paneer for something less spicy": which dish in the cart goes out?"""
     if not SWAPS.search(text):

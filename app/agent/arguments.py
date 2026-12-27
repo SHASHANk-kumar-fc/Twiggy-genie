@@ -12,7 +12,7 @@ from app.services.food_search import understand
 SMALLEST_LIMIT = 30  # "under 2" is not a price in rupees
 FOR_EACH = re.compile(r"(?<!not )\b(each|per (dish|plate|item|person)|apiece|ek ka)\b", re.IGNORECASE)
 CORRECTED = re.compile(
-    r"\b(?:sorry|i mean|i meant|actually|no wait|make (?:it|that)|rather|correction|nahi)\b"
+    r"(?<=\d)(?: ?(?:\.\.+|…|;|-|rs|rupees))? ?no\b ?(?:rs\.? ?|₹ ?)?(\d{3,6})\b(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|instead))|\b(?:sorry|i mean|i meant|actually|no wait|make (?:it|that)|rather|correction|nahi)\b"
     r"(?: (?:no|i mean|i meant|make it|under|max|it's|wait))* ?(?:rs\.? ?|₹ ?)?(\d{3,6})\b"
     r"(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|is|total|instead))"
 )
@@ -35,7 +35,7 @@ def order_limit(text: str) -> int:
     limit = understand(" , ".join(p for p in parts if not PAST.search(p))).max_price
     # "Under 300, sorry I meant 500". Below 100 it is a quantity: "make it 40 please".
     if limit and (corrected := CORRECTED.findall(text.lower().replace(",", ""))):
-        limit = int(corrected[-1])
+        limit = int(next(n for n in corrected[-1] if n))
     return limit if limit >= SMALLEST_LIMIT and not FOR_EACH.search(text) else 0
 
 
@@ -89,8 +89,20 @@ NOT_TODAY = re.compile(
     rf"\b(?:{CANT_EAT}|(?:shouldn't|should not|not supposed to) (?:eat|have)) (?:any |the )?{FOOD_LIST} {NOW}\b"
     rf"|\b{NOW},? (?:i|we) (?:{CANT_EAT}) (?:any |the )?{FOOD_LIST}"
 )
+MY_BODY = r"(?:me|us|him|her|them|my (?:\w+ )?\w+)"
+HURTS = re.compile(
+    rf"(?<!don't )(?<!never )(?<!doesn't )\b(?:get|gets|got|feel|feels|fall|falls|become) (?:very |really |so |badly )?(?:sick|ill|itchy|unwell|hives|(?:a |an )?(?:rash|reaction)|swollen|breathless) (?:from|with|after|if|when|by)(?: i| he| she| they)?(?: eating| eat| eats| having| have| has)? {FOOD_LIST}"
+    rf"|{FOOD_LIST} (?:is|are) (?:very |really |so |extremely )?(?:dangerous|poison\w*|bad|harmful|unsafe|deadly|fatal|toxic|risky|not safe) (?:for|to) {MY_BODY}"
+    rf"|{FOOD_LIST} (?:always )?(?:upsets?|triggers?|hurts?|poisons?) {MY_BODY}"
+    rf"|{FOOD_LIST} (?:don't|doesn't|do not|does not|never) (?:suit|agree with) {MY_BODY}"
+    rf"|\b(?:doctor|doc|dietician|dietitian|medical\w*)\b[^.!?]{{0,40}}?\b(?:no|avoid|without|stay away from|not (?:to )?(?:eat|have)|banned|forbade|forbidden|stop(?:ped)?(?: eating)?) (?:any |all )?{FOOD_LIST}"
+    rf"|\bsensitive to {FOOD_LIST}|\b(?:have|has|need|needs) to (?:avoid|stay away from) {FOOD_LIST}|\bmust (?:avoid|stay away from) {FOOD_LIST}"
+    rf"|\b(?:ate|eat|eating|had) {FOOD_LIST}[^.!?]{{0,30}}\b(?:hospital|hives|rash|swell\w*|sick|ill|vomit\w*|ambulance)\b"
+    rf"|\b(?:hives|rash|hospital|swell(?:ing)?(?: up)?)\b[^.!?]{{0,12}} (?:with|from|after|because of|due to) {FOOD_LIST}"
+    rf"|{FOOD_LIST} (?:khane )?(?:se|khaane se|khake) (?:\w+ )?(?:tabiyat|bimar|beemar|khujli|ulti|dikkat|pareshani|problem)"
+)
 A_FOOD = re.compile(rf"\b{FOOD}\b|{IN_HINDI}")
-NEGATIVE = re.compile(r"\b(?:no(?! more than)|not|never|none|without|avoid|nahi|nahin|mat|bina|hate|minus|stay away|quit|quitting|gave up|giving up|cut out)\b|n't\b|नहीं|मत|बिना")
+NEGATIVE = re.compile(r"\b(?:no(?! more than)|not|never|none|without|avoid|nahi|nahin|mat|bina|hate|minus|stay away|quit|quitting|gave up|giving up|cut out|away|dead|die|hospital|sick|ill|hives|problem|issue)\b|n't\b|नहीं|मत|बिना")
 # "No egg fried rice" is a dish, not an allergy.
 IS_A_DISH = (
     r"\s*(?:fried|rice|biryani|curry|roll|masala|dosa|noodles?|chikki|bhurji|shakes?|omelette|sandwich|soup"
@@ -131,6 +143,11 @@ def named(text: str) -> set[str]:
     after Remove, "get me egg fried rice" is no new allergy. "Egg makes me ill" may be."""
     text = ASKED_FOR.sub(" ", _plain(text))
     return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
+
+
+def hurts(text: str) -> set[str]:
+    """"I get sick from peanuts", "eggs are dangerous for me", "the doctor said no milk"."""
+    return {food for m in HURTS.finditer(_plain(text)) for food in _in_list(next(g for g in m.groups() if g))}
 
 
 def only_today(text: str) -> set[str]:
@@ -230,6 +247,7 @@ def allergies(text: str) -> set[str]:
     if re.search(ALLERGIC, text):
         for food in re.findall(r"(\S+) (?:se|से) (?:hai|है)", text):
             found |= _foods(food)[0]
+    found |= hurts(text)
     # "I'm allergic, no peanuts please".
     if not found and re.search(ALLERGIC, NOT_ALLERGIC.sub(" ", text)):
         found = avoided(text)

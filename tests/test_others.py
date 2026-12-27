@@ -121,7 +121,7 @@ def test_also_asked_when_the_message_tells_another_allergy(genie, told, answers)
 
 def test_a_new_allergy_of_the_same_friend_does_not_hide_the_old_one(genie, told):  # noqa: F811
     turn = genie(told, "dosa for my friend, she can't have eggs", people=[person("friend", "egg")])
-    assert "leaving out **egg** (friend) in this chat only" in turn.text and "**peanut** (friend)\n\nShould I consider" in turn.text
+    assert "avoiding **egg** (friend)" in turn.text and "**peanut** (friend)\n\nShould I consider" in turn.text
     genie(told, "yes", "What kind?", people=[person("friend", "egg")])
     assert blocked(told) == ["egg", "peanut"]
 
@@ -149,7 +149,7 @@ def test_the_answer_may_say_more(genie, told):  # noqa: F811
     genie(told, "dinner for my friend under 500")
     genie(told, "no, he is allergic to eggs, and keep it under 400", [("search_restaurants", {})], "Here.", people=[person("friend", "egg")])
     cart = told("view_cart")
-    assert cart["extra_allergens"] == ["egg"] and cart["max_total"] == 400
+    assert cart["extra_allergens"] == ["egg", "peanut"] and cart["max_total"] == 400
 
 
 @pytest.mark.parametrize(("answer", "count"), [

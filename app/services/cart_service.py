@@ -158,9 +158,16 @@ def set_chat_foods(cart: Cart, foods: set[str]) -> None:
     cart.avoid = sorted(foods) or None
 
 
+def set_chat_diets(cart: Cart, diets: set[str], ended: bool = False) -> None:
+    """The diet said in this chat. It is set again in every turn, so it lasts as long as the chat does."""
+    if diets or ended:
+        cart.diets = sorted(diets)
+        cart.limits_set_at = cart.limits_set_at or now()
+
+
 def remove_allergy(db: Session, user: User, name: str) -> CartOut:
-    """The Remove button on the website, and the only way to unblock a food in a chat. "Peanuts are
-    fine" can mean "for me, not for my daughter", so words never unblock anything."""
+    """The Remove button on the website. In a chat, only "remove my peanut allergy" and a yes do the same, see
+    agent/forget.py. "Peanuts are fine" can mean "for me, not for my daughter", so it unblocks nothing."""
     cart = lock_cart(db, user)
     cart.allergens = [a for a in cart.allergens if a != name]
     cart.avoid = [a for a in cart.avoid or [] if a != name] or None

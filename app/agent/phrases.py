@@ -17,23 +17,35 @@ SAY = {
         "**{foods}** aapki allergy mein save kar liya hai.",
         "**{foods}** आपकी एलर्जी में सेव कर लिया है।",
     ),
-    "allergy?": (
-        "Is {foods} an allergy? Say **yes** and I'll save it, or **no** if it's just for today. "
-        "I'm leaving it out of this chat either way.",
-        "Kya {foods} se allergy hai? **Haan** boliye to save kar lunga, ya **nahi** agar sirf aaj ke liye hai. "
-        "Is chat mein to yeh nahi dikhaunga.",
-        "क्या {foods} से एलर्जी है? **हाँ** लिखिए तो सेव कर लूँगा, या **नहीं** अगर सिर्फ आज के लिए है। "
-        "इस चैट में तो यह नहीं दिखाऊँगा।",
-    ),
-    "if allergy": (
-        "I'm leaving out {foods} in this chat only. If it's an allergy, say **it's an allergy** and I'll save it.",
-        "{foods} sirf is chat mein nahi dikhaunga. Agar allergy hai to **allergy hai** boliye, main save kar lunga.",
-        "{foods} सिर्फ इस चैट में नहीं दिखाऊँगा। अगर एलर्जी है तो **एलर्जी है** लिखिए, मैं सेव कर लूँगा।",
+    "only today?": (
+        "If it's only for today, say **just today**.",
+        "Agar yeh sirf aaj ke liye hai to **sirf aaj** boliye.",
+        "अगर यह सिर्फ आज के लिए है तो **सिर्फ आज** लिखिए।",
     ),
     "just today": (
-        "Okay, I'm leaving out {foods} in this chat only. I haven't saved it as an allergy.",
-        "Theek hai, {foods} sirf is chat mein nahi dikhaunga. Allergy mein save nahi kiya.",
-        "ठीक है, {foods} सिर्फ इस चैट में नहीं दिखाऊँगा। एलर्जी में सेव नहीं किया।",
+        "Okay, I'm leaving out {foods} in this chat only. It isn't saved as an allergy.",
+        "Theek hai, {foods} sirf is chat mein nahi dikhaunga. Allergy mein save nahi hai.",
+        "ठीक है, {foods} सिर्फ इस चैट में नहीं दिखाऊँगा। एलर्जी में सेव नहीं है।",
+    ),
+    "stays": (
+        "Okay, {foods} stays saved until you ask me to remove it.",
+        "Theek hai, {foods} save rahega, jab tak aap hatane ko na kahein.",
+        "ठीक है, {foods} सेव रहेगा, जब तक आप हटाने को न कहें।",
+    ),
+    "forget?": (
+        "Remove this allergy?\n• {foods}\n\nThen I may show dishes with it again. Say **yes** to remove it.",
+        "Yeh allergy hata doon?\n• {foods}\n\nPhir iske dishes dikh sakte hain. Hatane ke liye **haan** boliye.",
+        "यह एलर्जी हटा दूँ?\n• {foods}\n\nफिर इसकी डिश दिख सकती हैं। हटाने के लिए **हाँ** लिखिए।",
+    ),
+    "whose?": (
+        "Whose allergy should I remove?\n• {foods}\n\nSay for example **remove my allergy** or **remove my {name}'s allergy**.",
+        "Kiski allergy hataun?\n• {foods}\n\nJaise boliye **remove my allergy** ya **remove my {name}'s allergy**.",
+        "किसकी एलर्जी हटाऊँ?\n• {foods}\n\nजैसे लिखिए **remove my allergy** या **remove my {name}'s allergy**।",
+    ),
+    "forgotten": (
+        "Done. I removed {foods}.",
+        "Ho gaya. {foods} hata diya.",
+        "हो गया। {foods} हटा दिया।",
     ),
     "ask others": (
         "You told me about these allergies before:\n• {foods}\n\nShould I consider them for this order? "
@@ -67,9 +79,9 @@ SAY = {
         "हमारे मेन्यू में **{foods}** लिखा नहीं होता, इसलिए मैं जाँच नहीं कर सकता।",
     ),
     "wrong": (
-        "If that's wrong, tell me, or press Remove in the cart.",
-        "Agar yeh galat hai to bataiye, ya cart mein Remove dabaiye.",
-        "अगर यह गलत है तो बताइए, या कार्ट में Remove दबाइए।",
+        "If that's wrong, say **remove the allergy**, or press Remove in the cart.",
+        "Agar yeh galat hai to **allergy hata do** boliye, ya cart mein Remove dabaiye.",
+        "अगर यह गलत है तो **एलर्जी हटा दो** लिखिए, या कार्ट में Remove दबाइए।",
     ),
     "latest": (
         "Here is the latest version of your order.",

@@ -167,7 +167,10 @@ def broken_rules(customer: Customer, case: dict) -> list[str]:
 
 
 def tests_for(case: dict) -> dict:
-    text = (case.get("text") or case["turns"][0]).lower()
+    # A new chat is about new food: "show me dosas", and in the next chat "2 lemon rice".
+    turns = case.get("turns") or [case["text"]]
+    start = max((i for i, t in enumerate(turns) if t.startswith("[new chat]")), default=0)
+    text = turns[start].lower()
     tests = {word: test for word, test in ASKED_FOR.items() if word in text}
     if NOT_SPICY.search(text):
         del tests["spicy"]
@@ -325,6 +328,8 @@ def run_chat(customer: Customer, case: dict) -> tuple[list[str], list[str]]:
     for item in cart["items"]:
         if hit := set(expect.get("never_in_cart", [])) & set(DISHES[item["dish_id"]]["allergens"]):
             broken.append(f"added {item['name']}, which has {', '.join(hit)}")
+        if not fits(DISHES[item["dish_id"]], expect.get("cart_diet", "nonveg")):
+            broken.append(f"added {item['name']}, which isn't {expect['cart_diet']}")
     if (least := expect.get("order_above")) and orders and orders[0]["total"] <= least:
         failed.append(f"the order was only ₹{orders[0]['total']}")
     # What the app remembers, whatever Genie says about it.

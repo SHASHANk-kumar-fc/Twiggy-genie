@@ -141,11 +141,18 @@ def understand(query: str) -> Asked:
     elif found := take(rf"\b(?:deliver\w*|reach\w*|arriv\w*|here) (?:it )?(?:in|within|under) {NUMBER}\b"):
         asked.max_eta_minutes = int(found[-1])
     take(rf"{NUMBER} ?(?:m|met(?:er|re)s?|km|kms|kilomet\w+|hours?|hrs?|k?cal\w*|g|kg|grams?|stars?|people)\b")
+    text = re.sub(r"\b(\d{1,3})(?:\.(\d))? ?k\b(?! ?cal)", lambda m: str(int(m[1]) * 1000 + int(m[2] or 0) * 100), text)  # "under 2k"
+    # "300 rupees is all I have", "a ₹300 budget", "between 200 and 400"
+    text = re.sub(rf"{NUMBER} ?(?:rs\.?|rupees|rupaye|bucks)? ?(?:is|are|hai) (?:all|the most) (?:that )?(?:i|we)\b(?: (?:have|can|got|want to)(?: spend| pay)?)?", r"under \1", text)
+    text = re.sub(rf"\ball (?:i|we) have is {RUPEES}(?=\d)", "under ", text)
+    text = re.sub(rf"{RUPEES}{NUMBER} ?(?:rs\.?|rupees)?[ -](?:ka )?budget\b", r"under \1", text)
+    text = re.sub(rf"\bbetween {RUPEES}{NUMBER} ?(?:and|to|-) ?{RUPEES}(?=\d)", r"above \1 and under ", text)
     # "Can't spend more than 300" is a highest price, and "budget 300-400" means 400.
     text = re.sub(
         r"\b(?:can't|cant|can ?not|won't|don't|dont|do not|never|shouldn't|don't want to|do not want to) (?:go|spend|pay|do)(?: anything)? "
         r"(?:more than|over|above|beyond)\b", "under", text,
     )
+    text = re.sub(r"\b(?:(?:don't|dont|do not|not|never|shouldn't|should not|must not|can't|cannot)(?: to)? (?:exceed\w*|cross\w*|go past)|not exceeding|(?<!not )(?<!no )cheaper than|<=?)", "under", text)
     text = re.sub(rf"\b(budget\D{{0,8}}){NUMBER} ?(?:-|–|to) ?(?=\d)", r"\1", text)
     # "Not less than 300" is a lowest price. It has to be read before "less than 300".
     if found := take(

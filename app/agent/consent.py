@@ -48,6 +48,10 @@ def is_clear_yes(text: str) -> bool:
         return False
     if not words or any(w not in YES | HARMLESS for w in words):
         return False
+    if words[-1] == "and":  # still typing
+        return False
+    if "confirmed" in words and {"order", "you"} & set(words) and not {*words} & (YES - {"confirmed"}):
+        return False  # "order confirmed", "thanks, you confirmed my order" tell us something
     if sum(w in ("ha", "haa") for w in words) > 1:  # "ha ha" is laughter; one "ha" is a yes
         return False
     if is_explicit(text):
@@ -61,7 +65,7 @@ def is_explicit(text: str) -> bool:
     """'confirm' or 'place the order' is clear even some messages later.
     A bare 'yes' only counts right after we asked."""
     words = set(_words(text))
-    return bool(words & {"confirm", "confirmed"}) or {"place", "order"} <= words
+    return "confirm" in words or words <= HARMLESS | YES and "confirmed" in words and not words & {"order", "you"} or {"place", "order"} <= words
 
 
 def may_confirm_later(text: str, last_reply: str) -> bool:
