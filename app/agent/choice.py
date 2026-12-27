@@ -215,8 +215,8 @@ STARTS_NEW = re.compile(r"\b(?:replace|swap|instead|empty|clear|start over|new (
 AGREES = re.compile(r"\W*(?:yes|yeah|yep|ok|okay|sure|haan|ha|ji|हाँ|हां)\b", re.IGNORECASE)
 # Every restaurant's name ends in a number: "dosa from Grill Co 43" isn't 43 dosas.
 NOT_AN_AMOUNT = re.compile(
-    r"\b(?:express|point|junction|kitchen|cafe|co|house|darbar|corner|hub|flat|sector|budget is)\s+\d{1,4}\b|"
-    r"(?:\b(?:under|below|within|above|over|budget|number|option|dish|no\.)\s*(?:of\s*)?(?:₹|rs\.?)?\s*|₹\s*|\brs\.?\s*|#)\d[\d,]*|\d[\d,]*\s*(?:min\w*|hours?|hrs?|years?|rupees|rs\b|bucks|%|st\b|nd\b|rd\b|th\b|km\b|types?\b|kinds?\b)",
+    r"\b(?:express|point|junction|kitchen|cafe|co|house|darbar|corner|hub|flat|sector|budget is|rated|rating|level)\s+\d{1,4}(?:\.\d+)?\b|"
+    r"(?:\b(?:under|below|within|above|over|budget|number|option|dish|no\.)\s*(?:of\s*)?(?:₹|rs\.?)?\s*|₹\s*|\brs\.?\s*|#)\d[\d,]*(?:\.\d+)?|\d[\d,]*\s*(?:min\w*|hours?|hrs?|years?|rupees|rs\b|bucks|%|st\b|nd\b|rd\b|th\b|km\b|types?\b|kinds?\b)",
     re.IGNORECASE)
 WORTH = {"one": 1, "ek": 1, "eleven": 11, "twelve": 12, "dozen": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "couple": 2, "pair": 2,
          "chhe": 6, "che": 6, "saat": 7, "aath": 8, "nau": 9, "das": 10, "bees": 20, "pachees": 25, "tees": 30, "chalis": 40, "chaalis": 40, "pachas": 50, "pachaas": 50,
@@ -300,6 +300,22 @@ def asks_for_every_dish(text: str) -> bool:
     return bool(EVERY_DISH.fullmatch(text))
 
 
+LATER = re.compile(
+    r"\b(?:schedule|pre-?order|book|deliver|order|send|bring|need|want)\b[^.!?]*\b(?:tomorrow|next (?:day|week|month)|day after|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\bschedule\b|\bkal (?:ke liye|bhej\w*|chahiye)", re.IGNORECASE)
+
+
+def spice_said(text: str) -> tuple[int, int] | None:
+    """"Zero spice", "level 5": the search only knows mild and spicy, which are 0 to 2 and 4 to 5."""
+    text = text.lower().replace("’", "'")
+    if re.search(r"\b(?:don't|do not|nothing|not|never|no)\b[^.,;]*\bwithout (?:any )?spice\b", text):
+        return 1, 5
+    if re.search(r"\b(?:zero|no|0|without(?: any)?) (?:spice|spiciness|mirchi|masala)\b|\bnot (?:spicy|hot) at all\b|\bmirchi bilkul (?:nahi|mat)\b|\bbilkul (?:teekha|mirchi) (?:nahi|mat)\b", text):
+        return 0, 0
+    if found := re.search(r"\b(?:spice|spicy|spiciness)?\s*level (?:of )?([0-5])\b", text):
+        return int(found[1]), int(found[1])
+    return (5, 5) if re.search(r"\b(?:max|maximum|extreme|full) (?:spice|spicy|teekha)\b", text) else None
+
+
 RATED = re.compile(
     r"\b(?:rat(?:ed|ing|ings)|stars?)\b(?: (?:is|of|above|over|at least|more than|minimum|min|atleast|more|or|than|greater))*\s*([34](?:\.\d)?)\b"
     r"|(?<![\d.₹])\b([34](?:\.\d)?)\s*(?:\+|plus\b|or (?:more|above|higher|up)\b|and (?:above|up)\b)?\s*-?\s*(?:stars?|rat(?:ed|ing|ings))\b", re.IGNORECASE)
@@ -351,13 +367,13 @@ ANY_OF_THEM = re.compile(r"\b(?:any|all|both|every|each|either|koi|koi bhi|sab|d
 ORDINARY = set("biryani chaat coastal desi dosa dragon green grill royal spice sweet tiffin wok curry".split())
 
 
-def which_places(text: str, names: list[str]) -> list[str]:
+def which_places(text: str, names: list[str], foods: set[str] = frozenset()) -> list[str]:
     """The restaurants that this message could mean, if that is more than one."""
     if ANY_OF_THEM.search(text) or LEAVES_IT_TO_US.search(text):
         return []
     for found in A_PLACE.finditer(text):
         said = (found[1] or found[2]).lower().split()
-        if not found[1] and set(said) & {"dosa", "biryani", "chaat", "sweet"}:
+        if not found[1] and set(said) & ({"dosa", "biryani", "chaat", "sweet"} | foods):
             continue  # "dosa menu", "a biryani restaurant": the food
         # "from urban please": the second word may be something else. "The urban restaurant": the first may.
         for part in (said, said[:1], said[-1:]):
@@ -367,7 +383,7 @@ def which_places(text: str, names: list[str]) -> list[str]:
                 return fits if len(fits) > 1 and not full else []
     # "2 pav bhaji urban". Not "spicy" or "royal", which are also ordinary words.
     said = set(re.findall(r"[a-z]+|\d+", text.lower()))
-    for first in sorted({n.lower().split()[0] for n in names} & said - ORDINARY):
+    for first in sorted({n.lower().split()[0] for n in names} & said - ORDINARY - foods):
         fits = [n for n in names if n.lower().split()[0] == first]
         more = [n for n in fits if set(n.lower().split()) & said - {first}]
         if len(more or fits) > 1:

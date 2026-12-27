@@ -60,6 +60,8 @@ def narrow(text: str, dishes: list[list], cart_place: str | None = None) -> list
     if "small" in said or "normal" in said or "plain" in said:
         dishes = [d for d in dishes if not SIZES & set(plain(d[1]).split())] or dishes
     food = {w for d in dishes for w in plain(d[1]).split()}
+    # "12 mutton biryanis" isn't Desi House 12.
+    food |= {str(n) for n in amounts_in(text)}
     score = {d[2]: len((said - food) & set(plain(d[2]).split())) for d in dishes}
     if best := max(score.values(), default=0):
         dishes = [d for d in dishes if score[d[2]] == best]

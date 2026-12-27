@@ -147,6 +147,8 @@ def understand(query: str) -> Asked:
     text = re.sub(rf"\ball (?:i|we) have is {RUPEES}(?=\d)", "under ", text)
     text = re.sub(rf"{RUPEES}{NUMBER} ?(?:rs\.?|rupees)?[ -](?:ka )?budget\b", r"under \1", text)
     text = re.sub(rf"\bbetween {RUPEES}{NUMBER} ?(?:and|to|-) ?{RUPEES}(?=\d)", r"above \1 and under ", text)
+    if (both := re.search(r"\babove (?:₹ ?)?(\d+) and under ₹? ?(\d+)", text)) and int(both[1]) > int(both[2]):
+        text = text.replace(both[0], f"above {both[2]} and under {both[1]}")  # "between 300 and 200"
     # "Can't spend more than 300" is a highest price, and "budget 300-400" means 400.
     text = re.sub(
         r"\b(?:can't|cant|can ?not|won't|don't|dont|do not|never|shouldn't|don't want to|do not want to) (?:go|spend|pay|do)(?: anything)? "

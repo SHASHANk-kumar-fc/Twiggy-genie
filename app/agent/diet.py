@@ -101,6 +101,22 @@ def said(text: str) -> dict | None:
     return found
 
 
+GUEST = re.compile(
+    rf"\b(?:(?:one|two|some|half|most|the other|another|both)(?: of (?:us|them))?|he|she|they|who|my (?:\w+ )?\w+|our (?:\w+ )?\w+)(?:'s|'re| is| are) "
+    rf"(?:(?:a|an|also|strict|strictly|pure|completely|totally|both|all) )*{WHAT}\b(?! (?:food|dinner|lunch|restaurant))")
+VEGAN = re.compile(r"(?<!not )(?<!not a )(?<!non-)(?<!non )\bvegan\b", re.IGNORECASE)
+
+
+def of_guests(text: str) -> dict | None:
+    """"Lunch for three, one is Jain", "for my mother, she's vegetarian": the food has to suit them too. Not if
+    everybody gets something else ("one veg and one chicken"), or if the order is only for the customer."""
+    text = re.sub(r"\bnon[ -]?veg", "nonveg", text.lower().replace("’", "'"))
+    found = GUEST.search(text)
+    if not found or WANTS_MEAT.search(re.sub(r"\beggs?\b", "", text)) or re.search(r"\b(?:only|just) for (?:me|myself)\b|\bnot for (?:him|her|them)\b|\?\s*$", text):
+        return None
+    return {"is": _which(found), "always": False}
+
+
 VEG_WORD = re.compile(rf"\b(?:{VEG}|jain|eggetarian)\b(?=\s*(?:$|[,.;!?]|(?:here|by|guy|girl|person|family|household|only|since|for|me|now|and|but|so|person|diet|hoon|hai)\b))|शाकाहारी|जैन")
 
 

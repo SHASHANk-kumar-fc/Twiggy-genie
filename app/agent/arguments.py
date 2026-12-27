@@ -14,7 +14,7 @@ FOR_EACH = re.compile(r"(?<!not )\b(each|per (dish|plate|item|person)|apiece|ek 
 CORRECTED = re.compile(
     r"(?<=\d)(?: ?(?:\.\.+|…|;|-|rs|rupees))? ?no\b ?(?:rs\.? ?|₹ ?)?(\d{3,6})\b(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|instead))|\b(?:sorry|i mean|i meant|actually|no wait|make (?:it|that)|rather|correction|nahi)\b"
     r"(?: (?:no|i mean|i meant|make it|under|max|it's|wait))* ?(?:rs\.? ?|₹ ?)?(\d{3,6})\b"
-    r"(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|is|total|instead))"
+    r"(?=\s*(?:$|[^\w\s]|rs|rupees|max|please|is|total|instead|no\b|without\b|and\b|with\b|veg))"
 )
 PAST = re.compile(
     r"\b(last (order|time|week|month)|previous\w*|yesterday|earlier|used to|usually|pichl\w+)\b",
@@ -28,9 +28,32 @@ FOLLOWS_A_DIET = re.compile(
 )
 
 
+ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten".split())}
+TENS = {w: n for n, w in zip(range(20, 100, 10), "twenty thirty forty fifty sixty seventy eighty ninety".split(), strict=True)}
+IN_WORDS = re.compile(rf"\b({'|'.join(ONES)}|a) (hundred|thousand)(?: (?:and )?({'|'.join(TENS)}))?\b", re.IGNORECASE)
+FOR_ALL = r"(?:in total|total|altogether|combined|all together|for (?:everything|the lot|both|all|the whole (?:order|thing)|all of (?:it|them|us)))"
+
+
+def tidy(text: str) -> str:
+    """Prices and times as people write them: "three hundred rupees max", "undr 300", "3OO", "400 for the lot",
+    "half an hour"."""
+    text = re.sub(r"\b\d+[oO]{2,}\b|\b\d{2,}[oO]\b", lambda m: re.sub("[oO]", "0", m[0]), text)
+    text = re.sub(r"\b(?:undr|uner|uder|unde|undre|udner|benath)\b", "under", text, flags=re.IGNORECASE)
+    text = re.sub(r"रुपये|रुपए|रूपये|रुपया", "rs", text)
+    text = IN_WORDS.sub(lambda m: str(ONES.get(m[1].lower(), 1) * (100 if m[2].lower() == "hundred" else 1000) + TENS.get((m[3] or "").lower(), 0)), text)
+    text = re.sub(r"\b(?:an|one|1) hour and (?:a )?half\b|\b(?:one|1) and a half hours?\b|\b1\.5 (?:hours?|hrs?)\b", "90 minutes", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bhalf an? hour\b|\bhalf hour\b|\baadh[ae] ghante?\b", "30 minutes", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bin (?:an|one|1) hour\b", "in 60 minutes", text, flags=re.IGNORECASE)
+    text = re.sub(rf"(?<![\w₹])(₹ ?|rs\.? ?)(\d[\d,]*)(?= {FOR_ALL}\b)", r"under \1\2", text, flags=re.IGNORECASE)
+    text = re.sub(rf"(?<![\w₹])(\d[\d,]*)( ?(?:rs|rupees|bucks))(?= {FOR_ALL}\b)", r"under \1\2", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bunder under\b", "under", text, flags=re.IGNORECASE)
+    return re.sub(r"\b(?:for )?exactly (?=₹|rs)", "under ", text, flags=re.IGNORECASE)
+
+
 def order_limit(text: str) -> int:
     """"one dosa under 400" -> 400. 0 if there is none, or if it is for each dish."""
     # "My last order was under 500, today 250 max": the first part is not about this order.
+    text = tidy(text)
     parts = re.split(r"[;!?]|,(?!\d)|\.(?!\d)|\bbut\b", text)
     limit = understand(" , ".join(p for p in parts if not PAST.search(p))).max_price
     # "Under 300, sorry I meant 500". Below 100 it is a quantity: "make it 40 please".
@@ -41,6 +64,7 @@ def order_limit(text: str) -> int:
 
 def minutes(text: str) -> int:
     """"deliver in under 30 minutes" -> 30. 0 if there is none."""
+    text = tidy(text)
     said = re.search(r"\b(under|within|in|less than|max|by|upto|up to)\b|andar|mein", text.lower())
     return understand(text).max_eta_minutes if said else 0
 
@@ -48,7 +72,7 @@ def minutes(text: str) -> int:
 ALLERGIC = r"(?:al+er+g|allegr|elerg|alarg)\w*|एलर्जी|react(?:ion)?s?(?: badly| severely)?(?= to\b)|intoleran\w*|anaphyla\w*"
 CANT_EAT = r"(?:can ?not|can'?t|cant|must not|mustn't|not allowed to) (?:eat|have|digest|tolerate)"
 HARMS_ME = (
-    r"(?:could|can|would|will|may|might) (?:kill|hurt|harm) (?:me|us|him|her|them|my (?!hunger|appetite))|kills? me|makes? me (?:sick|ill|swell|itch\w*)"
+    r"(?:could|can|would|will|may|might) (?:kill|hurt|harm) (?:me|us|him|her|them|my (?!hunger|appetite))|kills? me|makes? me (?:sick|ill|swell|itch\w*)|makes? my (?:throat|face|lips?|tongue|mouth|skin) (?:swell|itch|close|burn|tight\w*)\w*"
     r"|gives? me (?:an? )?(?:\w+ )?(?:hives|rash\w*|reactions?|itch\w*|allerg\w*)"
     r"|(?:se|से) (?:dikkat|problem|pareshani|दिक्कत|परेशानी)"
 )
@@ -259,6 +283,10 @@ def allergies(text: str) -> set[str]:
     if re.search(ALLERGIC, text):
         for food in re.findall(r"(\S+) (?:se|से) (?:hai|है)", text):
             found |= _foods(food)[0]
+    for food in re.findall(rf"(\S+) (?:se|से) (?:mujhe |muje |मुझे )?(?:{ALLERGIC})(?!\w)(?! (?:nahi|nahin|नहीं))", text):
+        found |= _foods(food)[0]  # "meetha khana hai par doodh se allergy hai"
+    if re.search(rf"(?<!not )\b(?:{ALLERGIC}) to (?:everything|all|every)(?: \w+){{0,3}} (?:allergens?|list)\b|(?<!not )\b(?:{ALLERGIC}) to all (?:the )?allergens\b", text):
+        found |= rules.TRACKED
     found |= hurts(text)
     # "I'm allergic, no peanuts please".
     if not found and re.search(ALLERGIC, NOT_ALLERGIC.sub(" ", text)):

@@ -874,7 +874,8 @@ class Turn:
         """"Order from the urban restaurant", and there are three. The AI took all of them, or just one."""
         places = await run_in_threadpool(_open_places, self.user_id)
         text = self.spelled()
-        names = choice.which_places(text, [p["name"] for p in places])
+        foods = {w for p in places for name in p["dishes"] for w in name.split()}  # "crab masala" isn't Masala House
+        names = choice.which_places(text, [p["name"] for p in places], foods)
         if not names:
             return None
         those = [p for p in places if p["name"] in names]
@@ -1286,7 +1287,8 @@ class Turn:
         if self.agreed:
             self.known = who.merge({}, self.agreed)
             newest["people"] = self.known
-        newest["wishes"] = sorted((arguments.avoided(self.user_text) - self.heard) | (today or set()))
+        no_animals = {"dairy", "egg"} if diet.VEGAN.search(self.user_text) else set()  # "veg" alone still has both
+        newest["wishes"] = sorted((arguments.avoided(self.user_text) | no_animals) - self.heard | (today or set()))
         limit, minutes = arguments.order_limit(self.user_text), arguments.minutes(self.user_text)
         if limit or minutes:
             await run_in_threadpool(_remember, self.user_id, limit, minutes)
@@ -1294,7 +1296,7 @@ class Turn:
         self.came_back({*self.heard, *newest["wishes"]})
         await self.block()
 
-        if about_diet := diet.said(self.user_text):
+        if about_diet := diet.said(self.user_text) or diet.of_guests(self.user_text):
             newest["diet"] = about_diet
             await run_in_threadpool(_set_diet, self.user_id, diet.in_chat(self.messages))
 
@@ -1309,6 +1311,8 @@ class Turn:
         search_now = told_to_search = False
         shown, correction = "", ""  # set after the AI made something up
         facts = f"{facts}{who.as_fact(self.known_before())}\nReply in {self.reply_in}."
+        if choice.LATER.search(self.user_text):
+            facts += "\nWe can't schedule: an order is made and sent now. Tell the customer that first."
         if self.filters:
             facts += f"\nFilters the customer set, which every search already uses: {self.filters}. If nothing fits, say that these filters are on."
         for n, (dish_id, name, place, price) in self.picked.items():
@@ -1552,6 +1556,18 @@ class Turn:
             replaces = choice.dish_to_replace(self.user_text, self.cart)
             options = dish_options(self.found or [], None, None, self.turns)
             options = [o for o in options if o["dish_id"] != replaces]
+            if spice := choice.spice_said(self.user_text):
+                options = [o for o in options if spice[0] <= o["spice_level"] <= spice[1]] or options
+            # "Two desserts under 250 for both": two of a 200 one don't fit.
+            limit, together = arguments.order_limit(self.user_text), 0 if choice.how_many_to_show(self.user_text) else self.amount_said()
+            if options and limit and 1 < together <= cart_service.MAX_IN_CART:
+                least = min(o["price"] for o in options) * together
+                if least > limit:
+                    yield self.say(f"\n\n{self.phrase('too dear together', many=together, least=least, limit=limit)}")
+                    if line:
+                        yield self.say(f"\n\n{line}")
+                    return
+                options = [o for o in options if o["price"] * together <= limit]
             if not options and told_to_search and not used_tools and self.list:
                 async for event in self.show_again(choice.how_many_to_show(self.user_text)):
                     yield event

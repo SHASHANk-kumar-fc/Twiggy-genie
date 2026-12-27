@@ -187,6 +187,11 @@ SAY = {
         "Is naam ke {count} restaurants khule hain. Kaunsa wala?",
         "इस नाम के {count} रेस्टोरेंट खुले हैं। कौन सा वाला?",
     ),
+    "too dear together": (
+        "{many} of these cost at least ₹{least} together, which is above your ₹{limit}. Raise the limit, or ask for fewer.",
+        "{many} ka kam se kam ₹{least} hoga, jo aapke ₹{limit} se zyada hai. Limit badhaiye ya kam mangaiye.",
+        "{many} का कम से कम ₹{least} होगा, जो आपके ₹{limit} से ज़्यादा है। लिमिट बढ़ाइए या कम मँगाइए।",
+    ),
     "again": (
         "Here is the list again.",
         "Yeh rahi list phir se.",
