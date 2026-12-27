@@ -17,6 +17,11 @@ SAY = {
         "**{foods}** aapki allergy mein save kar liya hai.",
         "**{foods}** आपकी एलर्जी में सेव कर लिया है।",
     ),
+    "to be safe": (
+        "To be safe, I'm leaving out **{foods}** in this chat. If it's an allergy, say **I'm allergic** with its name.",
+        "Safe rehne ke liye is chat mein **{foods}** nahi dikhaunga. Agar allergy hai to uske naam ke saath **mujhe allergy hai** boliye.",
+        "सुरक्षित रहने के लिए इस चैट में **{foods}** नहीं दिखाऊँगा। अगर एलर्जी है तो उसके नाम के साथ **मुझे एलर्जी है** लिखिए।",
+    ),
     "only today?": (
         "If it's only for today, say **just today**.",
         "Agar yeh sirf aaj ke liye hai to **sirf aaj** boliye.",

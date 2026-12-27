@@ -61,6 +61,12 @@ def is_clear_yes(text: str) -> bool:
     return bool(said - WEAK if POLITE & set(words) else said)
 
 
+def is_sure_yes(text: str) -> bool:
+    """For something that can't be undone, such as deleting an allergy. "Ok" and "sure" aren't enough."""
+    text = re.sub(r"(?i)\b(?:remove|delete) (?:it|that|them|this)\b|\b(?:remove|delete|hata do|hatao)\b|हटा दो|हटाओ", " ", text)
+    return is_clear_yes(text) and not is_explicit(text) and bool(set(_words(text)) & (YES - WEAK))
+
+
 def is_explicit(text: str) -> bool:
     """'confirm' or 'place the order' is clear even some messages later.
     A bare 'yes' only counts right after we asked."""

@@ -16,6 +16,7 @@ from app.agent.consent import (
     asks_to_cancel_order,
     is_clear_yes,
     is_explicit,
+    is_sure_yes,
     is_yes_to_cancel,
     may_confirm_later,
     only_polite,
@@ -452,6 +453,8 @@ class Turn:
         self.others: dict = {"saved": {}, "blocked": set(), "mine": set()}  # what we remember about other people
         self.agreed: who.People = {}  # the part of it that counts this time
         self.declined: who.People = {}
+        self.wanted: set[str] = set()  # the AI says that they want to eat it
+        self.to_be_safe: set[str] = set()  # nobody could tell, so it is left out of this chat
         self.told_what_is_left_out = False
         self.confirmed: set[str] = set()  # "yes, it's an allergy"
         self.asked_again = self.settled = False
@@ -763,17 +766,30 @@ class Turn:
     def may_forget(self) -> who.People | None:
         """The allergies that our last question was about, if this is a clear yes to it."""
         last = self.messages[self.user_index - 1] if self.user_index else {}
-        return last.get("ask_forget") if is_clear_yes(self.user_text) and not is_explicit(self.user_text) else None
+        return last.get("ask_forget") if is_sure_yes(self.user_text) else None
 
     async def forget(self, gone: who.People) -> AsyncIterator[dict]:
         await run_in_threadpool(_forget, self.user_id, gone, self.messages)
         yield self.say(self.phrase("forgotten", foods=who.with_names(gone, self.lang)))
 
+    def missed(self) -> set[str]:
+        """Foods that the message says something about, and that neither the AI nor our code has noted."""
+        newest = self.messages[self.user_index]
+        noted = {*who.said(self.known), *newest["wishes"], *self.heard, *self.others["mine"], *self.removed, *self.wanted}
+        return arguments.may_avoid(self.user_text) - noted
+
+    def me_too(self) -> bool:
+        """"She's allergic to peanuts, so am I", and the AI only noted hers."""
+        return bool(others.ME_TOO.search(self.user_text)) and bool(who.said(self.known)) and not self.known.get(who.ME)
+
     async def ask_who(self) -> None:
-        """The AI left out an allergy that the words mention, so we ask it once more."""
-        noticed = {*who.said(self.known), *self.messages[self.user_index]["wishes"], *self.heard}
-        overlooked = arguments.may_avoid(self.user_text) - noticed - set(self.removed)
-        if self.asked_again or not overlooked and not who.is_missing(self.user_text, self.heard, self.known):
+        """The AI left out something that the words mention, so we ask it once more, about exactly that. We
+        don't ask how sure it is: it doesn't know what it has missed. If it is still unclear, we play safe."""
+        if self.asked_again:
+            return
+        foods, me_too = self.missed(), self.me_too()
+        no_diet = diet.unread(self.user_text) and "diet" not in self.messages[self.user_index]
+        if not (foods or me_too or no_diet or who.is_missing(self.user_text, self.heard, self.known)):
             return
         self.asked_again = True
         before = [
@@ -781,12 +797,33 @@ class Turn:
             if m["role"] != "tool" and m["content"]
         ][-4:]
         facts = who.as_fact(self.known_before()).strip()
-        text = f"{facts}\n\n[Newest message]\n{self.user_text}".strip()
+        about = [*sorted(foods), *(["the customer's own allergy"] if me_too else []), *(["the customer's diet"] if no_diet else [])]
+        ask = f"\n\n[Question]\nWhat does the newest message say about: {', '.join(about)}?" if about else ""
+        text = f"{facts}\n\n[Newest message]\n{self.user_text}{ask}".strip()
         while before and before[0]["role"] != "user":  # Gemini wants the customer first
             before.pop(0)
         request = [*before, {"role": "user", "content": text}]
-        if answer := await llm.fill_in(who.ASK_AGAIN, request, who.TOOL, self.usage):
+        answer = await llm.fill_in(who.ASK_AGAIN, request, who.TOOL, self.usage) or {}
+        self.wanted = set(who.clean(answer["wanted"])) if isinstance(answer.get("wanted"), list) else set()
+        if no_diet and (wanted := answer.get("diet") or ("veg" if diet.is_sure(self.user_text) else "none")) != "none":
+            await self.follow(wanted if wanted in ("veg", "jain", "eggetarian") else "veg")
+        if answer:
             await self.note(answer)
+        if self.me_too():  # added, never taken away
+            who.merge(self.known, {who.ME: sorted(who.said(self.known))})
+            self.confirmed |= who.said(self.known)
+            self.messages[self.user_index]["people"] = self.known
+            await self.block()
+        if unclear := self.missed():
+            newest = self.messages[self.user_index]
+            newest["wishes"] = sorted({*newest["wishes"], *unclear})
+            self.to_be_safe = unclear
+            self.came_back(unclear)
+            await self.block()
+
+    async def follow(self, wanted: str) -> None:
+        self.messages[self.user_index]["diet"] = {"is": wanted, "always": False}
+        await run_in_threadpool(_set_diet, self.user_id, diet.in_chat(self.messages))
 
     async def settle(self) -> str:
         """If still nobody knows whose allergy it is, it is the customer's: that one is never forgotten."""
@@ -806,6 +843,8 @@ class Turn:
         if any(set(foods) - set(self.others["saved"].get(n, [])) for n, foods in theirs.items()):
             await run_in_threadpool(_remember_others, self.user_id, theirs)
         line = who.understood(self.saved, new, self.lang, bool(self.unsure))
+        if self.to_be_safe:
+            line = f"{self.phrase('to be safe', foods=phrases.foods(self.to_be_safe, self.lang))} {line}".strip()
         if self.declined:
             foods = who.with_names(self.declined, self.lang)
             line = f"{self.phrase('not this time', foods=foods)} {line}".strip()
@@ -995,6 +1034,8 @@ class Turn:
             for call in reply.tool_calls:
                 with contextlib.suppress(ValueError):
                     if isinstance(sent := json.loads(call["function"]["arguments"] or "{}"), dict):
+                        if sent.get("diet") in ("veg", "jain", "eggetarian") and diet.unread(self.user_text):
+                            await self.follow(sent["diet"])
                         await self.note(sent)
             await self.ask_who()
             if any(c["function"]["name"] in SHOWS_FOOD for c in reply.tool_calls):

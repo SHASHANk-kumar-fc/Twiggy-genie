@@ -55,8 +55,11 @@ erDiagram
   expires. When a message names an allergy, the
   AI fills in a list: who has it, and to what. The AI can be wrong about that, so its list never decides what is
   safe: every food in it is blocked for everyone until the chat ends. It only decides what is kept: the entry
-  "me". If it leaves out an allergy that the words mention, code asks it once more, and what is then still
-  unclear counts as the customer's own. The AI also mixes up "I'm allergic to peanuts" and "no peanuts today", so
+  "me". After each message, code checks what the AI left out: an allergy, a food that somebody may have to avoid,
+  or a diet. Then it asks once more, about exactly that ("what does the message say about: peanut?"). We don't use a
+  confidence score, because the AI doesn't know what it has missed. If it is still unclear, the food is left out of
+  this chat, and Genie says so. The rule for our word patterns: **a guess may add protection, but never take it
+  away.** Deleting an allergy or ending "I'm vegetarian" needs a message that says only that. The AI also mixes up "I'm allergic to peanuts" and "no peanuts today", so
   code reads the words too (`unsure.py`). "I hate peanuts" is left out until the chat ends. If it could be either
   ("I can't eat peanuts"), it is saved, because forgetting an allergy is worse than keeping one too many, and Genie
   says how to undo it: "just today". The AI also mixes up "me" and "my friend", so where the words are clear

@@ -44,7 +44,7 @@ def genie(client, new_user, monkeypatch):
 
         async def fill_in(instructions, messages, tool, usage):
             talk.asked_again.append(messages)
-            return {"people": people} if people is not None else None
+            return talk.second_look or ({"people": people} if people is not None else None)
 
         monkeypatch.setattr(llm, "fill_in", fill_in)
 
@@ -77,7 +77,7 @@ def genie(client, new_user, monkeypatch):
             tools=[e["name"] for e in events if e["type"] == "tool"],
         )
 
-    talk.requests, talk.asked_again = [], []
+    talk.requests, talk.asked_again, talk.second_look = [], [], None
     return talk
 
 

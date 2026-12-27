@@ -100,6 +100,9 @@ def names_somebody(text: str) -> bool:
 # Words after which "it is only his allergy" isn't certain any more.
 MAYBE_BOTH = re.compile(
     r"\b(?:me too|same|also|as well|too|bhi|both|either|we|us|our|i am|i'm|i do|i have|mine|myself|and me|and i|me and|like me|hum|dono|everyone|all of)\b|भी|दोनों|हम", re.IGNORECASE)
+ME_TOO = re.compile(
+    r"(?<!not )\b(?:me too|so am i|so do i|as am i|same (?:for|with) me|same here|i (?:am|do|have it) too|i(?:'m| am| have it| do)? (?:also|as well)|and me(?: too)?(?=\s*(?:$|[,.!]))"
+    r"|mujhe bhi|like me)\b|मुझे भी", re.IGNORECASE)
 OF_AGE = r"(?:younger|elder|older|eldest|youngest|little|big|small|best|chhoti|chhota|badi|bada)"
 
 

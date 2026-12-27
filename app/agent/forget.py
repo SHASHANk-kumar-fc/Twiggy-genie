@@ -5,30 +5,51 @@ import re
 
 from app.agent import arguments, others, who
 
-REMOVE = re.compile(r"\b(?:remove|delete|forget|clear|erase|drop|take (?:off|out|away)|get rid of|hata\w*|mita\w*|nikal\w*)\b|हटा|मिटा|निकाल", re.IGNORECASE)
-DONT = re.compile(r"\b(?:don't|dont|do not|never|not|mat|nahi) (?:\w+ )?(?:remove|delete|forget|clear|erase|drop|take|hata\w*|mita\w*)\b|(?:हटा|मिटा)\S* (?:मत|नहीं)|\b(?:hata\w*|mita\w*) (?:mat|nahi)\b", re.IGNORECASE)
+REMOVE = re.compile(r"\b(?:remove|delete|erase|clear|forget|drop|get rid of|hata ?do|hatao|hata dijiye|mita ?do|mitao)\b|हटा दो|हटाओ|हटा दीजिए|मिटा दो", re.IGNORECASE)
 CURED = re.compile(
-    rf"\b(?:not|no longer|isn't|aren't|never) (?:\w+ )?(?:{arguments.ALLERGIC})|\b(?:don't|doesn't|do not|does not) have (?:\w+ ){{0,3}}?(?:{arguments.ALLERGIC})"
-    rf"|\b(?:{arguments.ALLERGIC})(?: to \w+)? (?:is |was )?(?:gone|over|cured|wrong|a mistake|nahi|nahin)\b|(?:एलर्जी) नहीं",
+    rf"\b(?:not|no longer|isn't|aren't) (?:{arguments.ALLERGIC})|\b(?:don't|doesn't|do not|does not|no longer) have (?:\w+ ){{0,3}}?(?:{arguments.ALLERGIC})"
+    rf"|(?:{arguments.ALLERGIC}) (?:is gone|is over|is cured|is wrong|was wrong|nahi hai|nahin hai|नहीं है)",
     re.IGNORECASE,
 )
-QUESTION = re.compile(r"\?\s*$|^\W*(?:if|agar|is|are|am|do|does|can i eat)\b", re.IGNORECASE)
-MINE = re.compile(r"\b(?:my|mine|i|i'm|im|me|meri|mera|mujhe|main)\b(?! (?:\w+ )?(?:friend|wife|husband|son|daughter|mother|father|brother|sister|kid|guest|cousin|colleague|mom|dad|partner|beti|beta|dost|biwi|pati)\b)|मेरी|मुझे", re.IGNORECASE)
-EVERYONE = re.compile(r"\b(?:all|every|everyone's|everybody's|sab|saari|saare)\b|सब|सारी", re.IGNORECASE)
+# The whole message must be the request. "Remove peanuts from my order, I'm allergic" has words that aren't
+# here, so it deletes nothing: a guess may add protection, but never take it away.
+PLAIN = set((
+    "please pls kindly ok okay hey hi genie can could you i want to would like now yes actually remove delete erase clear forget drop "
+    "get rid of hata do hatao dijiye mita mitao the a an my mine our his her their all any every both of for from and or to is was "
+    "allergy allergies allergic i'm im am we're not no longer isn't aren't don't doesn't have has more anymore gone over cured wrong "
+    "profile account list saved ki ka ke se hai nahi nahin meri mera mere mujhe sab saari wali bhai it that this too also "
+    "मेरी मेरा मुझे की का से है नहीं हटा दो हटाओ दीजिए मिटा सब सारी एलर्जी कृपया"
+).split())
+MINE = re.compile(r"\b(?:my|mine|i|i'm|im|meri|mera|mujhe)\b(?! (?:\w+ )?(?:" + "|".join(w for w in others.KIND if w.isascii()) + r")\b)|मेरी|मुझे", re.IGNORECASE)
+EVERYONE = re.compile(r"\b(?:all|every|sab|saari)\b|सब|सारी", re.IGNORECASE)
+WORDS = re.compile(r"[a-z\u0900-\u097f]+(?:'[a-z]+)?")
+
+
+def _is_plain(plain: str, names: set[str]) -> bool:
+    known = {w for name in names for w in WORDS.findall(name.lower())}
+    for word in WORDS.findall(plain):
+        bare = word.removesuffix("'s")
+        if not (word in PLAIN or bare in known or bare in others.KIND or arguments.names_food(bare)):
+            return False
+    return not re.search(r"\?\s*$", plain) or bool(re.match(r"\W*(?:please )?(?:can|could) you\b", plain))
 
 
 def asked_to(text: str, mine: set[str], saved: who.People, last: who.People | None = None) -> tuple[who.People, bool]:
     """What the customer wants us to forget, and whether we know whose it is. {} if it is about something else.
     `last` is what we noted from the message before, because "remove the allergy" is then about that."""
-    plain = text.lower().replace("’", "'")
-    about = arguments.mentions_allergy(plain) or re.search(arguments.ALLERGIC, plain)
-    wants = REMOVE.search(plain) and not DONT.search(plain) and about or CURED.search(plain)
-    if not wants or QUESTION.search(plain) or (CURED.search(plain) and arguments.allergies(plain)):
-        return {}, True
+    plain = re.sub(r"\b(do|does|is|are)nt\b", r"\1n't", text.lower().replace("’", "'"))
     everyone = {name: foods for name, foods in {who.ME: sorted(mine), **saved}.items() if foods}
-    named = arguments.named(plain) | {f for foods in everyone.values() for f in foods if f.replace("_", " ") in plain}
+    untracked = {f for foods in everyone.values() for f in foods if f.replace("_", " ") in plain}
+    if re.search(rf"\b(?:don't|doesn't|not|never|nahi|mat)(?: \w+){{0,3}} (?:{REMOVE.pattern})|(?:{REMOVE.pattern}) (?:mat|nahi|मत|नहीं)", plain, re.IGNORECASE):
+        return {}, True
+    if REMOVE.search(plain) and re.search(r"\b(?:i'm|im|i am|have|has|hai)\b", plain):
+        return {}, True  # "Can you remove the peanuts? I have an allergy"
+    wants = REMOVE.search(plain) and re.search(arguments.ALLERGIC, plain) or CURED.search(plain)
+    if not wants or not _is_plain(plain, {*saved, *(f.replace("_", " ") for f in untracked)}):
+        return {}, True
+    named = arguments.named(plain) | untracked
     people = others.named(plain, saved)
-    if not people and re.search(r"\b(?!it's|that's|what's|let's)\w+'s (?:\w+ ){0,2}allerg", plain):
+    if not people and re.search(r"\b(?!it's|that's)[a-z]+'s (?:\w+ ){0,2}allerg", plain):
         return {}, True  # "Ravi's allergy", and we know no Ravi
     is_mine = bool(MINE.search(plain))
     if people:

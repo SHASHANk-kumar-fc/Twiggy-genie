@@ -32,12 +32,34 @@ NO_MEAT = re.compile(
     rf"\b(?:no|without|avoid|skip|(?:don't|dont|do not|can't|cannot) (?:want|eat|have)|not (?:eating|having|in the mood for)) (?:any )?(?:meat|non[ -]?veg\w*)\b"
     r"|\bmeat[ -]?(?:free|less)\b|\b(?:meat|non[ -]?veg) (?:nahi|mat)\b|(?:मांस|नॉन ?वेज) (?:\S+ )?(?:नहीं|मत)"
 )
-NOT_ONE = re.compile(rf"\b(?:not|no longer|isn't) (?:a |an |pure |strictly )?{VEG}\b|\b(?:i|we) (?:do |also )?eat (?:{MEAT}|everything)\b|\b(?:{MEAT}) (?:is|are) (?:fine|ok|okay|allowed)\b")
+# Only a plain sentence ends "I'm vegetarian". "Chicken is fine for my dad" and "I eat everything except meat" don't.
+NOT_ONE = re.compile(
+    rf"\W*(?:(?:actually|ok|okay|no|but|sorry|well|now|hey) )*(?:(?:i'm|im|i am|we're|we are|main|mai) (?:(?:not|no longer) (?:a |an |pure |strictly |strict )?{VEG}|(?:a )?nonveg\w*)|i (?:do )?eat (?:meat|nonveg\w*|chicken))"
+    r"(?: (?:any ?more|now|too|also|hoon|hun))*\W*"
+)
 WANTS_MEAT = re.compile(rf"\b{MEAT}\b|\beggs?\b|\bomelette\b|{MEAT_HINDI}")
 ASKS = re.compile(r"^\W*(?:is|are|was|does|do|did|has|have|kya) (?:it|this|that|they|these|those|there|the|you|yeh|ye)\b")
 SOMEONE = re.compile(r"\b(?:he|she|they|he's|she's|they're|him|her|them|who|who's)\b")
 WITH_ME = re.compile(r"\b(?:me|i|us|myself) and\b|\band (?:me|i)\b|\bfor (?:us|both|all of us)\b|\bwe\b")
 CLAUSES = re.compile(r"[,.;!?\n।]|\b(?:but|(?<!me )(?<!\bi )and(?! (?:me|i)\b)|because|lekin|aur|so)\b")
+
+
+GIVES_UP = re.compile(r"\b(?:except|but not|gave up|given up|giving up|stopped|quit\w*|left|avoid\w*|off|against)\b")
+LAST_WORD = rf"(?:{MEAT}|{MEAT_HINDI})"
+
+
+def _gives_up(clause: str) -> bool:
+    """"I gave up meat", not "chicken without egg": the meat has to come after the "no"."""
+    for no in (*arguments.NEGATIVE.finditer(clause), *GIVES_UP.finditer(clause)):
+        if re.match(rf"\W*(?:\w+ ){{0,3}}?{LAST_WORD}", clause[no.end() :]):
+            return True
+    return bool(re.search(rf"{LAST_WORD} (?:\S+ )?(?:nahi|mat|नहीं|मत)", clause))
+
+
+def is_sure(text: str) -> bool:
+    """"I gave up meat", or two kinds of it, can only mean a diet. "No fish" may be about fish."""
+    kinds = set(re.findall(rf"{MEAT}|{MEAT_HINDI}", re.sub(r"\bnon[ -]?veg", "nonveg", text.lower())))
+    return len(kinds) > 1 or any(k.startswith(("meat", "nonveg", "मांस", "नॉन")) for k in kinds) or bool(VEG_WORD.search(text.lower()))
 
 
 def _which(match: re.Match) -> str:
@@ -55,25 +77,41 @@ def said(text: str) -> dict | None:
         if ASKS.search(clause):
             continue
         no_meat = NO_MEAT.search(clause) or NEVER_MEAT.search(clause)
-        if NOT_ONE.search(clause) and not no_meat:
+        if NOT_ONE.fullmatch(clause):
             ends = True
             continue
         mine = IS_ONE.search(clause) or IS_ONE_HINDI.search(clause)
         if mine or NEVER_MEAT.search(clause):
             found = {"is": _which(mine) if mine else "veg", "always": True}
         elif (others.names_somebody(clause) or SOMEONE.search(clause)) and not WITH_ME.search(clause):
-            meat |= bool(WANTS_MEAT.search(clause)) and not no_meat
+            meat |= bool(WANTS_MEAT.search(clause)) and not no_meat and not _gives_up(clause)
         elif no_meat:
             found = found or {"is": "veg", "always": False}
         elif wish := re.fullmatch(rf"\W*{WHAT}\W*", clause) or FOR_NOW.search(clause) or FOR_NOW_HINDI.search(clause):
             found = found or {"is": _which(wish), "always": False}
-        elif WANTS_MEAT.search(clause) and not arguments.NEGATIVE.search(clause):
+        elif WANTS_MEAT.search(clause) and not arguments.NEGATIVE.search(clause) and not _gives_up(clause):
             meat = True
     if ends:
         return {"is": "", "always": True}
     if meat:  # "veg for my friend and chicken for me" is for both
         return {"is": "", "always": False}
     return found
+
+
+VEG_WORD = re.compile(rf"\b(?:{VEG}|jain|eggetarian)\b(?=\s*(?:$|[,.;!?]|(?:here|by|guy|girl|person|family|household|only|since|for|me|now|and|but|so|person|diet|hoon|hai)\b))|शाकाहारी|जैन")
+
+
+def unread(text: str) -> bool:
+    """The message has words about a diet that `said` can't read: "I gave up meat", "vegetarian here"."""
+    if said(text):
+        return False
+    plain = re.sub(r"\bnon[ -]?veg", "nonveg", text.lower().replace("’", "'"))
+    for clause in CLAUSES.split(plain):
+        if ASKS.search(clause) or (others.names_somebody(clause) or SOMEONE.search(clause)) and not WITH_ME.search(clause):
+            continue
+        if _gives_up(clause) or VEG_WORD.search(clause):
+            return True
+    return False
 
 
 def in_chat(messages: list[dict]) -> set[str]:

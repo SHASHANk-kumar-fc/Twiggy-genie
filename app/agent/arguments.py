@@ -130,7 +130,7 @@ ALLERGEN_WORD = "peanuts?|groundnuts?|nuts?|milk|dairy|eggs?|gluten|wheat|soya?|
 
 ASKED_FOR = re.compile(
     rf"\b(?:{ALLERGEN_WORD}){IS_A_DISH}"
-    rf"|\b(?:get|show|give|order|add|want|have|try)(?: me| us)?(?: an?| some| the| any)? (?:{ALLERGEN_WORD})\b(?!\s*(?:allerg|free|makes?|gives?))"
+    rf"|(?<!can't )(?<!cant )(?<!cannot )(?<!can not )(?<!don't )(?<!never )(?<!not )(?<!shouldn't )\b(?:get|show|give|order|add|want|have|try)(?: me| us)?(?: an?| some| the| any)? (?:{ALLERGEN_WORD})\b(?!\s*(?:allerg|free|makes?|gives?))"
 )
 
 
@@ -160,6 +160,11 @@ def _in_list(foods: str) -> set[str]:
     return {name for item in JOINS.split(foods) for name in _foods(item)[0]}
 
 
+def names_food(word: str) -> bool:
+    names, unknown = _foods(word)
+    return bool(names) and not unknown
+
+
 def avoided(text: str) -> set[str]:
     """"No eggs today", "peanut free please", "I hate peanuts": for this chat, not an allergy for good."""
     found = only_today(text)
@@ -177,13 +182,20 @@ def avoided(text: str) -> set[str]:
     return found
 
 
+# "My throat closes with peanuts" is about a person. "Peanut chikki" and "I love eggs" are only about food.
+ABOUT_SOMEBODY = re.compile(r"\b(?:i|i'm|i've|im|me|my|mine|we|our|us|he|she|he's|she's|his|her|him|they|their|them|mujhe|main|mere|meri|mera)\b|मुझे|मैं|मेरे|मेरी")
+LIKES_IT = re.compile(r"(?<!never )(?<!not )\bcan eat\b|\b(?:love|loves|like|likes|craving|crave|enjoy|want|wants|fancy|prefer|favou?rite|order(?:ed)?|usual|pasand|fine|okay|ok|chahiye)\b|पसंद|चाहिए")
+
+
 def may_avoid(text: str) -> set[str]:
-    """Foods that stand beside a "not", in words that we can't read well enough. Then we ask the AI."""
+    """Foods in the message that somebody may have to leave out, in words that we can't read well enough.
+    If the AI says nothing about them either, we ask it once more."""
     found: set[str] = set()
     if mentions_allergy(text):  # "allergic to eggs, not milk"
         return found
     for sentence in re.split(r"[.!?;,\n।]|\bbut\b", ASKED_FOR.sub(" ", _plain(text))):
-        if NEGATIVE.search(sentence) and not ASKS_ABOUT_A_DISH.search(sentence):
+        about = NEGATIVE.search(sentence) or ABOUT_SOMEBODY.search(sentence) and not LIKES_IT.search(sentence)
+        if about and not ASKS_ABOUT_A_DISH.search(sentence):
             found |= {n for m in A_FOOD.finditer(NOT_ALLERGIC.sub(" ", sentence))
                       if not re.match(AFTER_IS_ELSE, sentence[m.end() :]) for n in _foods(m.group())[0]}
     return found

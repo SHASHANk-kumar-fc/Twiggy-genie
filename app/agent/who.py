@@ -39,15 +39,27 @@ FIELDS = {
         "description": "Foods that somebody doesn't want or doesn't like, without an allergy: \"no eggs today\", \"I hate peanuts\".",
     },
 }
+CHECK = FIELDS | {
+    "wanted": {
+        "type": "array", "items": {"type": "string"},
+        "description": "Foods from the list that somebody wants to eat, or that the message only mentions.",
+    },
+    "diet": {
+        "type": "string", "enum": ["veg", "jain", "eggetarian", "none"],
+        "description": "The customer's own diet or wish: \"veg\" if they eat no meat, now or always (\"I gave up meat\", \"no chicken "
+        "or mutton for me\"). \"none\" if the message says nothing like that about the customer.",
+    },
+}
 TOOL = {
     "type": "function", "name": "note_people", "strict": False,
     "description": "Notes who has which allergy.",
-    "parameters": {"type": "object", "properties": FIELDS, "required": ["people"]},
+    "parameters": {"type": "object", "properties": CHECK, "required": ["people", "not_wanted", "wanted", "diet"]},
 }
 ASK_AGAIN = """You read one message to a food ordering app and call note_people. List everyone the message \
 says has an allergy, and the customer as "me". Foods that they only don't want or don't like go in \
 not_wanted. Read carefully whose allergy it is: "same for me", "me too" or \
-"so do I" means that the customer has it too. Use only what the newest message says."""
+"so do I" means that the customer has it too. Use only what the newest message says. \
+If a question follows it, make sure that your answer covers everything the question names."""
 
 IS_ME = {"", "me", "i", "myself", "self", "mine", "user", "customer", "the customer", "unknown", "unsure", "unclear", "mujhe", "main"}
 IS_ALL = {"we", "us", "both", "everyone", "everybody", "all", "all of us", "both of us", "family", "sab", "hum"}
