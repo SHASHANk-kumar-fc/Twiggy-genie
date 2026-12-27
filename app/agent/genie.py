@@ -519,9 +519,13 @@ class Turn:
         elif amount > 1:
             said = choice.amounts_in(text)
             recent = " ".join(self.typed[-3:])
-            if len(said) == 1 and 0 < said[0] <= cart_service.MAX_QUANTITY and not people.someone_else_eats(text):
+            if self.picked and choice.is_only_a_number(text):
+                said = []  # "45" picks number 45 in the list
+            if people.someone_else_eats(text):
+                return None
+            if len(said) == 1 and 0 < said[0] <= cart_service.MAX_IN_CART:
                 args["quantity"] = said[0]
-            elif not said and not choice.AN_AMOUNT.search(recent) and not people.someone_else_eats(text):
+            elif not said and (amount in self.picked or not choice.says_an_amount(recent)):
                 args["quantity"] = 1
         return None
 

@@ -243,15 +243,16 @@ const total = (amount) =>
 
 // The numbers change at once, and are saved a moment later. Waiting for the server after every click was
 // slow, and quick clicks counted from an old number.
-const MOST_OF_ONE = 20;
+const MOST_IN_ORDER = 50;
+const isFull = () => cartNow.items.reduce((sum, i) => sum + i.quantity, 0) >= MOST_IN_ORDER;
 let cartNow = null;
 const unsaved = new Map();
 let saveTimer, saving = Promise.resolve();
 
 function changeQuantity(dishId, by) {
   const line = cartNow.items.find((i) => i.dish_id === dishId);
-  if (!line) return;
-  line.quantity = Math.min(MOST_OF_ONE, Math.max(0, line.quantity + by));
+  if (!line || (by > 0 && isFull())) return;
+  line.quantity = Math.max(0, line.quantity + by);
   line.line_total = line.quantity * line.price;
   cartNow.items = cartNow.items.filter((i) => i.quantity);
   cartNow.total = cartNow.items.reduce((sum, i) => sum + i.line_total, 0);
@@ -300,7 +301,7 @@ function drawCart() {
   } else {
     const change = (item, by, label, text) => el("button", {
       type: "button", textContent: text, ariaLabel: `${label} ${item.name}`,
-      disabled: by > 0 && item.quantity >= MOST_OF_ONE, onclick: () => changeQuantity(item.dish_id, by),
+      disabled: by > 0 && isFull(), onclick: () => changeQuantity(item.dish_id, by),
     });
     box.replaceChildren(
       el("p", { className: "soft", textContent: `${cart.restaurant_name}, about ${cart.eta_minutes} minutes` }),

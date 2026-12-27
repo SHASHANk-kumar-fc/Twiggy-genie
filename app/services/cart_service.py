@@ -9,8 +9,7 @@ from app.schemas.commerce import CartLine, CartOut
 from app.services import rules
 from app.services.geo import eta
 
-MAX_QUANTITY = 20
-MAX_IN_CART = 50
+MAX_IN_CART = 50  # one kind of dish or mixed
 MAX_ALLERGIES = 40
 LIMITS_LAST = timedelta(hours=3)  # about one meal. Allergies never expire
 
@@ -99,9 +98,9 @@ def set_item(
 ) -> CartOut:
     """Quantity is the final amount, so sending the same call twice is harmless."""
     dish_id = dish_id.strip().upper()
-    if not 0 <= quantity <= MAX_QUANTITY:
+    if not 0 <= quantity <= MAX_IN_CART:
         raise TwiggyError(
-            "BAD_QUANTITY", f"Quantity must be 0 to {MAX_QUANTITY}. 0 removes the dish.", 422
+            "BAD_QUANTITY", f"Quantity must be 0 to {MAX_IN_CART}, the most that one order can hold. 0 removes the dish.", 422
         )
     line = next((i for i in cart.items if i.dish_id == dish_id), None)
     if quantity == 0:

@@ -1,8 +1,11 @@
 """The cart only holds what the customer asked for: no other dish, no other amount, and nothing taken out."""
 
+from pathlib import Path
+
 import pytest
 
 from app.agent import choice
+from app.services import cart_service
 from tests.data import DISHES, find
 from tests.test_break_genie import orders
 from tests.test_genie import genie  # noqa: F401
@@ -186,3 +189,40 @@ def test_no_code_words_in_what_the_customer_reads(genie, me):  # noqa: F811
 @pytest.mark.parametrize(("city", "cuisine", "says"), [("Mumbai", "Desserts", "Nobody in Mumbai sells it"), ("Chennai", "North Indian", "only closed now")])
 def test_not_sold_here_or_only_closed(new_user, city, cuisine, says):
     assert says in new_user(city=city)("search_restaurants", cuisine=cuisine)["note"]
+
+
+# ---------- Fifty of one dish. With the old limit of 20, a "43" in a restaurant's name could do less harm ----------
+
+def add_with(genie, new_user, text, sent, look=None):  # noqa: F811
+    user = new_user(city="Mumbai", diet="veg")
+    dish = next(d["id"] for d in BIRYANI if d["veg_type"] == "veg")
+    look = look or [("search_restaurants", {"query": "biryani"})]
+    genie(user, "show me veg biryani", look, "Here.")
+    genie(user, text, look, [("add_to_cart", {"dish_id": dish, "quantity": sent})], "Here.")
+    return amounts(user)
+
+
+@pytest.mark.parametrize(("text", "sent", "count"), [
+    ("order 50 veg dum biryani for a party, you choose", 50, [50]), ("30 plates of veg dum biryani, you choose", 30, [30]),
+    ("order 50 veg dum biryani, you choose", 20, [50]), ("pachas veg dum biryani, you choose", 50, [50]), ("bees veg dum biryani, you choose", 20, [20]),
+    ("veg dum biryani from Grill Co 43, you choose", 2, [1]), ("veg dum biryani from Grill Co 43, you choose", 43, [1]),
+    ("veg dum biryani, flat 42, you choose", 42, [1]), ("veg dum biryani under 45 minutes, you choose", 45, [1]),
+    ("2 veg dum biryani from Grill Co 43, you choose", 43, [2]), ("51 veg dum biryani, you choose", 51, []),
+])
+def test_only_an_amount_of_food_counts(genie, new_user, text, sent, count):  # noqa: F811
+    assert add_with(genie, new_user, text, sent) == count
+
+
+def test_the_order_never_holds_more_than_fifty(fifty):  # noqa: F811
+    user, ids, _ = fifty
+    assert user.error("add_to_cart", dish_id=ids[0], quantity=31) == "CART_FULL"
+    user("add_to_cart", dish_id=ids[1], quantity=0)
+    assert user("add_to_cart", dish_id=ids[0], quantity=50)["items"][0]["quantity"] == 50
+    assert user.error("add_to_cart", dish_id=ids[1], quantity=1) == "CART_FULL"
+    assert user.error("add_to_cart", dish_id=ids[0], quantity=51) == "BAD_QUANTITY"
+    assert amounts(user) == [50]
+
+
+def test_the_website_knows_the_same_limit():
+    page = (Path(__file__).parent.parent / "app/static/app.js").read_text()
+    assert f"MOST_IN_ORDER = {cart_service.MAX_IN_CART};" in page
