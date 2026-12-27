@@ -83,7 +83,7 @@ def genie(client, new_user, monkeypatch):
 
 def order_one(genie, user, quantity=1, dish_id="D0001"):
     return genie(
-        user, "a dosa, you choose",
+        user, f"{quantity} dosas, you choose" if quantity > 1 else "a dosa, you choose",
         [("add_to_cart", {"dish_id": dish_id, "quantity": quantity})], [("preview_order", {})],
         "I picked one for you.",
     )

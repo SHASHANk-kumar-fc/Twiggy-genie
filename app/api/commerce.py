@@ -78,7 +78,9 @@ def remove_allergy(name: ShortText, db: Db, user: Me) -> CartOut:
 
 
 @router.post("/orders/preview")
-def preview(db: Db, user: Me, chat_id: ShortText = "") -> WebPreviewOut:
+def preview(db: Db, user: Me, chat_id: ShortText = "", renewed: bool = False) -> WebPreviewOut:
+    """`renewed`: the customer pressed + or - below a preview. A "yes" in the chat then still answers whatever
+    Genie asked last, which may be something else."""
     genie.block_for_chat(db, user, chat_id)
     shown = order_service.preview(db, user, cart_service.lock_cart(db, user))
     if chat_id == "new":  # ordered from the menu, before the first message
@@ -86,7 +88,7 @@ def preview(db: Db, user: Me, chat_id: ShortText = "") -> WebPreviewOut:
         db.add(chat)
         db.flush()
         chat_id = chat.id
-    genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id)
+    genie.wait_for_yes(db, user.id, chat_id, shown.confirmation_id, renewed)
     return WebPreviewOut(**shown.model_dump(), chat_id=chat_id)
 
 

@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agent import arguments, choice, diet, forget, language, llm, others, phrases, prompt, truth, unsure, who
+from app.agent import arguments, choice, diet, forget, language, llm, others, people, phrases, prompt, truth, unsure, who
 from app.agent.consent import (
     asks_to_cancel_order,
     is_clear_yes,
@@ -57,6 +57,16 @@ USER_MUST_CHOOSE = {
     "message": "Nothing was added, because the user has not picked a dish. The app is showing "
     "them the matches. Write one friendly sentence that asks them to pick, and stop.",
 }
+NOT_WHAT_THEY_ASKED = {
+    "error": "USER_MUST_CHOOSE",
+    "message": "Nothing was added. We don't have what the user asked for, and they haven't agreed to anything else. "
+    "Say that we don't have it, and ask them to pick from the other matches that the app shows.",
+}
+NOT_ASKED_TO_REMOVE = {
+    "error": "NOT_ASKED_TO_REMOVE",
+    "message": "Nothing was removed, because the user didn't ask for that. If the dish is blocked, tell them, and ask "
+    "if they want it removed.",
+}
 SEARCH_FIRST = {
     "error": "SEARCH_FIRST",
     "message": "Nothing was added. The user has not seen this dish. Search for it first.",
@@ -101,8 +111,11 @@ def chat_foods(messages: list[dict]) -> set[str]:
     return wishes | who.guests(who.in_chat(messages))
 
 
-def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str) -> None:
-    """The website showed a preview in this chat, so a "yes" typed there now answers it."""
+def wait_for_yes(db: Session, user_id: str, chat_id: str, preview_id: str, renewed: bool = False) -> None:
+    """The website showed a preview in this chat, so a "yes" typed there now answers it. A renewed one
+    only takes the place of the preview that was waiting for the yes."""
+    if renewed and not db.scalar(select(Chat.id).where(Chat.id == chat_id, Chat.user_id == user_id, Chat.awaiting_yes)):
+        return
     mine = update(Chat).where(Chat.user_id == user_id)
     db.execute(mine.values(awaiting_yes=False))
     shown = {"id": preview_id, "asked": False}
@@ -161,6 +174,7 @@ def _load(user_id: str, chat_id: str) -> tuple:
         return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, shown, [
             (item.dish_id, item.name) for item in cart.items
         ], about, sorted({*(saved.removed or []), *_not_now(chat.messages if chat else [])}), {
+            "in_cart": {item.dish_id: item.quantity for item in cart.items},
             "mine": {*user.allergens, *saved.allergens},
             "saved": {person["who"]: person["foods"] for person in user.others or []},
             "blocked": {*user.allergens, *saved.allergens, *(saved.avoid or [])},
@@ -453,11 +467,12 @@ class Turn:
         self.known: who.People = {}  # from the newest message
         self.saved: set[str] = set()
         self.unsure: who.People = {}  # may be an allergy, or just for today
-        self.others: dict = {"saved": {}, "blocked": set(), "mine": set()}  # what we remember about other people
+        self.others: dict = {"saved": {}, "blocked": set(), "mine": set(), "in_cart": {}}  # what we remember about other people
         self.agreed: who.People = {}  # the part of it that counts this time
         self.declined: who.People = {}
         self.wanted: set[str] = set()  # the AI says that they want to eat it
         self.to_be_safe: set[str] = set()  # nobody could tell, so it is left out of this chat
+        self.not_here = False  # they asked for something that we don't have
         self.told_what_is_left_out = False
         self.confirmed: set[str] = set()  # "yes, it's an allergy"
         self.asked_again = self.settled = False
@@ -487,6 +502,31 @@ class Turn:
         return args.get("quantity") == 0 or choice.may_add(
             self.user_text, dish_id, in_cart, self.seen, self.found
         )
+
+    def keep_to_what_they_said(self, args: dict) -> dict | None:
+        """The AI sometimes added two when nobody said two, or took a dish out by itself. Changes the
+        amount to what the customer said, or returns why the call is refused."""
+        dish_id, amount = str(args.get("dish_id", "")).strip().upper(), args.get("quantity", 1)
+        have, text = self.others["in_cart"].get(dish_id, 0), self.user_text
+        if args.get("replace_cart") and self.others["in_cart"] and not choice.STARTS_NEW.search(text):
+            del args["replace_cart"]  # then the tool tells it to ask first
+        if not isinstance(amount, int):
+            return None
+        if amount == 0:
+            return None if not have or choice.REMOVES.search(text) else NOT_ASKED_TO_REMOVE
+        if have:
+            if amount != have and not choice.CHANGES_AMOUNT.search(text):
+                args["quantity"] = have
+        elif amount > 1 and not choice.AN_AMOUNT.search(" ".join(self.typed[-3:])) and not people.someone_else_eats(text):
+            args["quantity"] = 1
+        return None
+
+    def is_a_substitute(self, args: dict) -> bool:
+        """"Order sushi, you choose": we have none, so another dish needs their yes first."""
+        dish_id = str(args.get("dish_id", "")).strip().upper()
+        names = {d["dish_id"]: d["name"] for place in self.found or [] for d in place["dishes"]} | self.seen
+        return self.not_here and args.get("quantity") != 0 and dish_id not in self.others["in_cart"] and (
+            choice.base_name(names.get(dish_id, "?")) not in self.user_text.lower())
 
     async def forgotten_portions(self) -> dict | None:
         """"Chicken biryani for two", "you choose", and the AI added one. Two different dishes are already
@@ -1091,6 +1131,11 @@ class Turn:
                         worked, result = False, NOT_FOR_AI
                     elif name == "cancel_order":
                         worked, result = await self.ask_to_cancel(str(args.get("order_id", "")))
+                    elif name == "add_to_cart" and self.is_a_substitute(args):
+                        self.must_choose = True
+                        worked, result = False, NOT_WHAT_THEY_ASKED
+                    elif name == "add_to_cart" and (wrong := self.keep_to_what_they_said(args)):
+                        worked, result = False, wrong
                     elif name == "add_to_cart" and not self.may_add(args):
                         self.must_choose = self.found is not None
                         worked, result = False, USER_MUST_CHOOSE if self.found else SEARCH_FIRST
@@ -1107,6 +1152,11 @@ class Turn:
                             await run_in_threadpool(_limits, self.user_id, limits)
                         yield event
                 searches += name == "search_restaurants"
+                if name == "search_restaurants" and worked and not result["restaurants"]:
+                    asked = " ".join(str(args.get(f) or "") for f in ("query", "cuisine", "restaurant_name")).lower()
+                    self.not_here |= bool(set(re.findall(r"[^\W\d_]{3,}", asked)) & set(re.findall(r"[^\W\d_]{3,}", self.user_text.lower())))
+                if name == "add_to_cart" and worked:
+                    self.others["in_cart"] = {i["dish_id"]: i["quantity"] for i in result["items"]}
                 refused |= not worked
                 if worked and name == "search_restaurants" and result["restaurants"]:
                     self.based_on = result["based_on"]

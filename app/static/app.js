@@ -227,12 +227,12 @@ document.querySelectorAll(".close").forEach((b) => { b.onclick = () => b.closest
 
 // ---------- Cart and orders ----------
 
-function lines(items, right) {
+function lines(items, right, sums = true) {
   return el("ul", { className: "lines" }, ...items.map((item) =>
     el("li", {},
       el("div", {},
         el("div", { textContent: item.name }),
-        el("div", { className: "soft", textContent: `${rupees(item.price)} each` }),
+        el("div", { className: "soft", textContent: `${item.quantity} × ${rupees(item.price)}${sums ? ` = ${rupees(item.price * item.quantity)}` : ""}` }),
         item.blocked_because.length
           ? el("div", { className: "blocked", textContent: `Remove this: ${item.blocked_because.join(", ")}` })
           : null),
@@ -241,22 +241,66 @@ function lines(items, right) {
 const total = (amount) =>
   el("div", { className: "total" }, el("span", { textContent: "Total" }), el("span", { textContent: rupees(amount) }));
 
-async function setQuantity(item, quantity) {
-  try {
-    showCart(await json("/cart/items", "PUT", { dish_id: item.dish_id, quantity }));
-  } catch (e) {
-    bubble("genie", e.message);
-  }
+// The numbers change at once, and are saved a moment later. Waiting for the server after every click was
+// slow, and quick clicks counted from an old number.
+const MOST_OF_ONE = 20;
+let cartNow = null;
+const unsaved = new Map();
+let saveTimer, saving = Promise.resolve();
+
+function changeQuantity(dishId, by) {
+  const line = cartNow.items.find((i) => i.dish_id === dishId);
+  if (!line) return;
+  line.quantity = Math.min(MOST_OF_ONE, Math.max(0, line.quantity + by));
+  line.line_total = line.quantity * line.price;
+  cartNow.items = cartNow.items.filter((i) => i.quantity);
+  cartNow.total = cartNow.items.reduce((sum, i) => sum + i.line_total, 0);
+  unsaved.set(dishId, line.quantity);
+  drawCart();
+  lockPreview();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveCart, 350);
+}
+
+// Saves what is left, one after the other. Checkout and the chat wait for it.
+function saveCart() {
+  clearTimeout(saveTimer);
+  saving = saving.then(async () => {
+    if (!unsaved.size) return;
+    let cart;
+    try {
+      while (unsaved.size) {
+        const [dishId, quantity] = unsaved.entries().next().value;
+        unsaved.delete(dishId);
+        cart = await json("/cart/items", "PUT", { dish_id: dishId, quantity });
+      }
+    } catch (e) {
+      unsaved.clear();
+      bubble("genie", e.message);
+      cart = await json("/cart");
+    }
+    showCart(cart);
+    await renewPreview();
+  }).catch((e) => bubble("genie", e.message));
+  return saving;
 }
 
 function showCart(cart) {
+  if (unsaved.size) return; // the customer is still clicking, and saveCart shows the result
+  cartNow = cart;
+  drawCart();
+}
+
+function drawCart() {
+  const cart = cartNow;
   const box = $("#cart");
+  const pressed = box.contains(document.activeElement) ? document.activeElement.ariaLabel : null;
   if (!cart.items.length) {
     box.replaceChildren(el("p", { className: "soft", textContent: "Empty. Ask Genie for something to eat." }));
   } else {
     const change = (item, by, label, text) => el("button", {
       type: "button", textContent: text, ariaLabel: `${label} ${item.name}`,
-      onclick: () => setQuantity(item, item.quantity + by),
+      disabled: by > 0 && item.quantity >= MOST_OF_ONE, onclick: () => changeQuantity(item.dish_id, by),
     });
     box.replaceChildren(
       el("p", { className: "soft", textContent: `${cart.restaurant_name}, about ${cart.eta_minutes} minutes` }),
@@ -282,12 +326,21 @@ function showCart(cart) {
       box.append(el("button", { type: "button", className: "quiet", textContent: "Clear these limits", onclick: (e) => (cart.extra_allergens.length ? askFirst(e.target, clearLimits) : clearLimits()) }));
     }
   }
+  if (pressed) [...box.querySelectorAll("button")].find((b) => b.ariaLabel === pressed)?.focus();
+  markOptions();
+}
+
+// A dish can be picked from the list again after it was taken out of the cart.
+function markOptions() {
+  const inCart = new Set(cartNow.items.map((i) => i.dish_id));
+  document.querySelectorAll(".option").forEach((b) => { b.disabled = inCart.has(b.dataset.dish); });
 }
 const refreshCart = async () => showCart(await json("/cart"));
 
 async function emptyCart() {
+  await saveCart();
   showCart(await json("/cart", "DELETE"));
-  stopOldPreviews();
+  await renewPreview();
 }
 
 // One list protects everyone, so the first click says what is lost.
@@ -308,6 +361,37 @@ async function clearLimits() {
 // Only the newest preview can be ordered, so older ones lose their buttons.
 function stopOldPreviews() {
   document.querySelectorAll(".preview .row").forEach((row) => row.remove());
+  livePreview = null;
+}
+
+const cartText = (items) => items.map((i) => `${i.dish_id} ${i.quantity}`).sort().join();
+
+// The preview that can still be ordered always shows what is in the cart now.
+let livePreview = null;
+
+function lockPreview() {
+  const button = livePreview?.querySelector(".row button");
+  if (button) { button.disabled = true; button.textContent = "Updating…"; }
+}
+
+async function renewPreview() {
+  const card = livePreview;
+  if (!card) return;
+  if (!cartNow.items.length) {
+    livePreview = null;
+    card.remove();
+    return;
+  }
+  try {
+    const preview = await json(`/orders/preview?chat_id=${chatId}&renewed=true`, "POST");
+    if (livePreview === card) showPreview(preview, card);
+  } catch (e) { // such as a total above the limit
+    if (livePreview === card) {
+      livePreview = null;
+      card.remove();
+    }
+    bubble("genie", e.message);
+  }
 }
 
 // Dishes from a search. The first pick goes into the cart, a later one replaces it.
@@ -320,17 +404,20 @@ function showOptions({ options, based_on: basedOn, first, total }, currentId, fi
   const buttons = options.map((dish, i) => {
     const facts = [
       dish.restaurant_name, `${dish.eta_minutes} min`, `spice ${dish.spice_level}/5`];
-    return el("button", { type: "button", className: "option" },
+    const button = el("button", { type: "button", className: "option" },
       el("span", {}, el("strong", { textContent: `${first + i}. ${dish.name}` }),
         el("span", { className: "soft", textContent: facts.join(", ") }),
         el("span", { className: "soft", textContent: ratings(dish.rating, dish.restaurant_rating) }),
         dish.your_taste ? el("span", { className: "taste", textContent: dish.your_taste }) : null,
         dish.over_usual_budget ? el("span", { className: "over", textContent: OVER_BUDGET }) : null),
       el("span", { textContent: rupees(dish.price) }));
+    button.dataset.dish = dish.dish_id;
+    return button;
   });
   const pick = async (dish) => {
     buttons.forEach((b) => { b.disabled = true; });
     try {
+      await saveCart();
       const { items } = await json("/cart");
       const old = items.find((i) => i.dish_id === currentId);
       // Without asking, we only take out the dish that is being swapped.
@@ -352,7 +439,8 @@ function showOptions({ options, based_on: basedOn, first, total }, currentId, fi
         bubble("genie", e.message);
       }
     }
-    buttons.forEach((b, i) => { b.disabled = options[i].dish_id === currentId; });
+    await refreshCart().catch(() => {});
+    markOptions();
   };
   buttons.forEach((b, i) => { b.onclick = () => pick(options[i]); });
   const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : "Pick one";
@@ -360,11 +448,13 @@ function showOptions({ options, based_on: basedOn, first, total }, currentId, fi
     el("h2", { textContent: title }),
     basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
     el("div", { className: options.length > 5 ? "list long" : "list" }, ...buttons)));
+  if (cartNow) markOptions();
   if (first > 1) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
 }
 
 async function reviewOrder() {
   try {
+    await saveCart();
     const preview = await json(`/orders/preview?chat_id=${chatId}`, "POST");
     chatId = preview.chat_id;
     showPreview(preview);
@@ -373,11 +463,12 @@ async function reviewOrder() {
   }
 }
 
-function showPreview(preview) {
+function showPreview(preview, oldCard) {
   stopOldPreviews();
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
   confirm.onclick = async () => {
+    if (unsaved.size) return; // its button is locked too
     confirm.disabled = true;
     try {
       const reply = await json("/orders", "POST", {
@@ -400,9 +491,9 @@ function showPreview(preview) {
     }
     await refreshCart();
   };
-  add(el("div", { className: "card preview" },
+  const card = el("div", { className: "card preview" },
     el("h2", { textContent: preview.restaurant_name }),
-    lines(preview.items, (item) => el("span", { textContent: `${item.quantity} × ${rupees(item.price)}` })),
+    lines(preview.items, (item) => el("strong", { textContent: rupees(item.price * item.quantity) }), false),
     total(preview.total),
     el("p", { className: "soft", textContent: `To ${preview.delivery_address}, in about ${preview.eta_minutes} minutes` }),
     preview.avoiding.length
@@ -413,13 +504,21 @@ function showPreview(preview) {
       ? el("p", { className: "error", textContent: `We can't check these allergies: ${preview.cannot_check.join(", ")}. Ask the restaurant.` })
       : null,
     el("p", { className: "soft", textContent: preview.cancel_policy }),
-    el("div", { className: "row" }, confirm)));
+    el("div", { className: "row" }, confirm));
+  if (oldCard?.isConnected) oldCard.replaceWith(card);
+  else add(card);
+  livePreview = card;
+  card.dataset.cart = cartText(preview.items);
 }
 
 const STATUS = {
   PLACED: "Order placed", ACCEPTED: "Restaurant accepted", PREPARING: "Being prepared",
   OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled",
 };
+
+function removeFinishedOrders() {
+  document.querySelectorAll("#orders .finished").forEach((card) => card.remove());
+}
 
 async function follow(order) {
   const status = el("div");
@@ -428,12 +527,15 @@ async function follow(order) {
     el("div", { textContent: order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ") }),
     el("div", { className: "soft", textContent: `${order.restaurant_name}, ${rupees(order.total)}` }),
     status, cancel);
+  removeFinishedOrders(); // they are under "Orders"
   $("#orders").prepend(card);
   let last, sure = false;
   const show = (now) => {
     status.className = `status ${now.status}`;
     status.textContent = STATUS[now.status];
+    if (["DELIVERED", "CANCELLED"].includes(now.status)) card.classList.add("finished");
     if (now.status === "CANCELLED") {
+      setTimeout(() => card.remove(), 8000);
       status.textContent = `Cancelled, ${rupees(now.cancel_fee_charged)} charged`;
     }
     cancel.hidden = !now.can_cancel;
@@ -489,11 +591,13 @@ function dishRow(dish, place, showPlace = true) {
     browseError("");
     button.disabled = true;
     try {
+      await saveCart();
       const inCart = (await json("/cart")).items.find((i) => i.dish_id === dish.dish_id);
       const quantity = (inCart?.quantity ?? 0) + 1;
       showCart(await json("/cart/items", "PUT", { dish_id: dish.dish_id, quantity, replace_cart: replace }));
       replace = false;
       button.textContent = `${quantity} in cart, add 1 more`;
+      await renewPreview();
     } catch (e) {
       if (e.code === "DIFFERENT_RESTAURANT") {
         replace = true;
@@ -673,6 +777,8 @@ async function send(text) {
   $("#chat-form .main").disabled = true;
   $("#messages .examples")?.remove();
   bubble("user", text);
+  removeFinishedOrders();
+  await saveCart();
 
   let steps, trace, answer, shown, said = "";
   const waiting = add(el("div", { className: "trace", textContent: "Genie is thinking…" }));
@@ -707,6 +813,7 @@ async function send(text) {
         setText(answer, said.trimStart());
       } else if (event.type === "preview") {
         showPreview(event.preview);
+        refreshCart().catch(() => {});
         shown = event.preview;
         answer = null;
         said = "";
@@ -728,6 +835,8 @@ async function send(text) {
   $("#chat-form .main").disabled = false;
   if (token) {
     await refreshCart().catch(() => {});
+    // The AI may have changed the cart without showing a new preview. Then the old one is out of date.
+    if (livePreview && livePreview.dataset.cart !== cartText(cartNow.items)) stopOldPreviews();
     $("#chat-input").focus();
   }
 }

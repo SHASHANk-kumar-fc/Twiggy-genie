@@ -185,6 +185,18 @@ FOR_SO_MANY = re.compile(
 SAYS_HOW_MANY = re.compile(r"\b(?:one|single|just a|only a|ek)\b|(?<!₹)(?<!\d)\b[1-9]\d?\b(?! ?(?:st|nd|rd|th|min))", re.IGNORECASE)
 
 
+REMOVES = re.compile(
+    r"\b(?:remove|delete|drop|take (?:it |that |this |the \w+ )?(?:out|off|away)|cancel|empty|clear|no|not|nope|without|instead|swap\w*|replac\w*|chang\w*|switch|only|just|rather|skip|forget|leave out"
+    r"|start over|something else|another|different|hata\w*|nikal\w*|nahi|nahin|mat|badal\w*)\b|n't\b|\bdont\b|हटा|निकाल|नहीं|मत|बदल", re.IGNORECASE)
+NUMBER = "|".join(COUNT) + (
+    "|one|ek|chhe|che|saat|aath|nau|das|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|dozen|couple|pair|both|few")
+# Numbers in Hindi, and any script that we can't read. There the AI knows better than we do.
+OTHER_NUMBER = r"\d|एक|दो|तीन|चार|पाँच|पांच|छह|छः|छे|सात|आठ|नौ|दस|दर्जन|[\u0980-\u0dff]"
+CHANGES_AMOUNT = re.compile(rf"\b(?:{NUMBER}|more|another|extra|double|triple|less|fewer|increase|decrease|reduce|quantity|portions?|plates?|aur|ek aur|zyada|kam|same|again|usual)\b|और|कम|ज़्यादा|{OTHER_NUMBER}", re.IGNORECASE)
+AN_AMOUNT = re.compile(rf"\b(?:{NUMBER}|double|triple|same|again|usual|repeat|last (?:order|time)|everyone|us|we|people|guests|party|office)\b|{OTHER_NUMBER}", re.IGNORECASE)
+STARTS_NEW = re.compile(r"\b(?:replace|swap|instead|empty|clear|start over|new (?:order|cart)|only|yes|yeah|yep|ok|okay|sure|haan|remove|change|badal\w*|same|again|usual|repeat)\b|हाँ|हां|बदल", re.IGNORECASE)
+
+
 def for_how_many(typed: list[str]) -> int:
     """"Chicken biryani for two", and in the next message "you choose". The AI forgot the "two" once."""
     for text in reversed(typed[-2:]):

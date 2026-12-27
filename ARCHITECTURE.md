@@ -80,6 +80,9 @@ erDiagram
   "no eggs today" after a yes, but never an allergy. Every chat sets its own
   limits again before anything is shown or ordered, so a second tab is no way around them. Everyone who uses Claude has a website account, because their token comes from there.
 - A **chat** remembers which preview it showed.
+- The **cart** changes only the way the customer said: code refuses another dish when we don't have what they
+  asked for, corrects an amount that nobody named, and refuses to take a dish out unasked. On the website, + and -
+  show the new total at once and are saved a moment later, and the preview that can be ordered follows the cart.
 
 ## How an order is placed
 
