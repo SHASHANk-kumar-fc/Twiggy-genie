@@ -17,7 +17,7 @@ from app.core.db import transaction
 from app.core.errors import TwiggyError
 from app.core.security import UserTokenVerifier
 from app.models import Cart, User
-from app.schemas.commerce import CartOut, MenuResult, OrderOut, PlaceOrderOut, PreviewOut, SearchResult
+from app.schemas.commerce import CartOut, MenuResult, OrderOut, PlaceOrderOut, PreviewOut, SearchResult, TrackedOrder
 from app.schemas.text import Allergy, ShortText, Text
 from app.services import cart_service, catalog_service, order_service, rules
 from app.services.recommender import Wishes
@@ -232,10 +232,14 @@ def place_order(
 @mcp.tool(annotations=READS)
 def track_order(
     order_id: Annotated[ShortText, Field(description="Leave empty for the newest order")] = "",
-) -> OrderOut:
-    """Show the status of an order."""
+) -> TrackedOrder:
+    """Show the status of an order. other_active_orders lists the others that haven't arrived yet."""
     with user_and_cart() as (db, user, _):
-        return order_service.order_out(order_service.get_order(db, user, order_id))
+        order = order_service.get_order(db, user, order_id)
+        return TrackedOrder(**order_service.order_out(order).model_dump(), other_active_orders=[
+            f"{o.restaurant_name}, {order_service.status_of(o)}, order_id {o.id}"
+            for o in order_service.recent_orders(db, user) if o.id != order.id and order_service.is_active(o)
+        ])
 
 
 @mcp.tool(annotations=IS_FINAL)

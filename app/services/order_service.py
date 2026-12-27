@@ -215,6 +215,10 @@ def status_of(order: Order) -> str:
     return next((name for start, name in STAGES if age >= start), "PLACED")
 
 
+def is_active(order: Order) -> bool:
+    return status_of(order) not in ("DELIVERED", "CANCELLED")
+
+
 def order_out(order: Order) -> OrderOut:
     status = status_of(order)
     return OrderOut(

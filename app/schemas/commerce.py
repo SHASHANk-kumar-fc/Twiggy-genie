@@ -122,6 +122,10 @@ class OrderOut(BaseModel):
     cancel_fee_charged: int
 
 
+class TrackedOrder(OrderOut):
+    other_active_orders: list[str]  # "Sweet Co 111, OUT_FOR_DELIVERY, order_id ..."
+
+
 class PlaceOrderOut(BaseModel):
     result: Literal["placed", "already_placed", "needs_second_yes"]
     message: str

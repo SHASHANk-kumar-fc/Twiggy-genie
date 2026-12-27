@@ -227,6 +227,14 @@ SAY = {
         "Bas itne hi hain. Kya badalna hai bataiye, main phir se dhoondhta hoon.",
         "बस इतने ही हैं। क्या बदलना है बताइए, मैं फिर से ढूँढता हूँ।",
     ),
+    "too late": (
+        "Your order from {restaurant} ({food}) {status}, so it can't be cancelled any more.",
+        "{restaurant} ka order ({food}) ab cancel nahi ho sakta: {status}.",
+        "{restaurant} का ऑर्डर ({food}) अब कैंसल नहीं हो सकता: {status}।",
+    ),
+    "OUT_FOR_DELIVERY": ("is already out for delivery", "woh delivery ke liye nikal chuka hai", "वह डिलीवरी के लिए निकल चुका है"),
+    "DELIVERED": ("was already delivered", "woh deliver ho chuka hai", "वह डिलीवर हो चुका है"),
+    "CANCELLED": ("is already cancelled", "woh pehle hi cancel ho chuka hai", "वह पहले ही कैंसल हो चुका है"),
     "kept": (
         "I kept your order. Nothing was cancelled. If you do want to cancel it, say **cancel my order**.",
         "Aapka order waisa hi hai, kuch cancel nahi hua. Cancel karna ho to **mera order cancel karo** boliye.",

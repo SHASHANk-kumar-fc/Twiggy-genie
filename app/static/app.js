@@ -416,7 +416,8 @@ function stopOldPreviews() {
   markCheckout();
 }
 
-function keepAsOrdered() {
+function keepAsOrdered(orderId) {
+  if (livePreview) livePreview.dataset.order = orderId;
   livePreview?.classList.add("ordered");
   livePreview?.querySelector(".row")?.replaceWith(el("div", { className: "status", textContent: "Ordered" }));
   livePreview = null;
@@ -638,7 +639,7 @@ function showPreview(preview, oldCard) {
         bubble("genie", `${reply.message.split(" Nothing was ordered.")[0]} Are you sure?`);
         return;
       }
-      keepAsOrdered();
+      keepAsOrdered(reply.order.order_id);
       document.querySelectorAll(".options").forEach((card) => card.remove());
       bubble("genie", `Done! Your order from ${reply.order.restaurant_name} is placed.`);
       follow(reply.order);
@@ -689,6 +690,8 @@ async function follow(order) {
     status.textContent = STATUS[now.status];
     if (["DELIVERED", "CANCELLED"].includes(now.status)) card.classList.add("finished");
     if (now.status === "CANCELLED") {
+      const ordered = document.querySelector(`.preview[data-order="${now.order_id}"] .status`); // it said "Ordered"
+      if (ordered) Object.assign(ordered, { textContent: "Cancelled", className: "status CANCELLED" });
       setTimeout(() => card.remove(), 8000);
       status.textContent = `Cancelled, ${rupees(now.cancel_fee_charged)} charged`;
     }
@@ -1042,7 +1045,7 @@ async function send(text) {
         answer = null; // what Genie says next belongs under the dishes
         said = "";
       } else if (event.type === "order") {
-        keepAsOrdered();
+        keepAsOrdered(event.order.order_id);
         document.querySelectorAll(".options").forEach((card) => card.remove());
         follow(event.order);
       }

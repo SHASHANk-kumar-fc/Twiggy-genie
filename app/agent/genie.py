@@ -21,6 +21,7 @@ from app.agent.consent import (
     is_yes_to_cancel,
     may_confirm_later,
     only_polite,
+    place_to_cancel,
     refuses,
 )
 from app.agent.llm import Reply, Usage
@@ -183,7 +184,7 @@ def _load(user_id: str, chat_id: str) -> tuple:
             _apply_chat(saved, user, chat.messages)
         cart = cart_service.cart_out(saved, user)
         facts = prompt.context(
-            user, cart, order_service.recent_orders(db, user, 3),
+            user, cart, order_service.recent_orders(db, user, 3), order_service.recent_orders(db, user),
             food_search.open_cuisines(db, user.city),
         )
         shown = chat.shown_preview if chat else None
@@ -277,6 +278,20 @@ def _only_order_to_cancel(user_id: str) -> str | None:
         orders = order_service.recent_orders(db, db.get(User, user_id))
         ids = [o.id for o in orders if order_service.order_out(o).can_cancel]
         return ids[0] if len(ids) == 1 else None
+
+
+def _order_named(user_id: str, text: str, cart_place: str | None) -> str | None:
+    """The order that "cancel my order from Sweet Co" means. None if it isn't clear, or may be about the cart."""
+    with transaction() as db:
+        orders = order_service.recent_orders(db, db.get(User, user_id))
+        place = place_to_cancel(text, {o.restaurant_name for o in orders})
+        if not place or place == cart_place:
+            return None
+        here = [o for o in orders if o.restaurant_name == place]
+        open_ones = [o.id for o in here if order_service.order_out(o).can_cancel]
+        if open_ones:
+            return open_ones[0] if len(open_ones) == 1 else None
+        return next((o.id for o in here if order_service.is_active(o)), here[0].id)
 
 
 def _dish_names() -> set[str]:
@@ -425,6 +440,10 @@ async def chat(
             and (only := await run_in_threadpool(_only_order_to_cancel, user_id))
         ):
             steps = turn.start_cancelling(only)
+        elif not cancelling and "cancel" in text.lower() and (
+            named := await run_in_threadpool(_order_named, user_id, text, turn.others.get("place"))
+        ):
+            steps = turn.start_cancelling(named)
         elif (asked := turn.asked_to_forget())[0]:
             steps = turn.ask_to_forget(*asked)
         elif choice.asks_for_every_dish(text) and not cancelling:
@@ -728,7 +747,10 @@ class Turn:
         if not order["can_cancel"]:
             return False, {
                 "error": "TOO_LATE_TO_CANCEL",
-                "message": f"The order is {order['status']}, so it can't be cancelled.",
+                "message": self.phrase(
+                    "too late", restaurant=order["restaurant_name"], status=self.phrase(order["status"]),
+                    food=", ".join(f"{i['quantity']} x {i['name']}" for i in order["items"]),
+                ),
             }
         self.to_cancel = order
         return False, ASK_BEFORE_CANCEL

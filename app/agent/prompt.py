@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 from app.models import Order, User
 from app.schemas.commerce import CartOut
+from app.services import order_service
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -34,7 +35,7 @@ rating and one dish each, without numbers. Say how many there are. Don't add any
 - If the user says expensive, premium or fancy without a price, use price_level="expensive". For \
 cheap or budget-friendly, use "cheap". "Good rating" means min_rating=4.
 - spice_level goes from 0 (none) to 5 (very hot): "2 of 5".
-- For where an order is, call track_order first.
+- For where an order is, call track_order first. Without an order_id it only shows the newest order.
 - Quantity in add_to_cart is the final amount. "Make it two" means quantity=2.
 - One order is from one restaurant and holds at most 50 dishes in all, of one kind or mixed. If the user wants more, \
 say all of that at once, and that the rest needs another order. If you add less than they asked for, say what is missing \
@@ -80,7 +81,7 @@ sentences.
 - Don't mention tool names or ids."""
 
 
-def context(user: User, cart: CartOut, orders: list[Order], cuisines: list[str]) -> str:
+def context(user: User, cart: CartOut, orders: list[Order], latest: list[Order], cuisines: list[str]) -> str:
     """Facts that change, added after the fixed prompt so it can be cached."""
     lines = [
         f"Time in India: {datetime.now(UTC).astimezone(IST):%A %H:%M}",
@@ -101,4 +102,8 @@ def context(user: User, cart: CartOut, orders: list[Order], cuisines: list[str])
             for o in orders
         )
         lines.append(f"Recent orders, newest first: {past}.")
+    if active := [o for o in latest if order_service.is_active(o)]:
+        lines.append("Orders that haven't arrived yet, newest first: " + "; ".join(
+            f"{o.restaurant_name}, ₹{o.total}, order_id {o.id}" for o in active
+        ) + ". Call track_order with the order_id for the status of each one that the customer means.")
     return "[Facts from the app, not from the customer]\n" + "\n".join(lines)

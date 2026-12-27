@@ -111,6 +111,22 @@ def asks_to_cancel_order(text: str) -> bool:
     return {"cancel", "order"} <= set(words) and "?" not in text and all(w in CANCEL_WORDS for w in words)
 
 
+NOT_A_REQUEST = re.compile(r"\b(?:don'?t|dont|do not|not|never|mat|nahi|nahin|if|what|why|how|fees?|charged?|refund|and|then|instead|order (?:from|a|an|the) .* order)\b|नहीं|मत", re.IGNORECASE)
+
+
+def place_to_cancel(text: str, places: set[str]) -> str | None:
+    """"Can I cancel my order from sweet co 1111": the restaurant of one of their own orders. A wrong number is
+    fine, because the question that follows names the restaurant. Anything less plain goes to the AI."""
+    plain = _hindi_cancel(text.lower().replace("’", "'"))
+    if not re.search(r"\bcancel\b", plain) or NOT_A_REQUEST.search(plain) or len(plain.split()) > 14:
+        return None
+    said = set(re.findall(r"[a-z]+|\d+", plain))
+    named = [p for p in places if set(re.findall(r"[a-z]+", p.lower())) <= said]
+    exact = [p for p in named if set(re.findall(r"\d+", p)) & said]
+    left = exact or named
+    return left[0] if len(left) == 1 else None
+
+
 def only_polite(text: str) -> bool:
     """"Ok thanks", "great": no wish of its own, so it changes nothing."""
     words = _words(text)
