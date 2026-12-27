@@ -127,6 +127,12 @@ def is_cut_off(text: str) -> bool:
 WITHOUT = re.compile(rf"\b(without|with no) (?:any )?({ALLERGEN}(?:(?:,| or| and) {ALLERGEN})*)\b(?!,? (?:being )?listed)(?![- ]free)", re.IGNORECASE)
 
 
+def repeats_a_card(line: str, names: set[str]) -> bool:
+    """The AI sometimes lists the dishes itself, in its own order. Then its number 2 isn't number 2 on the
+    cards, and typing "2" picks another dish than the customer read."""
+    return bool(re.match(r"\s*(?:\*\*)?(?:\d{1,3}[.)]|[-*•])", line)) and any(name in line.lower() for name in names)
+
+
 def only_listed(sentence: str) -> str:
     """"Here are some dairy-free dinners." -> "Here are some dinners. Dairy isn't listed for them." We know
     what the menu lists, and not what is in the food. Questions and "we have none" stay as they are."""

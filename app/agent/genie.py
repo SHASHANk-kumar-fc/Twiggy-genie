@@ -1042,6 +1042,10 @@ class Turn:
             def check(sentence: str, known: str = known, results: str = results) -> str | None:
                 return truth.made_up(sentence, known, dish_names) or truth.false_claim(sentence, results)
 
+            on_cards = set() if preview or self.cart_changed and not self.must_choose else {
+                o["name"].lower() for o in dish_options(self.found or [], None, None)
+            }
+
             async for piece in llm.stream(
                 prompt.SYSTEM, request, tools, self.usage, reply, must_answer=step == MAX_STEPS
             ):
@@ -1056,6 +1060,8 @@ class Turn:
                         break
                     if preview and not (sentence := choice.without_yes_question(sentence)).strip():
                         continue  # our own question comes next
+                    if truth.repeats_a_card(sentence, on_cards):
+                        continue
                     if not (invented := check(sentence)):
                         sentence = truth.only_listed(sentence)
                         said += sentence
@@ -1067,7 +1073,7 @@ class Turn:
                 cut, waiting = True, ""
             if preview:
                 waiting = choice.without_yes_question(waiting)
-            if not invented and waiting.strip():
+            if not invented and waiting.strip() and not truth.repeats_a_card(waiting, on_cards):
                 if not (invented := check(waiting)):
                     waiting = truth.only_listed(waiting)
                     said += waiting
@@ -1212,12 +1218,17 @@ class Turn:
                 return
             if not self.cart and not self.cart_changed and choice.says_added(self.messages[-1]["content"] or ""):
                 yield self.say("\n\n" + self.phrase("not added"))
-            yield self.best_of(options, RECOMMENDED) | {"replaces": replaces}
+            asked = choice.how_many_to_show(self.user_text)
+            many = asked or RECOMMENDED
+            yield self.best_of(options, many) | {"replaces": replaces}
             # Saved with the chat, so "the second one" makes sense later.
-            self.messages[-1]["content"] += "\n\n" + self.numbered(options[:RECOMMENDED], 1)
-            if len(options) > RECOMMENDED:
-                yield self.say("\n\n" + self.phrase("more", count=len(options)))
-            self.keep_list(options, RECOMMENDED)
+            told = self.numbered(options[: min(many, TOLD_TO_THE_AI)], 1)
+            self.messages[-1]["content"] = f"{self.messages[-1]['content'] or ''}\n\n{told}"
+            if len(options) > many:
+                yield self.say("\n\n" + self.phrase("more", shown=many, count=len(options)))
+            elif asked and len(options) < asked:
+                yield self.say("\n\n" + self.phrase("fewer", count=len(options)))
+            self.keep_list(options, many)
         elif self.messages[-1]["role"] != "assistant":
             yield self.say("Sorry, I lost my train of thought. Could you say that again?")
         if line:

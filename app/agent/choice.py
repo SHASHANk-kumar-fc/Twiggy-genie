@@ -227,6 +227,23 @@ def says_an_amount(text: str) -> bool:
     return bool(AN_AMOUNT.search(NOT_AN_AMOUNT.sub(" ", text)))
 
 
+# "Give me 25 dishes", "top 10", "show me 20 biryanis" is the length of the list. "Order 10 dishes" is an amount.
+A_COUNT = r"(\d{1,3}|" + "|".join(w for w, n in WORTH.items() if n >= 10 and w.isascii() and w != "das") + "|" + "|".join(w for w in COUNT if len(w) > 3) + ")"
+LIST_LENGTH = re.compile(
+    rf"\b{A_COUNT}\s+(?:(?!(?:for|under|of|from|people|persons?|guests?|adults?|kids|friends?|stars?)\b)[a-z-]+\s+){{0,3}}?(?:dishes|options?|choices|items|suggestions?|recommendations?|ideas)\b"
+    rf"|\b(?:top|best|show|list|suggest|recommend)(?: me| us)?(?: the| some| top| best)* {A_COUNT}\b(?!\s*(?:min|hour|rs\b|rupees|%|plates?\b|portions?\b|more\b|people\b|st\b|nd\b|rd\b|th\b))",
+    re.IGNORECASE)
+WANTS_FOOD_NOW = re.compile(r"\b(?:order|add|buy|place|deliver|send|remove|cart|mangwa\w*|mangao|chahiye|you (?:choose|pick|decide))\b", re.IGNORECASE)
+
+
+def how_many_to_show(text: str) -> int | None:
+    if WANTS_FOOD_NOW.search(text) or not (found := LIST_LENGTH.search(NOT_AN_AMOUNT.sub(" ", text))):
+        return None
+    word = next(g for g in found.groups() if g).lower()
+    many = int(word) if word.isdigit() else (WORTH | COUNT)[word]
+    return many if many > 1 else None
+
+
 def only_wants_to_know(text: str) -> bool:
     """"Why did you order only 2?" isn't a wish for 2."""
     return bool(ASKS.search(text)) and not re.search(r"\b(?:can|could|will|would|please|pls|make it|instead)\b", text, re.IGNORECASE)

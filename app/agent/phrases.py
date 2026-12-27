@@ -132,9 +132,14 @@ SAY = {
         "{restaurant} का आपका ऑर्डर कैंसल हो गया है। ₹{fee} फिर भी देने होंगे।",
     ),
     "more": (
-        "These are the best 5 of {count} that fit. Say **show more** to see the rest.",
-        "{count} mein se yeh best 5 hain. Baaki dekhne ke liye **aur dikhao** boliye.",
-        "{count} में से ये सबसे अच्छे 5 हैं। बाकी देखने के लिए **और दिखाओ** लिखिए।",
+        "These are the best {shown} of {count} that fit. Say **show more** to see the rest.",
+        "{count} mein se yeh best {shown} hain. Baaki dekhne ke liye **aur dikhao** boliye.",
+        "{count} में से ये सबसे अच्छे {shown} हैं। बाकी देखने के लिए **और दिखाओ** लिखिए।",
+    ),
+    "fewer": (
+        "Only {count} fit, so these are all of them.",
+        "Sirf {count} hi mile, yeh sab yahin hain.",
+        "सिर्फ़ {count} ही मिले, ये सब यहीं हैं।",
     ),
     "rest": (
         "Here is everything else that fits.",

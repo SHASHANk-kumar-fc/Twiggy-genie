@@ -329,7 +329,7 @@ function drawCart() {
     );
   }
   const limits = [
-    ...cart.extra_diets, ...cart.extra_allergens.map((a) => `no ${a.replace("_", " ")}`),
+    ...cart.extra_diets.filter((diet) => diet !== "nonveg"), ...cart.extra_allergens.map((a) => `no ${a.replace("_", " ")}`),
     cart.max_total ? `up to ${rupees(cart.max_total)}` : null,
   ].filter(Boolean);
   if (limits.length) {
@@ -349,7 +349,14 @@ function drawCart() {
 // A dish can be picked from the list again after it was taken out of the cart.
 function markOptions() {
   const inCart = new Set(cartNow.items.map((i) => i.dish_id));
-  document.querySelectorAll(".option").forEach((b) => { b.disabled = inCart.has(b.dataset.dish); });
+  document.querySelectorAll(".option").forEach((b) => {
+    b.disabled = inCart.has(b.dataset.dish);
+    const does = b.querySelector(".does");
+    does.textContent = !inCart.size ? "" : b.disabled ? "In your cart"
+      : inCart.has(b.closest(".options").dataset.swaps) ? "Swaps the dish in your cart"
+        : b.dataset.place === cartNow.restaurant_name ? "+ Adds to your order" : "Replaces your cart: another restaurant";
+    does.classList.toggle("replaces", does.textContent.startsWith("Replaces"));
+  });
 }
 const refreshCart = async () => showCart(await json("/cart"));
 
@@ -431,12 +438,13 @@ function putPreview(card, items, oldCard) {
   card.dataset.cart = cartText(items);
 }
 
-// Dishes from a search. The first pick goes into the cart, a later one replaces it.
+// Dishes from a search. A dish from the restaurant in the cart is added to it. One order comes from one
+// restaurant, so a dish from another one takes its place.
 const OVER_BUDGET = "Above your usual budget";
 const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
-function showOptions({ options, based_on: basedOn, first, total }, currentId, firstIsInPreview) {
-  const swapping = Boolean(currentId);
+function showOptions({ options, based_on: basedOn, first, total, replaces }, currentId, firstIsInPreview) {
+  let swapping = Boolean(replaces); // "swap the paneer for something else": only the next pick
   let dropOldCart = false;
   const buttons = options.map((dish, i) => {
     const facts = [
@@ -446,26 +454,31 @@ function showOptions({ options, based_on: basedOn, first, total }, currentId, fi
         el("span", { className: "soft", textContent: facts.join(", ") }),
         el("span", { className: "soft", textContent: ratings(dish.rating, dish.restaurant_rating) }),
         dish.your_taste ? el("span", { className: "taste", textContent: dish.your_taste }) : null,
-        dish.over_usual_budget ? el("span", { className: "over", textContent: OVER_BUDGET }) : null),
+        dish.over_usual_budget ? el("span", { className: "over", textContent: OVER_BUDGET }) : null,
+        el("span", { className: "does" })),
       el("span", { textContent: rupees(dish.price) }));
     button.dataset.dish = dish.dish_id;
+    button.dataset.place = dish.restaurant_name;
     return button;
   });
   const pick = async (dish) => {
     buttons.forEach((b) => { b.disabled = true; });
     try {
       await saveCart();
-      const { items } = await json("/cart");
+      const { items, restaurant_name: place } = await json("/cart");
       const old = items.find((i) => i.dish_id === currentId);
+      const adding = items.length > 0 && place === dish.restaurant_name && !(swapping && old);
       // Without asking, we only take out the dish that is being swapped.
       const replaceCart = dropOldCart || (items.length === 1 && Boolean(old));
       let cart = await json("/cart/items", "PUT", {
-        dish_id: dish.dish_id, quantity: old ? amountWithoutPresses(old) : dish.quantity, replace_cart: replaceCart,
+        dish_id: dish.dish_id, quantity: adding ? 1 : old ? amountWithoutPresses(old) : dish.quantity, replace_cart: replaceCart,
       });
-      if (currentId && currentId !== dish.dish_id && cart.items.some((i) => i.dish_id === currentId)) {
+      if (!adding && currentId && currentId !== dish.dish_id && cart.items.some((i) => i.dish_id === currentId)) {
         cart = await json("/cart/items", "PUT", { dish_id: currentId, quantity: 0 });
       }
       currentId = dish.dish_id;
+      swapping = false;
+      delete card.dataset.swaps;
       showCart(cart);
       await reviewOrder();
     } catch (e) {
@@ -485,6 +498,7 @@ function showOptions({ options, based_on: basedOn, first, total }, currentId, fi
     el("h2", { textContent: title }),
     basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
     el("div", { className: options.length > 5 ? "list long" : "list" }, ...buttons)));
+  if (swapping) card.dataset.swaps = currentId;
   if (cartNow) markOptions();
   if (first > 1) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
 }

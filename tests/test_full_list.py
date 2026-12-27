@@ -127,3 +127,41 @@ def test_more_after_we_chose(genie, new_user):  # noqa: F811
 
 def test_show_more_without_a_list_goes_to_the_ai(genie, new_user):  # noqa: F811
     assert "More of what" in genie(new_user(), "show more", "More of what?").text
+
+
+# ---------- "North indian menu, give me 25 dishes" showed five ----------
+
+def ask(genie, new_user, text, reply="Here you go!", **args):  # noqa: F811
+    return genie(new_user(city="Bengaluru"), text, [("search_restaurants", args)], reply)
+
+
+@pytest.mark.parametrize(("text", "count"), [
+    ("north indian menu give me 25 dishes", 25), ("show me 12 dishes", 12), ("top 10 dishes", 10), ("give me 3 options", 3), ("fifteen options please", 15),
+    ("show me dishes", 5), ("show me food for 25 people", 5), ("dishes under 25 minutes", 5), ("show me dishes from Grill Co 43", 5), ("4 star dishes", 5),
+])
+def test_the_list_is_as_long_as_they_asked(genie, new_user, text, count):  # noqa: F811
+    turn = ask(genie, new_user, text)
+    assert len(options_in(turn)) == count and f"the best {count} of" in turn.text
+
+
+def test_the_rest_and_the_numbers_go_on_after_a_longer_list(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    seen = options_in(genie(user, "give me 25 dishes", [("search_restaurants", {})], "Here you go!"))
+    genie(user, "number 24", [("add_to_cart", {"dish_id": seen[23]["dish_id"]})], "Added.")
+    assert [i["dish_id"] for i in user("view_cart")["items"]] == [seen[23]["dish_id"]]
+    user = new_user(city="Bengaluru")
+    genie(user, "give me 25 dishes", [("search_restaurants", {})], "Here you go!")
+    assert next(e for e in genie(user, "show more").events if e["type"] == "options")["first"] == 26
+
+
+def test_fewer_than_they_asked_for_is_said(genie, new_user):  # noqa: F811
+    turn = ask(genie, new_user, "give me 99 dosa dishes", query="masala dosa")
+    assert f"Only {len(options_in(turn))} fit" in turn.text and "show more" not in turn.text
+
+
+def test_the_ai_does_not_number_the_dishes_itself(genie, new_user):  # noqa: F811
+    first = [o for o in options_in(ask(genie, new_user, "show me dishes"))]
+    wrong = "\n".join(f"{n}. {o['name']}, {o['restaurant_name']}, ₹{o['price']}" for n, o in enumerate(reversed(first), 1))
+    turn = ask(genie, new_user, "show me dishes", f"Here are some options:\n\n{wrong}\n\nWhich one would you like?")
+    assert "1. " not in turn.text and "Here are some options:" in turn.text and "Which one would you like?" in turn.text
+    assert len(options_in(ask(genie, new_user, "show me dishes", wrong))) == 5  # nothing but a list
