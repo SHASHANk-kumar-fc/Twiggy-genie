@@ -156,6 +156,11 @@ SAY = {
         "Aapka order waisa hi hai, kuch cancel nahi hua. Cancel karna ho to **mera order cancel karo** boliye.",
         "आपका ऑर्डर वैसा ही है, कुछ कैंसल नहीं हुआ। कैंसल करना हो तो **मेरा ऑर्डर कैंसल करो** लिखिए।",
     ),
+    "added": (
+        "Added {dish} from {place}.",
+        "{place} se {dish} add kar diya.",
+        "{place} से {dish} जोड़ दिया।",
+    ),
     "empty": (
         "Your cart is empty. What would you like to eat?",
         "Aapka cart khaali hai. Aap kya khana chahenge?",

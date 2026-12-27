@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.agent.choice import asks_for_more, by_number
+from app.agent.choice import asks_for_more, by_name, by_number
 from app.agent.llm import to_chat
 from tests.data import DISHES, RESTAURANTS, find
 from tests.test_genie import genie  # noqa: F401
@@ -165,3 +165,49 @@ def test_the_ai_does_not_number_the_dishes_itself(genie, new_user):  # noqa: F81
     turn = ask(genie, new_user, "show me dishes", f"Here are some options:\n\n{wrong}\n\nWhich one would you like?")
     assert "1. " not in turn.text and "Here are some options:" in turn.text and "Which one would you like?" in turn.text
     assert len(options_in(ask(genie, new_user, "show me dishes", wrong))) == 5  # nothing but a list
+
+
+# ---------- Typing a dish's name did nothing: the AI only searched again ----------
+
+SCREEN = [["A", "Jeera Rice (Large)", "Tadka Cafe 73", 341], ["B", "Rogan Josh", "Tadka Cafe 73", 272], ["C", "Aloo Paratha (Combo)", "Dosa Co 25", 341],
+          ["D", "Aloo Paratha", "Tadka Cafe 73", 272], ["E", "Dal Fry", "Grill Co 43", 200], ["F", "Dal Fry (Large)", "Dosa Co 25", 210]]
+
+
+@pytest.mark.parametrize(("text", "place", "dish"), [
+    ("Jeera Rice", "Tadka Cafe 73", "A"), ("jeera rice (large)", None, "A"), ("add the jeera rice too please", None, "A"), ("and rogan josh also", None, "B"),
+    ("rogan josh to my cart", None, "B"), ("aloo paratha combo", "Tadka Cafe 73", "C"), ("Aloo Paratha", "Tadka Cafe 73", "D"), ("aloo paratha", "Dosa Co 25", "D"),
+    ("dal fry from Dosa Co 25", "Grill Co 43", "F"), ("ek jeera rice", None, "A"),
+    ("no rogan josh", None, None), ("is jeera rice spicy?", None, None), ("2 jeera rice", None, None), ("rice", None, None), ("remove rogan josh", None, None),
+    ("rogan josh without onion", None, None), ("jeera rice and rogan josh", None, None), ("allergic to rogan josh", None, None), ("show me jeera rice", None, None),
+])
+def test_a_message_that_is_only_a_dish_on_the_screen(text, place, dish):
+    found = by_name(text, SCREEN, place)
+    assert (found and found[0]) == dish
+
+
+def test_two_places_have_it_and_neither_is_in_the_cart():
+    twice = [["A", "Dal Fry", "Grill Co 43", 200], ["B", "Dal Fry", "Dosa Co 25", 210]]
+    assert by_name("dal fry", twice, None) is None and by_name("dal fry", twice, "Dosa Co 25")[0] == "B"
+
+
+def test_a_typed_name_is_added_next_to_the_first_dish(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    seen = options_in(genie(user, "give me 90 dishes", [("search_restaurants", {})], "Here you go!"))
+    place = next(o["restaurant_name"] for o in seen if sum(o["restaurant_name"] == x["restaurant_name"] for x in seen) > 2)
+    one, two = [o for o in seen if o["restaurant_name"] == place][:2]
+    for dish in (one, two):  # there is no script: the AI isn't asked
+        turn = genie(user, f"{dish['name']} from {place}")
+        assert "preview" in turn.types and f"Added {dish['name']} from {place}." in turn.text
+    assert {(i["dish_id"], i["quantity"]) for i in user("view_cart")["items"]} == {(one["dish_id"], 1), (two["dish_id"], 1)}
+    other = next(o for o in seen if o["restaurant_name"] != place)
+    genie(user, f"{other['name']} from {other['restaurant_name']}", [("add_to_cart", {"dish_id": other["dish_id"], "replace_cart": True})], "Shall I replace your cart?")
+    assert len(user("view_cart")["items"]) == 2  # another restaurant is still asked about first
+
+
+def test_a_typed_name_never_gets_past_an_allergy(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    seen = options_in(genie(user, "give me 90 dishes", [("search_restaurants", {})], "Here you go!"))
+    dish = next(o for o in seen if "dairy" in next(d for d in DISHES if d["id"] == o["dish_id"])["allergens"])
+    genie(user, "I'm allergic to dairy", "OK.")
+    genie(user, f"{dish['name']} from {dish['restaurant_name']}", "That one has dairy.")
+    assert user("view_cart")["items"] == []

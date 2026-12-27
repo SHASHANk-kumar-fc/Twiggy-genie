@@ -107,6 +107,32 @@ def by_number(text: str, shown: list[list]) -> dict[int, list]:
     return {n: shown[n - 1] for n in sorted(numbers) if 1 <= n <= len(shown)}
 
 
+# "Jeera rice", "add the jeera rice too please": the message is a dish on the screen and nothing else.
+AROUND_A_NAME = re.compile(
+    r"^(?:(?:ok|okay|yes|also|and|plus|then|now|i want|i'd like|i'll take|i'll have|i will take|give me|add|get me|with|the|a|an|one|aur|ek)\s+)+"
+    r"|(?:\s+(?:please|pls|too|also|as well|bhi|(?:to|in) (?:the |my )?(?:cart|order)))+$")
+
+
+def by_name(text: str, shown: list[list], place: str | None) -> list | None:
+    """The one dish on the screen that this message names. Several places have the same dish: then it is the one
+    from the restaurant in the cart. If that leaves more than one, nobody knows, and the AI has to ask."""
+    def plain(words: str) -> str:
+        return " ".join(re.sub(r"[^\w']+", " ", words.lower().replace("’", "'")).split())
+
+    said = AROUND_A_NAME.sub("", AROUND_A_NAME.sub("", plain(text)))
+    for names in (
+        lambda d: (f"{plain(d[1])} from {plain(d[2])}", f"{plain(d[1])} {plain(d[2])}"),
+        lambda d: (plain(d[1]),),
+        lambda d: (plain(base_name(d[1])), f"{plain(base_name(d[1]))} from {plain(d[2])}"),
+    ):
+        fits = [d for d in shown if said in names(d)]
+        fits = [d for d in fits if d[2] == place] or fits
+        if fits:
+            # One restaurant can list the same name twice. The order shows the price before they say yes.
+            return fits[0] if len({(d[1], d[2]) for d in fits}) == 1 else None
+    return None
+
+
 # "Show more", "aur dikhao". Only as the whole message: "show me more spicy ones" is a new search.
 SHOW_MORE = re.compile(
     r"\W*(?:(?:ok|okay|yes|please|pls|can you|could you|i want to|let me|haan)\W+)*"

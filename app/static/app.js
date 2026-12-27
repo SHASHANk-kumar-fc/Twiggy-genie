@@ -350,12 +350,15 @@ function drawCart() {
 function markOptions() {
   const inCart = new Set(cartNow.items.map((i) => i.dish_id));
   document.querySelectorAll(".option").forEach((b) => {
-    b.disabled = inCart.has(b.dataset.dish);
+    b.disabled = waiting.has(b) || inCart.has(b.dataset.dish);
     const does = b.querySelector(".does");
-    does.textContent = !inCart.size ? "" : b.disabled ? "In your cart"
+    does.textContent = waiting.has(b) ? "Adding…" : !inCart.size ? "" : inCart.has(b.dataset.dish) ? "In your cart"
       : inCart.has(b.closest(".options").dataset.swaps) ? "Swaps the dish in your cart"
-        : b.dataset.place === cartNow.restaurant_name ? "+ Adds to your order" : "Replaces your cart: another restaurant";
-    does.classList.toggle("replaces", does.textContent.startsWith("Replaces"));
+        : b.dataset.place === cartNow.restaurant_name ? "+ Adds to your order"
+          : b === asking ? `Not added yet. Press again to empty your cart (${cartNow.restaurant_name}) and start with this dish`
+            : "Another restaurant: can't be in the same order";
+    does.classList.toggle("asks", b === asking && inCart.size > 0 && !b.disabled);
+    does.classList.toggle("other", does.textContent.startsWith("Another"));
   });
 }
 const refreshCart = async () => showCart(await json("/cart"));
@@ -440,12 +443,14 @@ function putPreview(card, items, oldCard) {
 
 // Dishes from a search. A dish from the restaurant in the cart is added to it. One order comes from one
 // restaurant, so a dish from another one takes its place.
+const waiting = new Set();
+let picking = Promise.resolve();
+let asking = null; // the dish from another restaurant that was pressed once
 const OVER_BUDGET = "Above your usual budget";
 const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
 function showOptions({ options, based_on: basedOn, first, total, replaces }, currentId, firstIsInPreview) {
   let swapping = Boolean(replaces); // "swap the paneer for something else": only the next pick
-  let dropOldCart = false;
   const buttons = options.map((dish, i) => {
     const facts = [
       dish.restaurant_name, `${dish.eta_minutes} min`, `spice ${dish.spice_level}/5`];
@@ -461,15 +466,20 @@ function showOptions({ options, based_on: basedOn, first, total, replaces }, cur
     button.dataset.place = dish.restaurant_name;
     return button;
   });
-  const pick = async (dish) => {
-    buttons.forEach((b) => { b.disabled = true; });
+  const pick = async (dish, button, agreed) => {
     try {
       await saveCart();
       const { items, restaurant_name: place } = await json("/cart");
       const old = items.find((i) => i.dish_id === currentId);
       const adding = items.length > 0 && place === dish.restaurant_name && !(swapping && old);
-      // Without asking, we only take out the dish that is being swapped.
-      const replaceCart = dropOldCart || (items.length === 1 && Boolean(old));
+      // Without asking, we only take out the dish that they said to swap.
+      const replaceCart = agreed || (swapping && items.length === 1 && Boolean(old));
+      if (items.length && place !== dish.restaurant_name && !replaceCart) {
+        asking = button;
+        await refreshCart();
+        return;
+      }
+      asking = null;
       let cart = await json("/cart/items", "PUT", {
         dish_id: dish.dish_id, quantity: adding ? 1 : old ? amountWithoutPresses(old) : dish.quantity, replace_cart: replaceCart,
       });
@@ -482,17 +492,20 @@ function showOptions({ options, based_on: basedOn, first, total, replaces }, cur
       showCart(cart);
       await reviewOrder();
     } catch (e) {
-      if (e.code === "DIFFERENT_RESTAURANT") {
-        dropOldCart = true;
-        bubble("genie", "Your cart has food from another restaurant, and one order comes from one restaurant. Pick again to replace your cart.");
-      } else {
-        bubble("genie", e.message);
-      }
+      bubble("genie", e.message);
     }
     await refreshCart().catch(() => {});
     markOptions();
   };
-  buttons.forEach((b, i) => { b.onclick = () => pick(options[i]); });
+  // Quick clicks wait for each other. While one dish was saved, the whole list used to ignore clicks.
+  buttons.forEach((b, i) => {
+    b.onclick = () => {
+      const agreed = asking === b; // the second press on the same dish
+      waiting.add(b);
+      markOptions();
+      picking = picking.then(() => { waiting.delete(b); return pick(options[i], b, agreed); });
+    };
+  });
   const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : "Pick one";
   const card = add(el("div", { className: "card options" },
     el("h2", { textContent: title }),

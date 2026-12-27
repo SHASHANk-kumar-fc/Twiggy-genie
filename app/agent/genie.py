@@ -174,7 +174,7 @@ def _load(user_id: str, chat_id: str) -> tuple:
         return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, shown, [
             (item.dish_id, item.name) for item in cart.items
         ], about, sorted({*(saved.removed or []), *_not_now(chat.messages if chat else [])}), {
-            "in_cart": {item.dish_id: item.quantity for item in cart.items},
+            "in_cart": {item.dish_id: item.quantity for item in cart.items}, "place": cart.restaurant_name,
             "mine": {*user.allergens, *saved.allergens},
             "saved": {person["who"]: person["foods"] for person in user.others or []},
             "blocked": {*user.allergens, *saved.allergens, *(saved.avoid or [])},
@@ -390,6 +390,8 @@ async def chat(
             steps = turn.show_more()
         elif ask := turn.sort_out_others():
             steps = turn.ask_about_others(ask)
+        elif not cancelling and (dish := turn.named_on_screen()):
+            steps = turn.add_named(dish, facts)
         else:
             steps = turn.think(facts)
         async for event in steps:
@@ -680,6 +682,26 @@ class Turn:
         self.messages[-1]["content"] += "\n\n" + self.numbered(options[:TOLD_TO_THE_AI], len(seen) + 1)
         shown = [dict(zip(("dish_id", "name", "restaurant_name", "price"), dish, strict=True)) for dish in seen]
         self.keep_list([*shown, *options], len(self.list))
+
+    def named_on_screen(self) -> list | None:
+        """They typed the name of a dish in the list, which is the same as pressing it."""
+        dish = choice.by_name(self.user_text, self.list[: self.on_screen], self.others.get("place"))
+        swapping = len(self.typed) > 1 and choice.dish_to_replace(self.typed[-2], self.cart)
+        if not dish or dish[0] in self.others["in_cart"] or swapping or self.cart and dish[2] != self.others.get("place"):
+            return None  # another restaurant: the AI asks before it replaces the cart
+        return dish
+
+    async def add_named(self, dish: list, facts: str) -> AsyncIterator[dict]:
+        many = 1 if self.cart else choice.for_how_many(self.typed) or 1
+        event, worked, _ = await self.run_tool("add_to_cart", {"dish_id": dish[0], "quantity": many})
+        if not worked:  # closed or blocked since then, or the order is full
+            async for other in self.think(facts):
+                yield other
+            return
+        yield event
+        self.cart_changed = True
+        async for other in self.show_preview(self.phrase("added", dish=dish[1], place=dish[2])):
+            yield other
 
     async def show_preview(self, intro: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("preview_order", {})
