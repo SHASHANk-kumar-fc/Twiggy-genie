@@ -283,3 +283,27 @@ def test_the_list_can_be_shown_again_without_the_ai(genie, new_user, text, count
 def test_a_question_back_is_left_alone(genie, new_user):  # noqa: F811
     turn = genie(new_user(city="Bengaluru"), "something nice", "Here are some ideas: North Indian, Chinese or a biryani. Which one would you like?")
     assert "options" not in turn.types
+
+
+# ---------- "Find all 25 restaurant near me" showed five ----------
+
+def lines_of(turn):
+    return [line for line in turn.text.splitlines() if line.startswith("•")]
+
+
+@pytest.mark.parametrize(("text", "args", "count"), [
+    ("find all 25 restaurant near me", {"sort_by": "restaurant_rating"}, 18), ("show me all restaurants", {"sort_by": "best"}, 18),
+    ("top 10 restaurants", {"sort_by": "restaurant_rating"}, 10), ("restaurants near me", {"sort_by": "restaurant_rating"}, 5),
+    ("list 7 good places", {}, 7),
+])
+def test_as_many_restaurants_as_they_asked_for(genie, new_user, text, args, count):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), text, [("search_restaurants", args)])  # the AI isn't asked again
+    assert len(lines_of(turn)) == count and "18 restaurants" in turn.text and "options" not in turn.types
+    assert ("These are all 18" in turn.text) == (count == 18)
+    minutes = [int(line.rsplit("from ", 1)[1].split()[0]) for line in lines_of(turn)]
+    assert "near" not in text or minutes == sorted(minutes)
+
+
+def test_a_question_about_one_restaurant_is_for_the_ai(genie, new_user):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), "which restaurant is the best?", [("search_restaurants", {"sort_by": "restaurant_rating"})], "Chaat Hub 1 is rated 4.7.")
+    assert turn.text == "Chaat Hub 1 is rated 4.7." and not lines_of(turn)

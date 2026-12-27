@@ -474,6 +474,7 @@ class Turn:
         }
         self.picked = choice.by_number(self.user_text, self.list[: self.on_screen])
         self.everything: list[dict] = []
+        self.places: list[dict] = []  # the answer to "which restaurants are there?"
         self.turns = True  # restaurants take turns in the list, unless it is sorted by price or time
         self.must_choose = False
         self.to_cancel: dict | None = None
@@ -720,6 +721,24 @@ class Turn:
         self.cart_changed = True
         async for other in self.show_preview(self.phrase("added", dish=dish[1], place=dish[2])):
             yield other
+
+    def list_places(self, many: int) -> dict:
+        """The AI only listed five, or stopped early. Without numbers: "1" picks a dish, not a restaurant."""
+        def minutes(place: dict) -> int:
+            return min(d["eta_minutes"] for d in place["dishes"])
+
+        near = choice.NEAR.search(self.user_text)
+        places = sorted(self.places, key=minutes) if near else self.places
+        shown = places[:many]
+        lines = "\n".join(f"• {p['name']}, {p['cuisine']}, ★ {p['rating']}, from {minutes(p)} min" for p in shown)
+        intro = self.phrase(
+            "places" if len(shown) < len(places) else "all places",
+            shown=len(shown), count=len(places), order=self.phrase("nearest") if near else "",
+        )
+        for m in self.messages:  # "the second one" is no longer a dish from an older list
+            m.pop("list", None)
+            m.pop("on_screen", None)
+        return self.say(f"{intro}\n\n{lines}\n\n{self.phrase('which place')}")
 
     async def show_again(self, many: int | None) -> AsyncIterator[dict]:
         """The list from its first dish. The AI used to say "here they are" and showed nothing."""
@@ -1213,6 +1232,10 @@ class Turn:
                     for field in ("people", "not_wanted", "extra_allergens"):
                         args.pop(field, None)  # already noted, and blocked
                     args = arguments.correct(name, args, self.typed, **self.about)
+                    if name == "search_restaurants" and args.get("sort_by") == "restaurant_rating":
+                        args["limit"] = 20  # "just 5?" can only be answered if the AI knows the others
+                    if name == "search_restaurants" and choice.how_many_places(self.user_text) and not args.get("restaurant_name"):
+                        args["sort_by"] = "restaurant_rating"
                     if name == "search_restaurants" and choice.asks_every_place(self.user_text, str(args.get("restaurant_name") or "")):
                         args.pop("restaurant_name", None)
                     self.keep_diet(args)
@@ -1256,6 +1279,7 @@ class Turn:
                     # A search for restaurants is answered with restaurants, not dish cards.
                     by_place = args.get("sort_by") == "restaurant_rating"
                     self.found = [] if by_place else self.everything
+                    self.places = self.everything if by_place else []
                     self.turns = args.get("sort_by", "best") == "best"
                 elif worked and name == "get_menu" and not (
                     self.found and choice.asks_every_place(self.user_text, result["restaurant"]["name"], menu=True)
@@ -1277,6 +1301,9 @@ class Turn:
                 )
             if self.to_cancel:
                 yield self.cancel_question()
+                return
+            if self.places and not preview and (many := choice.how_many_places(self.user_text)) is not None:
+                yield self.list_places(many or RECOMMENDED)
                 return
         else:
             yield self.say("This is taking me too long. Could you say it in a simpler way?")

@@ -30,7 +30,7 @@ matches. If your_taste is set for your pick, mention it. If over_usual_budget is
 say it costs more than they usually spend.
 - "Rated 4.5 or more" is min_rating for a dish and min_restaurant_rating for a restaurant. If the \
 user asks for restaurants, search with sort_by="restaurant_rating" and list up to 5 with their \
-rating and one dish each. Don't add anything to the cart.
+rating and one dish each, without numbers. Say how many there are. Don't add anything to the cart.
 - If the user says expensive, premium or fancy without a price, use price_level="expensive". For \
 cheap or budget-friendly, use "cheap". "Good rating" means min_rating=4.
 - spice_level goes from 0 (none) to 5 (very hot): "2 of 5".

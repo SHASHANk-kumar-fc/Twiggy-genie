@@ -310,6 +310,23 @@ def wants_a_list(text: str) -> bool:
     return bool(WANTS_A_LIST.search(text) or how_many_to_show(text) or re.search(r"\b(?:dishes|menu|options?|choices)\b", text, re.IGNORECASE))
 
 
+# "Find all 25 restaurant near me", "top 10 places". Not "which restaurant is best?", which is a question.
+PLACES = r"(?:restaurants|cafes|places|outlets|eateries|hotels)"
+SOME_PLACES = re.compile(rf"\b{A_COUNT}\s+(?:[a-z-]+\s+){{0,3}}?(?:{PLACES}|restaurant|cafe)\b", re.IGNORECASE)
+ALL_PLACES = re.compile(rf"\b(?:all|every|each|full list of|saare|sabhi|sab)\b(?:\s+[a-z-]+){{0,3}}?\s+(?:{PLACES}|restaurant|cafe)\b", re.IGNORECASE)
+NEAR = re.compile(r"\b(?:near|nearby|nearest|closest|close to|around me|paas|aas ?paas|nazdeek)\b", re.IGNORECASE)
+
+
+def how_many_places(text: str) -> int | None:
+    """How many restaurants they want to see, 0 if they didn't say, and None if it isn't about a list of them."""
+    if found := SOME_PLACES.search(text):
+        word = found[1].lower()
+        return int(word) if word.isdigit() else (WORTH | COUNT)[word]
+    if ALL_PLACES.search(text):
+        return 1000
+    return 0 if re.search(rf"\b{PLACES}\b", text, re.IGNORECASE) else None
+
+
 def only_wants_to_know(text: str) -> bool:
     """"Why did you order only 2?" isn't a wish for 2."""
     return bool(ASKS.search(text)) and not re.search(r"\b(?:can|could|will|would|please|pls|make it|instead)\b", text, re.IGNORECASE)

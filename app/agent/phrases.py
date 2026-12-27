@@ -136,6 +136,22 @@ SAY = {
         "{count} mein se yeh best {shown} hain. Baaki dekhne ke liye **aur dikhao** boliye.",
         "{count} में से ये सबसे अच्छे {shown} हैं। बाकी देखने के लिए **और दिखाओ** लिखिए।",
     ),
+    "places": (
+        "The best {shown} of {count} restaurants that are open now and have food for you{order}:",
+        "{count} khule restaurants mein se {shown}, jinme aapke liye khana hai{order}:",
+        "{count} खुले रेस्टोरेंट में से {shown}, जिनमें आपके लिए खाना है{order}:",
+    ),
+    "all places": (
+        "These are all {count} restaurants that are open now and have food for you{order}:",
+        "Abhi yeh {count} hi restaurants khule hain jinme aapke liye khana hai{order}:",
+        "अभी यही {count} रेस्टोरेंट खुले हैं जिनमें आपके लिए खाना है{order}:",
+    ),
+    "nearest": (", fastest delivery first", ", sabse jaldi delivery pehle", ", सबसे जल्दी डिलीवरी पहले"),
+    "which place": (
+        "Say a name to see its menu.",
+        "Menu dekhne ke liye naam boliye.",
+        "मेन्यू देखने के लिए नाम लिखिए।",
+    ),
     "again": (
         "Here is the list again.",
         "Yeh rahi list phir se.",
