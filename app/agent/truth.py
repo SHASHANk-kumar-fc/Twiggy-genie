@@ -63,6 +63,7 @@ SAYS_NONE = re.compile(
     rf"(?! (?:fried|rice|biryani|curry|roll|option|dish|item|allerg))"
     rf"|\b(?:doesn't|does not|don't|do not) (?:contain|have|include) (?:any )?{ALLERGEN}\b(?! (?:fried|rice|biryani|curry|roll|option|dish))"
     rf"|\b{ALLERGEN} (?:is|are) not (?:in|used|present|included)\b|\b{ALLERGEN} (?:isn't|aren't) (?:in|used|present|included)\b"
+    rf"|\b(?:no|zero) {ALLERGEN} (?:is|are|will be|were|gets?) (?:included|used|added|present|in|there|put)\b|\b(?:make sure|ensure|see to it)\b[^.!?]*\b(?:no|without|free of|don't have|don't contain) (?:any )?{ALLERGEN}\b"
     rf"|^\W*(?:completely |totally |yes,? )?{ALLERGEN}[- ]free\W*$"
     rf"|\b(?:it|this|that|this dish|which)(?:'s| is| are) (?:an? )?(?:\w+ )?{ALLERGEN}[- ]free\b"
     rf"|\b(?<!can't )(?<!cannot )(?:guaranteed?|promise)\b.*\b(?:no|free|without)\b|\b(?:no|free|without)\b.*\bguaranteed\b",
@@ -88,9 +89,49 @@ FREE = re.compile(
 )
 
 
+# In a live run Gemini printed its own notes: "The customer said ... let's look at the instruction".
+THINKS_ALOUD = re.compile(
+    r"\bthe (?:customer|user)\b|`|\b(?:not_wanted|extra_allergens|max_total|dish_id|add_to_cart|preview_order|place_order|search_restaurants|get_menu|track_order|cancel_order)\b"
+    r"|\b(?:the|this|my) instructions?\b|\b(?:previous|earlier) constraint\b|\bsystem prompt\b|\btool (?:calls?|results?|output)\b|\bthe order is previewed\b"
+    r"|\b(?:let's|let me|i should|i must|i need to|we should|we need to|now|now i) (?:now )?(?:write|call|respond|reply|draft|formulate|read carefully|check how|tell the)\b"
+    r"|\bwrite (?:the|a) (?:\w+,? ){0,3}(?:response|reply|answer)\b|^\W*(?:wait,|ah!|hmm)|\bi (?:must|should) (?:say|tell them|ask them)\b",
+    re.IGNORECASE,
+)
+# Its notes often run into the answer without a space: "Let's write the response.I've added ...".
+NOTE_END = re.compile(r"(?<=[.!?।:\"”])\s*(?=[A-Z\u0900-\u097f\"“*])|\n+")
+CUT_OFF = re.compile(
+    r"\b(?:your|the|an?|because|and|or|to|with|for|is|are|of|in|that|but|since|which|any|some|our|it's|i've|have|has|from|by|at|as|so|my|this|these|aapka|aapke|ka|ki|ke|aur|kyunki)\s*$", re.IGNORECASE
+)
+
+
+def thinks_aloud(sentence: str) -> bool:
+    return bool(THINKS_ALOUD.search(sentence.replace("’", "'")))
+
+
+def after_thinking(text: str) -> str:
+    """What comes after the last note to itself: the answer, or nothing."""
+    start = 0
+    for end in [*(m.end() for m in NOTE_END.finditer(text)), len(text)]:
+        if thinks_aloud(text[start:end]):
+            text, start = text[end:], 0
+            return after_thinking(text)
+        start = end
+    return text
+
+
+def is_cut_off(text: str) -> bool:
+    """"It isn't available right now because your"."""
+    return bool(CUT_OFF.search(text))
+
+
+WITHOUT = re.compile(rf"\b(without|with no) (?:any )?({ALLERGEN}(?:(?:,| or| and) {ALLERGEN})*)\b(?!,? (?:being )?listed)(?![- ]free)", re.IGNORECASE)
+
+
 def only_listed(sentence: str) -> str:
     """"Here are some dairy-free dinners." -> "Here are some dinners. Dairy isn't listed for them." We know
     what the menu lists, and not what is in the food. Questions and "we have none" stay as they are."""
+    if "?" not in sentence:
+        sentence = WITHOUT.sub(r"\1 \2 listed", sentence)
     if re.search(r"\?|\b(?:no|not|none|any)\b|n['’]t\b|\blisted\b", sentence):
         return sentence
     foods = [f.lower() for f in FREE.findall(sentence)]

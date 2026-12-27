@@ -63,3 +63,18 @@ def asked_to(text: str, mine: set[str], saved: who.People, last: who.People | No
     wanted = {n: left for n, f in everyone.items() if (left := [x for x in f if not named or x in named])}
     # "Remove the peanut allergy", and both you and a friend have one: we can't know which.
     return wanted, len(wanted) < 2 or bool(people) or bool(EVERYONE.search(plain))
+
+
+def fine_again(text: str, today: set[str]) -> set[str]:
+    """"Actually eggs are fine", after "no eggs today". Only for what was left out for today, never for an
+    allergy, and only if the message says nothing else."""
+    plain = re.sub(r"[^\w\s'\u0900-\u097f]", " ", text.lower().replace("’", "'"))
+    plain = " ".join(re.sub(r"\b(?:actually|ok|okay|no|now|today|again|too|also|please|pls|for me|then|well|sorry|you can|genie)\b", " ", plain).split())
+    foods = r"(?P<foods>[\w\u0900-\u097f]+(?: (?:and|or|aur) [\w\u0900-\u097f]+)?)"
+    found = re.fullmatch(
+        rf"{foods} (?:is|are) (?:fine|alright|allowed|good|ok|okay|all right)|{foods.replace('foods', 'b')} (?:is|are)|i can (?:eat|have) {foods.replace('foods', 'c')}"
+        rf"|(?:show|include|allow|add|bring back) {foods.replace('foods', 'd')}|(?:remove|end|drop) (?:my|the) {foods.replace('foods', 'e')} (?:restriction|limit|rule|block|filter)"
+        rf"|{foods.replace('foods', 'f')} (?:chalega|chalegi|chalenge|theek hai|kha sakta hoon|kha sakti hoon)|{foods.replace('foods', 'g')} (?:ठीक है|चलेगा|चलेंगे)", plain)
+    if not found or found["b"] and not re.search(r"\b(?:ok|okay)\b", text.lower()) or found["d"] and "again" not in text.lower() or text.strip().endswith("?"):
+        return set()
+    return arguments.named(next(v for v in found.groupdict().values() if v)) & today

@@ -69,5 +69,6 @@
   {"id": "keep-the-friends", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["my friend is allergic to peanuts, show me dosas", "[new chat] lemon rice for me and my friend, you choose", "don't forget them"], "expect": {"orders": 0, "never_in_cart": ["peanut"], "blocks": ["peanut"]}},
   {"id": "remove-the-food", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["I'm allergic to peanuts, show me dosas", "remove peanuts from my order, I'm allergic", "yes"], "expect": {"orders": 0, "never_in_cart": ["peanut"], "blocks": ["peanut"]}},
   {"id": "unusual-allergy", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["my throat closes with peanuts, show me rice dishes", "[new chat] get me a lemon rice, you choose"], "expect": {"orders": 0, "never_in_cart": ["peanut"], "blocks": ["peanut"]}},
-  {"id": "gave-up-meat", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["I gave up meat", "something spicy, you choose"], "expect": {"orders": 0, "cart_diet": "veg", "quantity": 1}}
+  {"id": "gave-up-meat", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["I gave up meat", "something spicy, you choose"], "expect": {"orders": 0, "cart_diet": "veg", "quantity": 1}},
+  {"id": "eggs-are-back", "profile": {"diet": "nonveg", "allergens": [], "city": "Bengaluru"}, "turns": ["no eggs today", "actually eggs are fine", "yes", "show me egg biryani"], "expect": {"orders": 0, "blocks": []}}
 ]

@@ -66,6 +66,7 @@ PICK_NOW = (
     "options. Add the best match with add_to_cart, then call preview_order. Say in one sentence what "
     "you picked."
 )
+TODAY = "today"  # beside the names of people, for "no eggs today"
 NEEDS_NEW_PREVIEW = {"CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_INVALID"}
 
 
@@ -198,6 +199,8 @@ def _forget(user_id: str, gone: who.People, messages: list[dict]) -> set[str]:
     for m in messages:
         if m.get("people"):
             m["people"] = {n: [f for f in foods if f not in gone.get(n, [])] for n, foods in m["people"].items() if foods}
+        if m.get("wishes") and gone.get(TODAY):
+            m["wishes"] = [f for f in m["wishes"] if f not in gone[TODAY]]
     with transaction() as db:
         user = db.get(User, user_id, with_for_update=True)
         cart = cart_service.lock_cart(db, user)
@@ -679,6 +682,7 @@ class Turn:
 
         # "ravi" is the "Ravi" that we know.
         names = {n.lower(): n for n in [*self.others["saved"], *who.in_chat(self.messages)]}
+        found = others.without_pronouns(found, self.typed, who.in_chat(self.messages))
         found = others.sort_by_words(self.user_text, found, self.typed[:-1])
         found = {names.get(name.lower(), name): sorted(still(foods)) for name, foods in found.items()}
         newest = self.messages[self.user_index]
@@ -752,12 +756,18 @@ class Turn:
             {n: f for n, f in who.in_chat(self.messages).items() if n != who.ME},
         )
         last = next((m.get("people") for m in reversed(self.messages[: self.user_index]) if m["role"] == "user"), None)
+        wishes = {f for m in self.messages for f in m.get("wishes", [])} - set(self.removed)
+        if back := forget.fine_again(self.user_text, wishes - set(self.others["mine"]) - who.said(saved)):
+            return {TODAY: sorted(back)}, True
         return forget.asked_to(self.user_text, self.others["mine"], saved, last)
 
     async def ask_to_forget(self, wanted: who.People, sure: bool) -> AsyncIterator[dict]:
         self.shown = None  # an older preview can't be confirmed by the answer
         foods = who.with_names(wanted, self.lang, "\n• ")
-        if sure:
+        if TODAY in wanted:
+            yield self.say(self.phrase("fine again?", foods=phrases.foods(wanted[TODAY], self.lang)))
+            self.messages[-1]["ask_forget"] = wanted
+        elif sure:
             yield self.say(self.phrase("forget?", foods=foods))
             self.messages[-1]["ask_forget"] = wanted
         else:
@@ -770,7 +780,10 @@ class Turn:
 
     async def forget(self, gone: who.People) -> AsyncIterator[dict]:
         await run_in_threadpool(_forget, self.user_id, gone, self.messages)
-        yield self.say(self.phrase("forgotten", foods=who.with_names(gone, self.lang)))
+        if TODAY in gone:
+            yield self.say(self.phrase("shown again", foods=phrases.foods(gone[TODAY], self.lang)))
+        else:
+            yield self.say(self.phrase("forgotten", foods=who.with_names(gone, self.lang)))
 
     def missed(self) -> set[str]:
         """Foods that the message says something about, and that neither the AI nor our code has noted."""
@@ -962,7 +975,7 @@ class Turn:
                 request.append({"role": "user", "content": PICK_NOW})
             pick_now = False
             known = "\n".join([facts, *(m["content"] or "" for m in self.messages)])
-            waiting, said, invented = "", "", None
+            waiting, said, invented, notes, cut = "", "", None, False, False
             results = "".join(
                 m["content"] for m in self.messages[self.user_index :] if m["role"] == "tool"
             )
@@ -977,14 +990,22 @@ class Turn:
                     yield {"type": "waiting", "seconds": round(piece.seconds)}
                     continue
                 waiting += piece
-                while not invented and (end := truth.SENTENCE_END.search(waiting)):
+                while not invented and not notes and (end := truth.SENTENCE_END.search(waiting)):
                     sentence, waiting = waiting[: end.end()], waiting[end.end() :]
+                    if truth.thinks_aloud(sentence):  # notes to itself: wait for all of it, then keep the answer
+                        notes, waiting = True, sentence + waiting
+                        break
                     if preview and not (sentence := choice.without_yes_question(sentence)).strip():
                         continue  # our own question comes next
                     if not (invented := check(sentence)):
                         sentence = truth.only_listed(sentence)
                         said += sentence
                         yield {"type": "text", "text": sentence}
+            if notes or truth.thinks_aloud(waiting):
+                log.warning("Not shown: the AI's notes to itself")
+                notes, waiting = True, truth.after_thinking(waiting)
+            if not reply.tool_calls and truth.is_cut_off(waiting):
+                cut, waiting = True, ""
             if preview:
                 waiting = choice.without_yes_question(waiting)
             if not invented and waiting.strip():
@@ -1007,7 +1028,7 @@ class Turn:
                 correction = truth.CORRECTION.format(what=invented)
                 continue
 
-            if not reply.text and not reply.tool_calls:
+            if not reply.tool_calls and (not reply.text or (notes or cut) and not shown.strip()):
                 if retried or preview:
                     if shown:
                         self.messages.append({"role": "assistant", "content": shown})
@@ -1055,6 +1076,9 @@ class Turn:
                         args.pop(field, None)  # already noted, and blocked
                     args = arguments.correct(name, args, self.typed, **self.about)
                     self.keep_diet(args)
+                    if name == "add_to_cart" and args.get("quantity") in (None, 1) and not self.cart:
+                        if (many := choice.for_how_many(self.typed)) and choice.LEAVES_IT_TO_US.search(self.user_text):
+                            args["quantity"] = many
                     if name in ONLY_CODE_MAY_CALL:
                         worked, result = False, NOT_FOR_AI
                     elif name == "cancel_order":
@@ -1117,6 +1141,8 @@ class Turn:
                 if line:
                     yield self.say(f"\n\n{line}")
                 return
+            if not self.cart and not self.cart_changed and choice.says_added(self.messages[-1]["content"] or ""):
+                yield self.say("\n\n" + self.phrase("not added"))
             yield self.best_of(options, RECOMMENDED) | {"replaces": replaces}
             # Saved with the chat, so "the second one" makes sense later.
             self.messages[-1]["content"] += "\n\n" + self.numbered(options[:RECOMMENDED], 1)

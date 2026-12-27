@@ -143,6 +143,24 @@ def whose(text: str, typed: list[str] | None = None) -> dict[str, str]:
     return sure
 
 
+PRONOUNS = {"he", "she", "him", "her", "his", "hers", "they", "them", "their", "someone", "somebody", "person", "uske", "usko", "use", "unko", "woh", "wo"}
+
+
+def without_pronouns(heard: who.People, typed: list[str], known: who.People) -> who.People:
+    """"He can't have milk", and the AI sends "he" as a name. It is the friend, if nobody else was named.
+    Otherwise it is a guest, and we ask next time."""
+    if not any(name.lower() in PRONOUNS for name in heard):
+        return heard
+    people_ = {n for n in known if n != who.ME and n.lower() not in PRONOUNS | who.IS_ALL} or {
+        w for t in typed for w in re.findall(r"[a-z\u0900-\u097f]+", NOT_PEOPLE.sub(" ", t.lower())) if w in KIND
+    }
+    name = next(iter(people_)) if len(people_) == 1 else "guest"
+    result: who.People = {}
+    for n, foods in heard.items():
+        who.merge(result, {name if n.lower() in PRONOUNS else n: foods})
+    return result
+
+
 def sort_by_words(text: str, heard: who.People, typed: list[str] | None = None) -> who.People:
     """The AI's list, corrected where the words are clear about who has the allergy."""
     result = {name: list(foods) for name, foods in heard.items()}

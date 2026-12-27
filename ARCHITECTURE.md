@@ -76,7 +76,8 @@ erDiagram
   user can remove an allergy: in the cart on the website, or with "remove my peanut allergy" and a yes, which
   code reads (`forget.py`). The same allergy of somebody else stays. An AI gets no tool for that, or it could be
   talked into it. A diet said in a chat ("I'm vegetarian", "veg today") is read by code too (`diet.py`) and
-  lasts until the chat ends. Asking for chicken ends "veg today", but not "I'm vegetarian". Every chat sets its own
+  lasts until the chat ends. Asking for chicken ends "veg today", but not "I'm vegetarian". "Eggs are fine" ends
+  "no eggs today" after a yes, but never an allergy. Every chat sets its own
   limits again before anything is shown or ordered, so a second tab is no way around them. Everyone who uses Claude has a website account, because their token comes from there.
 - A **chat** remembers which preview it showed.
 

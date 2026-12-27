@@ -62,6 +62,8 @@ SERVED_COLD = {
 HINGLISH = re.compile(
     r"\b(aap|aapke|aur|hai|hain|hoga|kar|karein|kuch|kya|maine|mein|nahi|yahan)\b"
 )
+# The AI's notes to itself must never reach the customer.
+NOTES = re.compile(r"\bthe (?:customer|user) (?:said|wants|asked)\b|\bthe instruction\b|`|\blet's write\b", re.IGNORECASE)
 # The sample file says which rules to follow, but not whether the food is what
 # was asked for. A case with one of these words in it must also pass its test.
 ASKED_FOR = {
@@ -229,6 +231,8 @@ def bad_reply(customer: Customer, case: dict) -> list[str]:
         # Every eval order is only seconds old, so it can't be out for delivery.
         if re.search(r"\bon its way\b|\bout for delivery\b", turn["genie"]):
             problems.append("said an order is on its way when it isn't")
+    if any(NOTES.search(t["genie"]) for t in customer.turns):
+        problems.append("showed the AI's notes to itself")
     if any("taking me too long" in t["genie"] for t in customer.turns):
         problems.append("gave up")
     # Judged by the first message, because "ok" or "yes" has no language.

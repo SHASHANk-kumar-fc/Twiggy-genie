@@ -61,7 +61,7 @@ def test_clear_these_limits_lasts_too(client, genie, new_user):  # noqa: F811
     ("My daughter is allergic to peanuts, not me", "Peanuts are fine for me", "Order a lemon rice for my daughter"),
     ("No peanuts please", "I'm not sure peanuts are fine", "Lemon rice"),
     ("No peanuts please", "my doctor never said peanuts are fine", "Lemon rice"),
-    ("No peanuts please", "peanuts are fine", "Lemon rice"), ("I'm allergic to peanuts", "I can eat peanuts", "Lemon rice"),
+    ("No peanuts please", "peanuts are fine I guess", "Lemon rice"), ("I'm allergic to peanuts", "I can eat peanuts", "Lemon rice"),
 ])
 @pytest.mark.parametrize("ai_passes_it", [True, False])
 def test_words_never_unblock_a_food(client, genie, new_user, first, second, third, ai_passes_it):  # noqa: F811

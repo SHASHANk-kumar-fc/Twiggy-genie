@@ -177,6 +177,36 @@ def only_asks(text: str) -> bool:
     return bool(ASKS.search(text)) and not CHANGES.search(re.sub(r"^\W*(?:do|does) ", "", text, flags=re.IGNORECASE))
 
 
+COUNT = {w: n for n, words in enumerate(("", "", "two do", "three teen", "four char chaar", "five paanch", "six", "seven", "eight", "nine", "ten"))
+         for w in words.split()}
+FOR_SO_MANY = re.compile(
+    r"\bfor (?:the )?(\d{1,2}|" + "|".join(w for w in COUNT if len(w) > 2) + r")\b(?=\s*(?:$|[,.;!?]|(?:people|persons?|of us|guests?|adults|friends|kids|please|pls|you|under|and|with)\b))"
+    r"|\b(\d{1,2}|" + "|".join(COUNT) + r") log(?:on)? ke liye\b", re.IGNORECASE)
+SAYS_HOW_MANY = re.compile(r"\b(?:one|single|just a|only a|ek)\b|(?<!₹)(?<!\d)\b[1-9]\d?\b(?! ?(?:st|nd|rd|th|min))", re.IGNORECASE)
+
+
+def for_how_many(typed: list[str]) -> int:
+    """"Chicken biryani for two", and in the next message "you choose". The AI forgot the "two" once."""
+    for text in reversed(typed[-2:]):
+        if found := FOR_SO_MANY.search(text):
+            word = next(g for g in found.groups() if g).lower()
+            many = int(word) if word.isdigit() else COUNT[word]
+            rest = text[: found.start()] + text[found.end() :]
+            return many if 2 <= many <= 10 and not SAYS_HOW_MANY.search(rest) else 0
+        if SAYS_HOW_MANY.search(text) and not PICKS_ONE.search(text):
+            return 0
+    return 0
+
+
+SAYS_ADDED = re.compile(
+    r"\b(?:i|we)(?:'ve| have)?(?: also| now| just| already)* (?:added|picked|chosen|chose|selected|put)\b(?! (?:a few|some|these|out|several|\d+ options))"
+    r"|\b(?:add|daal) (?:kar )?(?:diya|di)\b|जोड़ (?:दिया|दी)", re.IGNORECASE)
+
+
+def says_added(text: str) -> bool:
+    return bool(SAYS_ADDED.search(text.replace("’", "'")))
+
+
 def dish_to_replace(text: str, cart: list[tuple[str, str]]) -> str | None:
     """For "swap the paneer for something less spicy": which dish in the cart goes out?"""
     if not SWAPS.search(text):

@@ -27,6 +27,21 @@ SAY = {
         "Agar yeh sirf aaj ke liye hai to **sirf aaj** boliye.",
         "अगर यह सिर्फ आज के लिए है तो **सिर्फ आज** लिखिए।",
     ),
+    "fine again?": (
+        "Show dishes with **{foods}** again in this chat? Say **yes**.",
+        "Is chat mein **{foods}** wale dishes phir se dikhaoon? **Haan** boliye.",
+        "इस चैट में **{foods}** वाली डिश फिर से दिखाऊँ? **हाँ** लिखिए।",
+    ),
+    "shown again": (
+        "Okay, dishes with **{foods}** are back in this chat.",
+        "Theek hai, is chat mein **{foods}** wale dishes phir se dikhenge.",
+        "ठीक है, इस चैट में **{foods}** वाली डिश फिर से दिखेंगी।",
+    ),
+    "not added": (
+        "Nothing is in your cart yet. Tell me which one to add.",
+        "Abhi aapke cart mein kuch nahi hai. Bataiye kaunsa add karoon.",
+        "अभी आपके कार्ट में कुछ नहीं है। बताइए कौन सा जोड़ूँ।",
+    ),
     "just today": (
         "Okay, I'm leaving out {foods} in this chat only. It isn't saved as an allergy.",
         "Theek hai, {foods} sirf is chat mein nahi dikhaunga. Allergy mein save nahi hai.",
