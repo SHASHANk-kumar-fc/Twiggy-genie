@@ -342,7 +342,7 @@ function drawCart() {
         change(item, -1, "One less", "−"), String(item.quantity), change(item, 1, "One more", "+"))),
       total(cart.total),
       el("div", { className: "row" },
-        el("button", { type: "button", className: "main", textContent: "Checkout", onclick: reviewOrder }),
+        el("button", { type: "button", className: "main checkout", textContent: "Checkout", onclick: checkout }),
         el("button", { type: "button", className: "quiet", textContent: "Empty cart", onclick: emptyCart })),
     );
   }
@@ -361,6 +361,7 @@ function drawCart() {
     }
   }
   if (pressed) [...box.querySelectorAll("button")].find((b) => b.ariaLabel === pressed)?.focus();
+  markCheckout();
   markOptions();
 }
 
@@ -412,12 +413,14 @@ async function clearLimits() {
 function stopOldPreviews() {
   document.querySelectorAll(".preview:not(.ordered)").forEach((card) => card.remove());
   livePreview = null;
+  markCheckout();
 }
 
 function keepAsOrdered() {
   livePreview?.classList.add("ordered");
   livePreview?.querySelector(".row")?.replaceWith(el("div", { className: "status", textContent: "Ordered" }));
   livePreview = null;
+  markCheckout();
 }
 
 const cartText = (items) => items.map((i) => `${i.dish_id} ${i.quantity}`).sort().join();
@@ -462,6 +465,7 @@ function putPreview(card, items, oldCard) {
   else add(card);
   livePreview = card;
   card.dataset.cart = cartText(items);
+  markCheckout();
 }
 
 // Dishes from a search. A dish from the restaurant in the cart is added to it. One order comes from one
@@ -547,7 +551,46 @@ function showOptions({ options, based_on: basedOn, first, total, replaces, asked
   if (first > 1) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
 }
 
-async function reviewOrder(event) {
+// Checkout shows the order card in the chat. After that the same button orders, so the order can be finished
+// here on the right too. It always does what the button on the card would do, and nothing else.
+let checkoutChanged = 0; // when it got another meaning, so a double-click on Checkout can't order
+function orderButton() {
+  const button = livePreview?.isConnected ? livePreview.querySelector(".row .main") : null;
+  return button && livePreview.dataset.cart === cartText(cartNow.items) ? button : null;
+}
+
+function markCheckout() {
+  const button = $("#cart .checkout");
+  if (!button || button.textContent === "Opening…") return;
+  const order = orderButton();
+  const text = order ? order.textContent : "Checkout";
+  if (button.textContent !== text) checkoutChanged = Date.now();
+  button.textContent = text;
+  button.disabled = Boolean(order?.disabled);
+}
+
+function lookAtCard() {
+  const card = livePreview;
+  if (!card?.isConnected) return;
+  card.scrollIntoView({ block: "nearest" });
+  card.querySelector(".row")?.scrollIntoView({ block: "nearest" });
+  card.classList.add("look");
+  setTimeout(() => card.classList.remove("look"), 2500);
+}
+
+function isInView(node) {
+  const { top, bottom } = node.getBoundingClientRect(), box = $("#messages").getBoundingClientRect();
+  return top >= box.top - 2 && bottom <= box.bottom + 2;
+}
+
+async function checkout(event) {
+  const order = orderButton();
+  if (order && event.currentTarget.textContent === order.textContent) {
+    if (Date.now() - checkoutChanged < 700) return;
+    if (!isInView(order)) lookAtCard(); // what is ordered must be on the screen first
+    else if (!stillSaving()) order.click();
+    return;
+  }
   const button = event.currentTarget;
   button.disabled = true;
   button.textContent = "Opening…";
@@ -555,16 +598,10 @@ async function reviewOrder(event) {
     await saveCart();
     await newCard();
   } finally {
-    button.disabled = false; // unless the cart was drawn again, which made a new button
-    button.textContent = "Checkout";
+    button.textContent = ""; // for markCheckout, if the cart wasn't drawn again
+    markCheckout();
   }
-  // The same order may have been on the screen already, or out of sight. Without this, nothing seemed to happen.
-  const card = livePreview;
-  if (!card?.isConnected) return;
-  card.scrollIntoView({ block: "nearest" });
-  card.classList.add("look");
-  setTimeout(() => card.classList.remove("look"), 2500);
-  card.querySelector(".row .main")?.focus();
+  lookAtCard();
 }
 
 async function newCard() {
@@ -588,6 +625,7 @@ function showPreview(preview, oldCard) {
   confirm.onclick = async () => {
     if (stillSaving()) return; // its button is locked too
     confirm.disabled = true;
+    markCheckout();
     try {
       const reply = await json("/orders", "POST", {
         confirmation_id: preview.confirmation_id, second_yes: secondYes,
@@ -596,6 +634,7 @@ function showPreview(preview, oldCard) {
         secondYes = true;
         confirm.textContent = "Yes, I'm sure. Place it";
         confirm.disabled = false;
+        markCheckout();
         bubble("genie", `${reply.message.split(" Nothing was ordered.")[0]} Are you sure?`);
         return;
       }
