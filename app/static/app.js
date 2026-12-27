@@ -358,9 +358,16 @@ async function clearLimits() {
   showCart(await json("/cart?clear_allergies=true", "DELETE"));
 }
 
-// Only the newest preview can be ordered, so older ones lose their buttons.
+// Only one order can be open. A preview that was never ordered goes away when another one takes its place,
+// or it would look like a second order. What was ordered stays in the chat.
 function stopOldPreviews() {
-  document.querySelectorAll(".preview .row").forEach((row) => row.remove());
+  document.querySelectorAll(".preview:not(.ordered)").forEach((card) => card.remove());
+  livePreview = null;
+}
+
+function keepAsOrdered() {
+  livePreview?.classList.add("ordered");
+  livePreview?.querySelector(".row")?.replaceWith(el("div", { className: "status", textContent: "Ordered" }));
   livePreview = null;
 }
 
@@ -376,7 +383,7 @@ function lockPreview() {
 
 async function renewPreview() {
   const card = livePreview;
-  if (!card) return;
+  if (!card?.isConnected) return; // none, or it was in another chat
   if (!cartNow.items.length) {
     livePreview = null;
     card.remove();
@@ -464,7 +471,8 @@ async function reviewOrder() {
 }
 
 function showPreview(preview, oldCard) {
-  stopOldPreviews();
+  if (oldCard) livePreview = null; // it is replaced below, in the same place
+  else stopOldPreviews();
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
   confirm.onclick = async () => {
@@ -481,13 +489,13 @@ function showPreview(preview, oldCard) {
         bubble("genie", `${reply.message.split(" Nothing was ordered.")[0]} Are you sure?`);
         return;
       }
-      confirm.parentElement.remove();
+      keepAsOrdered();
       document.querySelectorAll(".options").forEach((card) => card.remove());
       bubble("genie", `Done! Your order from ${reply.order.restaurant_name} is placed.`);
       follow(reply.order);
     } catch (e) {
       bubble("genie", e.message);
-      confirm.parentElement.remove();
+      stopOldPreviews();
     }
     await refreshCart();
   };
@@ -822,7 +830,7 @@ async function send(text) {
         answer = null; // what Genie says next belongs under the dishes
         said = "";
       } else if (event.type === "order") {
-        stopOldPreviews();
+        keepAsOrdered();
         document.querySelectorAll(".options").forEach((card) => card.remove());
         follow(event.order);
       }
