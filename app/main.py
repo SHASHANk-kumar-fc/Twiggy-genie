@@ -46,6 +46,9 @@ async def security_headers(request: Request, call_next):
     if not request.url.path.startswith("/docs"):
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    # The browser asks each time if a file has changed. Without this, it kept running an old app.js for hours.
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 

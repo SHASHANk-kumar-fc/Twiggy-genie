@@ -112,3 +112,13 @@ def test_changes_are_saved_before_the_reply_is_sent(client):
     finally:
         event.remove(engine, "commit", saved)
     assert steps[:2] == ["saved", "http.response.start"]
+
+
+def test_the_browser_never_keeps_an_old_page(client):
+    for path in ("/", "/static/app.js?v=2", "/static/style.css?v=2"):
+        reply = client.get(path)
+        assert reply.status_code == 200 and reply.headers["cache-control"] == "no-cache"
+    same = client.get("/static/app.js", headers={"If-None-Match": reply.headers["etag"]})
+    assert same.status_code == 200  # another file
+    etag = client.get("/static/app.js").headers["etag"]
+    assert client.get("/static/app.js", headers={"If-None-Match": etag}).status_code == 304  # unchanged: nothing is sent
