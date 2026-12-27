@@ -128,3 +128,5 @@ code { display: block; background: var(--page); padding: .6rem; border-radius: 8
 #others h3 { margin: 1rem 0 0; font-size: 1rem; }
 #browse-list.old { opacity: .4; }
 .filters .apply { align-self: end; }
+#filters-on { margin: .5rem 0 0; }
+#filters-on .link { margin: 0 0 0 .5rem; width: auto; }

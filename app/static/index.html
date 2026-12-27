@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Twiggy Genie</title>
   <link rel="icon" href="/static/icon.svg">
-  <link rel="stylesheet" href="/static/style.css?v=5">
+  <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
   <header id="top">
@@ -50,6 +50,7 @@
         <button type="button" id="open-browse" class="quiet">Browse and filter</button>
       </div>
       <div id="messages" aria-live="polite"></div>
+      <p id="filters-on" class="soft" hidden><span></span> <button type="button" class="link">Clear</button></p>
       <form id="chat-form">
         <label class="hidden" for="chat-input">Message</label>
         <input id="chat-input" maxlength="1000" autocomplete="off"
@@ -187,6 +188,6 @@
     <button type="button" class="link locate">Use my exact location for delivery times</button>
   </template>
 
-  <script type="module" src="/static/app.js?v=12"></script>
+  <script type="module" src="/static/app.js?v=13"></script>
 </body>
 </html>

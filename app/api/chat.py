@@ -1,7 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
@@ -24,9 +24,20 @@ router = APIRouter(prefix="/api")
 MyId = Annotated[str, Depends(current_user_id)]
 
 
+class Filters(BaseModel):
+    """What is set in "Browse and filter". It counts in the chat too, until the customer clears it."""
+
+    min_rating: float = Field(0, ge=0, le=5)
+    min_restaurant_rating: float = Field(0, ge=0, le=5)
+    max_price: int = Field(0, ge=0, le=1_000_000)
+    price_level: Literal["", "cheap", "expensive"] = ""
+    sort_by: Literal["best", "rating", "restaurant_rating", "price", "eta"] = "best"
+
+
 class ChatIn(BaseModel):
     message: Text = Field(min_length=1, max_length=1000)
     chat_id: ShortText | None = None  # "new" starts a chat. Empty continues the latest one.
+    filters: Filters = Filters()
 
 
 async def _sse(events: AsyncIterator[dict]) -> AsyncIterator[str]:
@@ -46,7 +57,7 @@ async def chat(data: ChatIn, user_id: MyId, request: Request) -> StreamingRespon
         raise TwiggyError("NO_AI_KEY", f"{settings.ai_provider.upper()}_API_KEY is not set on the server.", 503)
     text = data.message
     chat_id = await run_in_threadpool(genie.open_chat, user_id, data.chat_id, text)
-    return stream(genie.chat(user_id, chat_id, text, request.state.arrived))
+    return stream(genie.chat(user_id, chat_id, text, request.state.arrived, data.filters.model_dump()))
 
 
 def _my_chat(db: Session, user_id: str, chat_id: str) -> Chat:

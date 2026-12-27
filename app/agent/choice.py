@@ -300,6 +300,20 @@ def asks_for_every_dish(text: str) -> bool:
     return bool(EVERY_DISH.fullmatch(text))
 
 
+RATED = re.compile(
+    r"\b(?:rat(?:ed|ing|ings)|stars?)\b(?: (?:is|of|above|over|at least|more than|minimum|min|atleast|more|or|than|greater))*\s*([34](?:\.\d)?)\b"
+    r"|(?<![\d.₹])\b([34](?:\.\d)?)\s*(?:\+|plus\b|or (?:more|above|higher|up)\b|and (?:above|up)\b)?\s*-?\s*(?:stars?|rat(?:ed|ing|ings))\b", re.IGNORECASE)
+
+
+def rating_said(text: str) -> dict[str, float]:
+    """"Dishes from green cafe with 4.5 rating". The AI opens the menu for that, and a menu has no rating filter."""
+    found = RATED.search(text)
+    if not found or re.search(r"\b(?:below|under|less than|lower than|at most|not)\b", text, re.IGNORECASE):
+        return {}
+    of_place = how_many_places(text) is not None or re.search(r"\brestaurants? (?:rat|with|above|over)", text, re.IGNORECASE)
+    return {"min_restaurant_rating" if of_place and not re.search(r"\bdish", text, re.IGNORECASE) else "min_rating": float(found[1] or found[2])}
+
+
 def says_all(text: str) -> bool:
     text = re.sub(r"\b(?:for (?:us |them )?all|all of us|at all|after all|that's all|all (?:day|night|good|right|set))\b", " ", text.lower().replace("’", "'"))
     return bool(SAYS_ALL.search(text)) and wants_a_list(text)
@@ -311,8 +325,9 @@ def wants_a_list(text: str) -> bool:
 
 # "Find all 25 restaurant near me", "top 10 places". Not "which restaurant is best?", which is a question.
 PLACES = r"(?:restaurants|cafes|places|outlets|eateries|hotels)"
-SOME_PLACES = re.compile(rf"\b{A_COUNT}\s+(?:[a-z-]+\s+){{0,3}}?(?:{PLACES}|restaurant|cafe)\b", re.IGNORECASE)
-ALL_PLACES = re.compile(rf"\b(?:all|every|each|full list of|saare|sabhi|sab)\b(?:\s+[a-z-]+){{0,3}}?\s+(?:{PLACES}|restaurant|cafe)\b", re.IGNORECASE)
+NOT_THE_FOOD = r"(?!(?:dish(?:es)?|items?|options?|foods?|from|of|at|in)\b)"  # "25 dishes from Green Cafe" is about dishes
+SOME_PLACES = re.compile(rf"\b{A_COUNT}\s+(?:{NOT_THE_FOOD}[a-z-]+\s+){{0,3}}?(?:{PLACES}|restaurant|cafe)\b", re.IGNORECASE)
+ALL_PLACES = re.compile(rf"\b(?:all|every|each|full list of|saare|sabhi|sab)\b(?:\s+{NOT_THE_FOOD}[a-z-]+){{0,3}}?\s+(?:{PLACES}|restaurant|cafe)\b", re.IGNORECASE)
 NEAR = re.compile(r"\b(?:near|nearby|nearest|closest|close to|around me|paas|aas ?paas|nazdeek)\b", re.IGNORECASE)
 
 

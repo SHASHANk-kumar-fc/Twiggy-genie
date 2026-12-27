@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import time
+from statistics import median
 from collections import Counter
 from collections.abc import AsyncIterator
 
@@ -42,6 +43,10 @@ SHOWS_FOOD = {"search_restaurants", "get_menu", "add_to_cart"}
 MOST_AT_ONCE = 25  # a longer list is only shown after a yes
 MOST_TO_ASK = 10  # sizes and restaurants, when one dish name fits more than one
 RECOMMENDED = 5  # the best ones first. "Show more" brings all the others
+ORDERS = {
+    "price": lambda d: (d["price"], -d["rating"]), "eta": lambda d: (d["eta_minutes"], -d["rating"]),
+    "rating": lambda d: (-d["rating"], d["price"]),
+}
 OPTION_FIELDS = (
     "dish_id", "name", "price", "spice_level", "eta_minutes", "rating", "your_taste",
     "over_usual_budget",
@@ -356,12 +361,12 @@ def dish_options(found: list[dict], preview: dict | None, max_total: int | None,
         if dish["dish_id"] == chosen["dish_id"] or not dish["allowed"] or too_much:
             continue
         # New places and dishes first, then the restaurants take turns: with a long list, the best rated one
-        # had 10 of 25. If the customer wants the cheapest or fastest, that order counts after the first 2.
+        # had 10 of 25. If the customer wants the cheapest or the fastest first, only that order counts.
         # Whatever is left, and everything above the usual budget, goes to the end.
         name = choice.base_name(dish["name"])
         repeats = (
-            0 if not from_place[place["name"]] and name not in dishes_seen
-            else max(1, from_place[place["name"]]) if turns or from_place[place["name"]] < 2 else 2
+            0 if not turns or not from_place[place["name"]] and name not in dishes_seen
+            else max(1, from_place[place["name"]])
         )
         from_place[place["name"]] += 1
         dishes_seen.add(name)
@@ -375,7 +380,7 @@ def dish_options(found: list[dict], preview: dict | None, max_total: int | None,
 
 
 async def chat(
-    user_id: str, chat_id: str, text: str, arrived: float | None = None
+    user_id: str, chat_id: str, text: str, arrived: float | None = None, filters: dict | None = None,
 ) -> AsyncIterator[dict]:
     """Handles one message. Yields events: chat, text, tool, preview, options, order, done."""
     messages, awaiting_yes, facts, shown, cart, about, removed, known = await run_in_threadpool(
@@ -388,6 +393,7 @@ async def chat(
     turn.arrived = arrived or time.time()
     turn.removed = removed
     turn.others = known
+    turn.filters = {k: v for k, v in ((filters or {}) | choice.rating_said(text)).items() if v and v != "best"}
     turn.keeps_order = bool(cancelling) and refuses(text) and not is_yes_to_cancel(text)
     last_reply = next((m["content"] or "" for m in reversed(messages) if m["role"] == "assistant"), "")
     problem = None
@@ -503,6 +509,7 @@ class Turn:
         self.picked = choice.by_number(self.user_text, self.list[: self.on_screen])
         self.everything: list[dict] = []
         self.to_ask: list[list] = []  # dishes that all fit what they said
+        self.filters: dict = {}  # set on the screen or said in this message, so the AI can't forget them
         self.places: list[dict] = []  # the answer to "which restaurants are there?"
         self.turns = True  # restaurants take turns in the list, unless it is sorted by price or time
         self.must_choose = False
@@ -600,13 +607,51 @@ class Turn:
     async def run_tool(self, name: str, args: dict) -> tuple[dict, bool, dict]:
         self.tool_count += 1
         if name == "search_restaurants":
+            args = self.with_filters(args)
+            self.turns = args.get("sort_by", "best") == "best"
             worked, result, self.everything = await search_all(self.user_id, args)
         else:
             worked, result = await call_tool(self.user_id, name, args)
+        if name == "get_menu" and worked and self.filters:
+            result["dishes"] = self.filtered(result["dishes"])
+            result["note"] = f"Only dishes that fit the customer's filters: {self.filters}."
         event = {"type": "tool", "name": name, "args": args, "ok": worked}
         if not worked:
             event["message"] = result["message"]
         return event, worked, result
+
+    def with_filters(self, args: dict) -> dict:
+        """A number keeps the stricter one. "Cheap" and the order only count if this message didn't ask for another."""
+        args = dict(args)
+        for field, value in self.filters.items():
+            old = args.get(field)
+            if field in ("price_level", "sort_by"):
+                args[field] = old if old and old != "best" else value
+            else:
+                old = old if isinstance(old, (int, float)) else 0
+                args[field] = min(old or value, value) if field == "max_price" else max(old, value)
+        return args
+
+    def filtered(self, dishes: list[dict]) -> list[dict]:
+        """The same filters for a menu or an older list, which no search made."""
+        dishes = [d for d in dishes if self.fits_filters(d)]
+        level, order = self.filters.get("price_level"), self.filters.get("sort_by")
+        if dishes and level:
+            middle = median(d["price"] for d in dishes)
+            dishes = [d for d in dishes if (d["price"] <= middle if level == "cheap" else d["price"] >= middle)]
+        return sorted(dishes, key=ORDERS[order]) if order in ORDERS else dishes
+
+    def fits_filters(self, dish: dict) -> bool:
+        most = self.filters.get("max_price")
+        return (
+            dish["rating"] >= self.filters.get("min_rating", 0) and (not most or dish["price"] <= most)
+            and dish.get("restaurant_rating", 5) >= self.filters.get("min_restaurant_rating", 0)
+        )
+
+    async def from_list(self, dishes: list[list]) -> list[dict]:
+        """Dishes of an older list, without what was ruled out or filtered out since then."""
+        found = await run_in_threadpool(_dishes, self.user_id, [d[0] for d in dishes])
+        return self.filtered(found)
 
     def show(self, preview: dict) -> dict:
         self.awaiting_yes = True
@@ -718,7 +763,7 @@ class Turn:
     async def show_more(self) -> AsyncIterator[dict]:
         """The rest of the last list. The AI isn't needed for that, so it costs nothing."""
         seen, rest = self.list[: self.on_screen], self.list[self.on_screen :]
-        options = await run_in_threadpool(_dishes, self.user_id, [dish[0] for dish in rest])
+        options = await self.from_list(rest)
         if not options:
             yield self.say(self.phrase("no more"))
             return
@@ -780,7 +825,7 @@ class Turn:
             yield other
 
     async def ask_which_dish(self, fits: list[list], many: int) -> AsyncIterator[dict]:
-        options = [o | {"quantity": many} for o in await run_in_threadpool(_dishes, self.user_id, [d[0] for d in fits])]
+        options = [o | {"quantity": many} for o in await self.from_list(fits)]
         if not options:
             yield self.say(self.phrase("no more"))
             return
@@ -875,7 +920,7 @@ class Turn:
         """"Show me all dishes": five to start with, how many there are, and a question. Not 450 cards at once."""
         event, worked, result = await self.run_tool("search_restaurants", {})
         yield event
-        options = dish_options(self.everything, None, None) if worked else []
+        options = dish_options(self.everything, None, None, self.turns) if worked else []
         if not options:
             yield self.say((result.get("note") if worked else result["message"]) or self.phrase("no more"))
             return
@@ -911,7 +956,7 @@ class Turn:
 
     async def show_again(self, many: int | None, intro: str = "again") -> AsyncIterator[dict]:
         """The list from its first dish. The AI used to say "here they are" and showed nothing."""
-        options = await run_in_threadpool(_dishes, self.user_id, [dish[0] for dish in self.list])
+        options = await self.from_list(self.list)
         if not options:
             yield self.say(self.phrase("no more"))
             return
@@ -1264,6 +1309,8 @@ class Turn:
         search_now = told_to_search = False
         shown, correction = "", ""  # set after the AI made something up
         facts = f"{facts}{who.as_fact(self.known_before())}\nReply in {self.reply_in}."
+        if self.filters:
+            facts += f"\nFilters the customer set, which every search already uses: {self.filters}. If nothing fits, say that these filters are on."
         for n, (dish_id, name, place, price) in self.picked.items():
             facts += f"\nNumber {n} on the customer's screen is {name} ({dish_id}) from {place}, ₹{price}."
         for step in range(1, MAX_STEPS + 1):
@@ -1457,12 +1504,13 @@ class Turn:
                     by_place = args.get("sort_by") == "restaurant_rating"
                     self.found = [] if by_place else self.everything
                     self.places = self.everything if by_place else []
-                    self.turns = args.get("sort_by", "best") == "best"
                 elif worked and name == "get_menu" and not (
                     self.found and choice.asks_every_place(self.user_text, result["restaurant"]["name"], menu=True)
                 ):
                     # A menu has its own order, so the best rated dishes come first here.
-                    best = sorted(result["dishes"], key=lambda d: (-d["rating"], d["price"]))
+                    order = self.filters.get("sort_by")
+                    self.turns = order not in ORDERS
+                    best = sorted(result["dishes"], key=ORDERS.get(order, ORDERS["rating"]))
                     self.found = [result["restaurant"] | {"dishes": [d | {"rank": n} for n, d in enumerate(best, 1)]}]
                 if name == "preview_order":
                     preview = result if worked else None

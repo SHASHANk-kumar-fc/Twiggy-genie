@@ -463,7 +463,6 @@ function putPreview(card, items, oldCard) {
 // restaurant, so a dish from another one takes its place.
 let asking = null, askedAt = 0; // the dish from another restaurant that was pressed once, and when
 const OVER_BUDGET = "Above your usual budget";
-const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
 function showOptions({ options, based_on: basedOn, first, total, replaces, asked }, currentId, firstIsInPreview) {
   let swapping = Boolean(replaces); // "swap the paneer for something else": only the next pick
@@ -473,7 +472,7 @@ function showOptions({ options, based_on: basedOn, first, total, replaces, asked
     const button = el("button", { type: "button", className: "option" },
       el("span", {}, el("strong", { textContent: `${first + i}. ${dish.name}` }),
         el("span", { className: "soft", textContent: facts.join(", ") }),
-        el("span", { className: "soft", textContent: ratings(dish.rating, dish.restaurant_rating) }),
+        el("span", { className: "soft" }, ...filteredRatings(dish.rating, dish.restaurant_rating)),
         dish.your_taste ? el("span", { className: "taste", textContent: dish.your_taste }) : null,
         dish.over_usual_budget ? el("span", { className: "over", textContent: OVER_BUDGET }) : null,
         el("span", { className: "does" })),
@@ -678,6 +677,18 @@ const browseError = (text) => { browse.querySelector(".error").textContent = tex
 // Every row has two ratings. The one that was filtered on is ticked, so a 4.9 dish from a 3.5 restaurant
 // doesn't look like a mistake.
 const filterValue = (name) => Number($("#browse-form").elements[name].value) || 0;
+const screenFilters = () => Object.fromEntries(["min_rating", "min_restaurant_rating", "max_price", "price_level", "sort_by"].map((name) => (
+  [name, name.startsWith("m") ? filterValue(name) : $("#browse-form").elements[name].value])));
+
+// The filters count in the chat too, so the chat always says that they are on.
+function showFilters() {
+  const { min_rating: dish, min_restaurant_rating: place, max_price: price, price_level: level, sort_by: order } = screenFilters();
+  const on = [dish ? `dishes ★ ${dish}+` : null, place ? `restaurants ★ ${place}+` : null, price ? `up to ${rupees(price)}` : null, level || null,
+    { rating: "best rated dishes first", restaurant_rating: "best rated restaurants first", price: "cheapest first", eta: "fastest first" }[order] ?? null].filter(Boolean);
+  $("#filters-on").hidden = !on.length;
+  $("#filters-on span").textContent = `Filters on: ${on.join(", ")}`;
+}
+
 function filteredRatings(dish, restaurant) {
   const part = (stars, of, field) => (filterValue(field)
     ? el("strong", { textContent: `✓ ★ ${stars} ${of}` }) : el("span", { textContent: `★ ${stars} ${of}` }));
@@ -756,6 +767,7 @@ async function runBrowse() {
   $("#browse-search").hidden = false;
   const note = $("#browse-note"), list = $("#browse-list");
   note.textContent = "Searching…";
+  showFilters();
   list.classList.add("old"); // still the answer to the filters before
   try {
     const found = await json(`/restaurants?${new URLSearchParams({ ...filters, limit: 20 })}`);
@@ -808,6 +820,7 @@ async function runBrowse() {
 $("#open-browse").onclick = () => { browse.showModal(); runBrowse(); };
 // A menu applies at once. What is typed waits for Apply or Enter.
 $("#browse-form").onchange = (event) => { if (event.target.matches("select, [type=radio]")) runBrowse(); };
+$("#filters-on button").onclick = () => $("#browse-form").reset();
 $("#browse-form").onreset = () => setTimeout(runBrowse); // after the browser has emptied the fields
 $("#browse-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -923,7 +936,7 @@ async function send(text) {
   let steps, trace, answer, shown, said = "";
   const waiting = add(el("div", { className: "trace", textContent: "Genie is thinking…" }));
   try {
-    await readEvents(await api("/chat", "POST", { message: text, chat_id: chatId }), (event) => {
+    await readEvents(await api("/chat", "POST", { message: text, chat_id: chatId, filters: screenFilters() }), (event) => {
       if (event.type === "chat") chatId = event.chat_id;
       if (event.type === "tool") {
         if (!trace) {
