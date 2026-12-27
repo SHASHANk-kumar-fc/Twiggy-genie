@@ -14,7 +14,12 @@ function el(tag, options = {}, ...children) {
 async function api(path, method = "GET", body) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const reply = await fetch(`/api${path}`, { method, headers, body: body && JSON.stringify(body) });
+  // Every press waits for the one before it, so one lost answer must not block the cart and Checkout for good.
+  // Not for the order itself: it may have been placed, although the answer got lost.
+  const signal = /^\/(cart|orders\/preview)/.test(path) ? AbortSignal.timeout(25000) : undefined;
+  const reply = await fetch(`/api${path}`, { method, headers, body: body && JSON.stringify(body), signal }).catch(() => {
+    throw new Error("I couldn't reach the server. Check your connection, and try again.");
+  });
   if (reply.ok) return reply;
   const problem = await reply.json().catch(() => ({}));
   if (reply.status === 401 && path !== "/login") logOut();
@@ -542,9 +547,24 @@ function showOptions({ options, based_on: basedOn, first, total, replaces, asked
   if (first > 1) card.scrollIntoView({ block: "start" }); // a long list is read from its first dish
 }
 
-async function reviewOrder() {
-  await saveCart();
-  await newCard();
+async function reviewOrder(event) {
+  const button = event.currentTarget;
+  button.disabled = true;
+  button.textContent = "Opening…";
+  try {
+    await saveCart();
+    await newCard();
+  } finally {
+    button.disabled = false; // unless the cart was drawn again, which made a new button
+    button.textContent = "Checkout";
+  }
+  // The same order may have been on the screen already, or out of sight. Without this, nothing seemed to happen.
+  const card = livePreview;
+  if (!card?.isConnected) return;
+  card.scrollIntoView({ block: "nearest" });
+  card.classList.add("look");
+  setTimeout(() => card.classList.remove("look"), 2500);
+  card.querySelector(".row .main")?.focus();
 }
 
 async function newCard() {

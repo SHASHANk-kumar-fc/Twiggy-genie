@@ -130,3 +130,4 @@ code { display: block; background: var(--page); padding: .6rem; border-radius: 8
 .filters .apply { align-self: end; }
 #filters-on { margin: .5rem 0 0; }
 #filters-on .link { margin: 0 0 0 .5rem; width: auto; }
+.preview.look { outline: 3px solid var(--turmeric); outline-offset: 2px; }
