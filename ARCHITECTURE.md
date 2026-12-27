@@ -56,7 +56,10 @@ erDiagram
   AI fills in a list: who has it, and to what. The AI can be wrong about that, so its list never decides what is
   safe: every food in it is blocked for everyone until the chat ends. It only decides what is kept: the entry
   "me". If it leaves out an allergy that the words mention, code asks it once more, and what is then still
-  unclear counts as the customer's own. Genie always says whose allergy it understood. While the AI works, the
+  unclear counts as the customer's own. The AI also mixes up "I'm allergic to peanuts" and "no peanuts today", so
+  an allergy is only saved if the words say that it is one (`unsure.py`). "I hate peanuts" is left out until the
+  chat ends. If it could be either ("I can't eat peanuts"), we leave it out and ask once: "Is peanut an allergy?"
+  With a preview open we only mention it, because there "yes" places the order. Genie always says whose allergy it understood. While the AI works, the
   screen says what is left out, and for whom. An earlier version guessed the owner with word patterns, and lost a customer's own allergy at "same for
   me". The price: a guest's food stays blocked for the customer too, until a new chat or the Remove button. A new chat takes nothing over, because "my friend" may
   be somebody else by then. But

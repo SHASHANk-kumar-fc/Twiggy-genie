@@ -17,6 +17,24 @@ SAY = {
         "**{foods}** aapki allergy mein save kar liya hai.",
         "**{foods}** आपकी एलर्जी में सेव कर लिया है।",
     ),
+    "allergy?": (
+        "Is {foods} an allergy? Say **yes** and I'll save it, or **no** if it's just for today. "
+        "I'm leaving it out of this chat either way.",
+        "Kya {foods} se allergy hai? **Haan** boliye to save kar lunga, ya **nahi** agar sirf aaj ke liye hai. "
+        "Is chat mein to yeh nahi dikhaunga.",
+        "क्या {foods} से एलर्जी है? **हाँ** लिखिए तो सेव कर लूँगा, या **नहीं** अगर सिर्फ आज के लिए है। "
+        "इस चैट में तो यह नहीं दिखाऊँगा।",
+    ),
+    "if allergy": (
+        "I'm leaving out {foods} in this chat only. If it's an allergy, say **it's an allergy** and I'll save it.",
+        "{foods} sirf is chat mein nahi dikhaunga. Agar allergy hai to **allergy hai** boliye, main save kar lunga.",
+        "{foods} सिर्फ इस चैट में नहीं दिखाऊँगा। अगर एलर्जी है तो **एलर्जी है** लिखिए, मैं सेव कर लूँगा।",
+    ),
+    "just today": (
+        "Okay, I'm leaving out {foods} in this chat only. I haven't saved it as an allergy.",
+        "Theek hai, {foods} sirf is chat mein nahi dikhaunga. Allergy mein save nahi kiya.",
+        "ठीक है, {foods} सिर्फ इस चैट में नहीं दिखाऊँगा। एलर्जी में सेव नहीं किया।",
+    ),
     "ask others": (
         "You told me about these allergies before:\n• {foods}\n\nShould I consider them for this order? "
         "Say **yes** or **no**{which}.",

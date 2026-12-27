@@ -174,7 +174,7 @@ async def _openai(
 
 
 # Notes for our own code. "ordered", "asked" and "guests" are from older versions, in saved chats.
-NOT_FOR_THE_AI = ("raw_items", "ordered", "wishes", "people", "asked", "ask_others", "list", "on_screen", "guests")
+NOT_FOR_THE_AI = ("raw_items", "ordered", "wishes", "people", "asked", "ask_others", "ask_allergy", "list", "on_screen", "guests")
 
 
 def to_chat(messages: list[dict]) -> list[dict]:

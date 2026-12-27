@@ -70,6 +70,27 @@ NO_ALLERGEN = re.compile(
     r"|\b({0})s?[- ]?(?:free|less)\b|\b({0})s? (?:mat|nahi)\b"
     .format("peanut|groundnut|moongfali|tree nut|nut|milk|dairy|lactose|egg|gluten|wheat|soya?|shellfish")
 )
+FOOD = "(?:peanut|groundnut|moongfali|moongphali|tree nut|nut|milk|doodh|dairy|lactose|egg|anda|ande|gluten|wheat|soya?|shellfish)s?"
+FOOD_LIST = rf"((?:{FOOD})(?:(?:, ?| or | and | ?/ ?)(?:any |no |the )?(?:{FOOD}))*)\b"
+# Taste, not health: "I don't like peanuts", "skip the eggs", "not in the mood for eggs".
+DISLIKED = re.compile(
+    r"(?<!don't )(?<!dont )(?<!do not )(?<!not )\b(?:hate|dislike|detest|skip|leave out|exclude|(?:bored|tired|sick) of|no more"
+    r"|(?:any|every)thing (?:but|except)|(?:i'm|im|i am|going|staying) off"
+    r"|(?:don't|dont|do not|doesn't|doesnt|does not|didn't) (?:really |even )?(?:like|love|enjoy|want|need|fancy|feel like|care for)"
+    r"|not (?:really )?(?:in (?:the|a) mood for|in mood for|feeling|craving|eating|having|taking|wanting|keen on|into|a fan of|fond of))"
+    rf" (?:to (?:eat|have) |eating |having )?(?:any |the |my |all |some )?{FOOD_LIST}"
+)
+IN_HINDI = "मूंगफली|मूँगफली|दूध|अंडा|अंडे|अंडों|सोया|झींगा|गेहूं|गेहूँ|काजू|बादाम"
+NOT_WANTED_HINDI = re.compile(
+    rf"(?<!\S)({IN_HINDI})(?: (?!से |एलर्जी)\S+){{0,2}}? (?:नहीं|मत|ना)(?!\S)(?! (?:है|हैं|मिल|खाता|खाती|खाते|खा सक))"
+)
+NOW = "(?:for )?(?:today|tonight|now|right now|this (?:time|week|month)|these days|aaj)"
+NOT_TODAY = re.compile(
+    rf"\b(?:{CANT_EAT}|(?:shouldn't|should not|not supposed to) (?:eat|have)) (?:any |the )?{FOOD_LIST} {NOW}\b"
+    rf"|\b{NOW},? (?:i|we) (?:{CANT_EAT}) (?:any |the )?{FOOD_LIST}"
+)
+A_FOOD = re.compile(rf"\b{FOOD}\b|{IN_HINDI}")
+NEGATIVE = re.compile(r"\b(?:no(?! more than)|not|never|none|without|avoid|nahi|nahin|mat|bina|hate|minus|stay away|quit|quitting|gave up|giving up|cut out)\b|n't\b|नहीं|मत|बिना")
 # "No egg fried rice" is a dish, not an allergy.
 IS_A_DISH = (
     r"\s*(?:fried|rice|biryani|curry|roll|masala|dosa|noodles?|chikki|bhurji|shakes?|omelette|sandwich|soup"
@@ -112,16 +133,42 @@ def named(text: str) -> set[str]:
     return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
 
 
+def only_today(text: str) -> set[str]:
+    """"I can't have peanuts today" is about today. "I can't have peanuts" may be an allergy."""
+    found = {food for match in NOT_TODAY.finditer(_plain(text)) for food in _in_list(next(g for g in match.groups() if g))}
+    return set() if mentions_allergy(text) else found
+
+
+def _in_list(foods: str) -> set[str]:
+    return {name for item in JOINS.split(foods) for name in _foods(item)[0]}
+
+
 def avoided(text: str) -> set[str]:
-    """"No eggs today", "peanut free please": for this chat, not an allergy for good."""
-    found: set[str] = set()
+    """"No eggs today", "peanut free please", "I hate peanuts": for this chat, not an allergy for good."""
+    found = only_today(text)
     for sentence in re.split(r"[.!?;\n]", _plain(text)):
         if ASKS_ABOUT_A_DISH.search(sentence):
             continue
         for match in NO_ALLERGEN.finditer(sentence):
             if not re.match(AFTER_IS_ELSE, sentence[match.end() :]):
-                for item in JOINS.split(next(g for g in match.groups() if g)):
-                    found |= _foods(item)[0]
+                found |= _in_list(next(g for g in match.groups() if g))
+        for match in DISLIKED.finditer(sentence):
+            if not re.match(AFTER_IS_ELSE, sentence[match.end() :]):
+                found |= _in_list(match[1])
+        for match in NOT_WANTED_HINDI.finditer(sentence):
+            found |= _in_list(match[1])
+    return found
+
+
+def may_avoid(text: str) -> set[str]:
+    """Foods that stand beside a "not", in words that we can't read well enough. Then we ask the AI."""
+    found: set[str] = set()
+    if mentions_allergy(text):  # "allergic to eggs, not milk"
+        return found
+    for sentence in re.split(r"[.!?;,\n।]|\bbut\b", ASKED_FOR.sub(" ", _plain(text))):
+        if NEGATIVE.search(sentence) and not ASKS_ABOUT_A_DISH.search(sentence):
+            found |= {n for m in A_FOOD.finditer(NOT_ALLERGIC.sub(" ", sentence))
+                      if not re.match(AFTER_IS_ELSE, sentence[m.end() :]) for n in _foods(m.group())[0]}
     return found
 
 
@@ -154,6 +201,8 @@ def allergies(text: str) -> set[str]:
         for cue in re.finditer(rf"\b(?:{ALLERGIC})(?: to)?|{CANT_EAT}", part):
             strict = not re.match(ALLERGIC, cue.group())
             for n, item in enumerate(JOINS.split(NOT_THIS.sub("", part[cue.end() :]))):
+                if n and DISLIKED.search(item):  # "allergic to eggs, and I hate peanuts"
+                    break
                 # "peanuts please find rice": what follows "please" is an order, not an allergy.
                 allergy = re.split(rf"\b(?:{ORDERING})\b", item)[0]
                 names, others = _foods(allergy)

@@ -124,6 +124,7 @@ def test_one_message_can_be_about_both(genie, new_user):  # noqa: F811
     genie(user, "a dosa for me and my friend, you choose", *buy(people=[{"who": "friend"}]))
     genie(user, "I can't have peanuts, he can't have milk", "Noted.", people=[person("me", "peanuts"), person("friend", "milk")])
     assert blocked(user) == ["dairy", "peanut"]
+    genie(user, "yes, both are allergies")
     genie(user, "remove the dosa", [("add_to_cart", {"dish_id": DOSA, "quantity": 0})], "Done.")
     new_chat(genie, user)
     assert blocked(user) == ["peanut"]

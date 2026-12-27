@@ -121,7 +121,7 @@ def test_also_asked_when_the_message_tells_another_allergy(genie, told, answers)
 
 def test_a_new_allergy_of_the_same_friend_does_not_hide_the_old_one(genie, told):  # noqa: F811
     turn = genie(told, "dosa for my friend, she can't have eggs", people=[person("friend", "egg")])
-    assert "avoiding **egg** (friend)" in turn.text and "**peanut** (friend)\n\nShould I consider" in turn.text
+    assert "leaving out **egg** (friend) in this chat only" in turn.text and "**peanut** (friend)\n\nShould I consider" in turn.text
     genie(told, "yes", "What kind?", people=[person("friend", "egg")])
     assert blocked(told) == ["egg", "peanut"]
 

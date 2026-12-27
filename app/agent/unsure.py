@@ -1,0 +1,72 @@
+"""An allergy, or just not today? "I'm allergic to peanuts" is kept for good, "no peanuts today" ends with
+the chat. The AI mixes them up sometimes, so an allergy is only saved if the customer's words say that it is
+one. If they don't, the food is left out of this chat and we ask."""
+
+import re
+
+from app.agent import arguments, consent
+
+# How "allergy" is written in other Indian scripts, and what happens to somebody who has one.
+SAYS_SO = re.compile(
+    r"এলার্জি|অ্যালার্জি|અલર્જી|એલર્જી|ॲलर्जी|अॅलर्जी|अलर्जी|ऍलर्जी|அலர்ஜி|ஒவ்வாமை|అలర్జీ|అలెర్జీ|ಅಲರ್ಜಿ|അലർജി|അലര്‍ജി|ਐਲਰਜੀ|ଆଲର୍ଜି"
+    r"|\b(?:throat|lips?|tongue|face|eyes?) (?:\w+ )?(?:close[sd]?|closing|swells?|swelling|swollen|itch\w*)|\b(?:swell up|hives|rash(?:es)?|epi-?pen)\b"
+    r"|\bclos\w+ (?:my|his|her|their) throat\b|\bcan(?:'t|not) breathe\b|\bbreak out\b|\bc(?:o)?eliac\b|\b(?:hospital|die|died|deadly|fatal)\b",
+    re.IGNORECASE,
+)
+ME_TOO = re.compile(r"\b(?:me too|same|also|as well|so (?:am|do) i|too|bhi)\b|भी", re.IGNORECASE)
+TODAY = re.compile(
+    r"\b(?:just|only|sirf|bas) (?:for )?(?:today|now|tonight|this|aaj)\b|\b(?:today only|for today|for now|this time|today|tonight|aaj|preference|taste|mood"
+    r"|(?:don'?t|dont) (?:like|want))\b|आज|इस बार",
+    re.IGNORECASE,
+)
+YES = re.compile(r"^\W*(?:yes|yeah|yep|yup|ya|haan?|haa|ji|sure|right|correct|exactly|bilkul)\b|^\W*(?:हाँ|हां|जी)", re.IGNORECASE)
+# What may stand in an answer. If there is more, such as "no, show me biryani", the AI goes on with it.
+ANSWER = set((
+    "yes yeah yep yup ya haan han ha haa ji sure right correct exactly bilkul no nope nah nahi nahin not it it's its is isn't "
+    "an a the allergy allergies allergic to of i i'm im am have has my me mine for just only today now tonight this time really "
+    "actually please thanks thank you food medical preference taste mood don't dont like want them both that aaj ke liye hai "
+    "sirf bas mujhe se and but save both are all these they theek ok okay severe serious bad हाँ हां जी नहीं आज के लिए है एलर्जी सिर्फ मुझे से बस"
+).split())
+
+
+def says_allergy(text: str, before: list[dict]) -> bool:
+    """Do the words say that it is an allergy? `before` is the chat so far."""
+    plain = text.lower().replace("’", "'")
+    if arguments.mentions_allergy(plain) or SAYS_SO.search(plain) or re.search(rf"\b(?:{arguments.HARMS_ME})", plain):
+        return True
+    if len(plain.split()) > 8 or consent.refuses(plain):
+        return False
+    said = [m for m in before if m["role"] in ("user", "assistant") and m.get("content")]
+    # "Do you have any allergies?" - "Peanuts"
+    asked = re.findall(r"[^.!?\n]*\?", said[-1]["content"]) if said and said[-1]["role"] == "assistant" else []
+    if asked and len(plain.split()) <= 4 and not said[-1].get("ask_allergy") and arguments.mentions_allergy(asked[-1]):
+        return True
+    # "My friend is allergic to peanuts" - "Me too"
+    return bool(ME_TOO.search(plain)) and any(arguments.mentions_allergy(m["content"]) for m in said if m["role"] == "user")
+
+
+def is_clear(food: str, text: str, clear: bool, told: set[str]) -> bool:
+    """"I'm allergic to eggs, and I hate peanuts" is clear about the eggs only."""
+    return clear and (food in told or not told or food not in arguments.named(text))
+
+
+def answered(text: str, only_said: bool = False) -> bool | None:
+    """The answer to "is it an allergy?". None if the message is about something else. If something else
+    was asked too (`only_said`), a bare "yes" or "no" answers that, and only "it's an allergy" is for us."""
+    plain = text.lower().replace("’", "'")
+    if consent.is_explicit(plain):  # "place the order"
+        return None
+    if arguments.mentions_allergy(plain):  # "it's an allergy, not just today", but not "it's not an allergy"
+        return True
+    if only_said:
+        return None
+    if TODAY.search(plain) or re.match(r"\W*(?:no|nope|nah|nahi|nahin|not)\b|\W*नहीं", plain):
+        return False
+    return True if YES.search(plain) else None
+
+
+def is_only_an_answer(text: str, asked: set[str]) -> bool:
+    if arguments.named(text) - asked:  # "yes, and no eggs today"
+        return False
+    words = re.findall(r"[\w\u0900-\u097f']+", text.lower().replace("’", "'"))
+    return all(w in ANSWER or arguments.named(w) for w in words)

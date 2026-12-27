@@ -36,7 +36,7 @@ FIELDS = {
     },
     "not_wanted": {
         "type": "array", "items": {"type": "string"},
-        "description": "Foods to leave out only for now, without an allergy: \"no eggs today\".",
+        "description": "Foods that somebody doesn't want or doesn't like, without an allergy: \"no eggs today\", \"I hate peanuts\".",
     },
 }
 TOOL = {
@@ -45,7 +45,8 @@ TOOL = {
     "parameters": {"type": "object", "properties": FIELDS, "required": ["people"]},
 }
 ASK_AGAIN = """You read one message to a food ordering app and call note_people. List everyone the message \
-says has an allergy, and the customer as "me". Read carefully whose allergy it is: "same for me", "me too" or \
+says has an allergy, and the customer as "me". Foods that they only don't want or don't like go in \
+not_wanted. Read carefully whose allergy it is: "same for me", "me too" or \
 "so do I" means that the customer has it too. Use only what the newest message says."""
 
 IS_ME = {"", "me", "i", "myself", "self", "mine", "user", "customer", "the customer", "unknown", "unsure", "unclear", "mujhe", "main"}
@@ -98,7 +99,7 @@ def said(known: People) -> set[str]:
 
 
 def is_missing(text: str, heard: set[str], known: People) -> bool:
-    """The words mention an allergy that isn't in the AI's list."""
+    """The words mention an allergy, or a food to leave out, that isn't in the AI's list."""
     return bool(heard - said(known)) or not known and arguments.mentions_allergy(text)
 
 

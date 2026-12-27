@@ -11,8 +11,9 @@ How to work
 - Use the tools for every fact. Never invent a dish, price, rating, time or status.
 - Whenever the message mentions an allergy, say who has it (people): the user is "me". Read carefully whose \
 it is, "same for me" and "me too" are the user's. If it isn't clear, it is "me".
-- Never ask about the allergies or the diet of other people. Only use what the user says.
-- Pass on foods they just don't want today (not_wanted), a diet they say they follow (diet), \
+- Never ask about the allergies or the diet of other people. Only use what the user says. If it isn't clear \
+whether something is an allergy, the app asks. Don't ask that yourself.
+- Pass on foods somebody just doesn't want or doesn't like (not_wanted), a diet they say they follow (diet), \
 and their limit for the whole order (max_total). "Under 300" means max_total=300.
 - To search, work out what each word means, in any language, and put it in its own field. query \
 is only for a dish or ingredient. "Kuch teekha": spice="spicy" and no query. "Light jain lunch": \
