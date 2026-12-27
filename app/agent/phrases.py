@@ -152,6 +152,11 @@ SAY = {
         "Menu dekhne ke liye naam boliye.",
         "मेन्यू देखने के लिए नाम लिखिए।",
     ),
+    "which of them": (
+        "{count} open restaurants have that name. Which one do you mean?",
+        "Is naam ke {count} restaurants khule hain. Kaunsa wala?",
+        "इस नाम के {count} रेस्टोरेंट खुले हैं। कौन सा वाला?",
+    ),
     "again": (
         "Here is the list again.",
         "Yeh rahi list phir se.",

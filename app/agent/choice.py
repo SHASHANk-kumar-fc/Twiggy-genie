@@ -327,6 +327,30 @@ def how_many_places(text: str) -> int | None:
     return 0 if re.search(rf"\b{PLACES}\b", text, re.IGNORECASE) else None
 
 
+# "Order from urban", "dishes from the urban restaurant". Only right after "from" or before "restaurant":
+# "order a dosa" is about the food, though there are restaurants called Dosa.
+A_PLACE = re.compile(
+    r"\b(?:from|at)\s+(?:the\s+|a\s+)?([a-z]+(?:\s+[a-z]+)?(?:\s+\d{1,3})?)|\b([a-z]+(?:\s+[a-z]+)?)\s+(?:restaurants?|ke yahan|wale|ka menu|menu)\b", re.IGNORECASE)
+ANY_OF_THEM = re.compile(r"\b(?:any|all|both|every|each|either|koi|koi bhi|sab|dono|cheapest|nearest|fastest|best|top)\b", re.IGNORECASE)
+
+
+def which_places(text: str, names: list[str]) -> list[str]:
+    """The restaurants that this message could mean, if that is more than one."""
+    if ANY_OF_THEM.search(text) or LEAVES_IT_TO_US.search(text):
+        return []
+    for found in A_PLACE.finditer(text):
+        said = (found[1] or found[2]).lower().split()
+        if not found[1] and set(said) & {"dosa", "biryani", "chaat", "sweet"}:
+            continue  # "dosa menu", "a biryani restaurant": the food
+        # "from urban please": the second word may be something else. "The urban restaurant": the first may.
+        for part in (said, said[:1], said[-1:]):
+            fits = [n for n in names if set(part) <= set(n.lower().split()) and n.lower().split()[0] == part[0]]
+            if fits:
+                full = [n for n in fits if n.lower() in text.lower()]
+                return fits if len(fits) > 1 and not full else []
+    return []
+
+
 def only_wants_to_know(text: str) -> bool:
     """"Why did you order only 2?" isn't a wish for 2."""
     return bool(ASKS.search(text)) and not re.search(r"\b(?:can|could|will|would|please|pls|make it|instead)\b", text, re.IGNORECASE)
