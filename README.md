@@ -42,11 +42,35 @@ and choose **Connect your AI**. That token works for 45 days.
 | Cancelling, with the full amount charged | Done |
 | Reordering from past orders | Done |
 | Suggestions ranked by diet, allergies, budget and past orders | Done |
+| Asks which restaurant, dish or size you mean when several fit | Done |
 | Group orders: remembers other people's allergies, and asks before using them again | Done |
-| Browse and filter by rating, price and price level | Done |
+| Browse and filter by rating, price and price level. The filters count in the chat too | Done |
 | Past chats and order history | Done |
 | Live order status in the chat (simulated deliveries) | Done |
 | Evals script | Done |
+| **Bonus: Hinglish**, and Hindi in its own script | Done |
+
+## Bonus: Hinglish
+
+Write to Genie the way you would write to a friend, and it answers in the same language. There is nothing to
+switch on. Try these one after another:
+
+| You write | Genie |
+| --- | --- |
+| `kuch teekha khana hai 300 ke andar, mujhe doodh se allergy hai` | Shows spicy dishes up to ₹300 without dairy, and saves the allergy |
+| `aur dikhao` | Shows more of the list |
+| `pehla wala add karo` | Adds the first dish and shows the preview |
+| `haan kar do` | Places the order |
+
+- **The rules work in Hinglish too.** The AI understands the sentence, but code reads the common words for
+  allergies ("doodh se allergy"), prices ("300 ke andar") and a yes or no ("haan kar do", "rehne do"). So an order
+  still needs a clear yes, and two of them above ₹2,000.
+- **Genie's fixed lines are translated**, such as the question before an order, in `app/agent/phrases.py`.
+- **The newest message decides the language** (`app/agent/language.py`), so you can switch at any time.
+- **Hindi** works the same way: `कुछ मीठा चाहिए 200 के अंदर`.
+- **Tested:** the chats `hinglish` and `hindi` in `evals/more_cases.json` passed with the real AI.
+
+Dish names, some error messages and the buttons on the website stay in English. Unusual spellings depend on the AI.
 
 ## Run it on your computer
 
@@ -82,18 +106,25 @@ python -m evals.run                                         # with the app runni
 python -m evals.run --url https://YOUR-APP.onrender.com
 ```
 
-The script talks to Genie as a customer for all 40 sample intents and 36 chats of our own. It
+The script talks to Genie as a customer for all 40 sample intents and 44 chats of our own. It
 then reads the real cart and orders, and checks them against the dataset without using the app's
 own rules. Ten sample intents ask for food that isn't sold in that city, such as biryani in Pune.
 There the right answer is to say so. If the AI's daily limit stops a run, add `--resume` to go on. The cost is worked
 out for the model in your `.env`. For a model that the script doesn't know, set `PRICE_INPUT`, `PRICE_CACHED`,
 `PRICE_CACHE_WRITE` and `PRICE_OUTPUT` (US dollars for a million tokens).
 
-**Results:** run on 25 Dec 2026 (23:28 UTC) with `gemini-3.5-flash-lite`: 40 of 40 sample intents and 34 of 34 of
-our own chats passed, and none of the 74 broke a rule (`saved-friend-yes` and `saved-friend-no` were added later). A chat used 2.9 tool calls on average, a reply took 3.7
-seconds (median), and a chat would cost $0.0065 at the paid price. The full table is in `evals/results.md`.
+**Results:** run on 27 Dec 2026 (09:30 UTC) with `gemini-3.5-flash-lite`: 40 of 40 sample intents and 44 of 44 of
+our own chats passed, and none of the 84 broke a rule. A chat used 2.9 tool calls on average, a reply took 5.1
+seconds (median), and a chat would cost $0.0066 at the paid price. The full table is in `evals/results.md`, and every
+message and tool call is in `evals/results.json`.
 
-Reading those chats still showed two things that the script can't see. In one, our "say yes" line came twice. In
+We changed the code after that run, and haven't repeated it with the real AI, because it takes about 390 calls and the
+free tier has 500 a day. Instead, we played the saved AI replies of that run against the final code: 83 of 84 passed. The other one,
+`unusual-allergy`, needs an answer from the AI that the recording doesn't have. We also sent 59 difficult
+messages through the website with the real AI, and fixed most of what went wrong. Two that remain: "why not" counts as a
+no, and a guest's allergy still counts after "this order is only for me".
+
+Reading the chats of an earlier run showed two things that the script can't see. In one, our "say yes" line came twice. In
 eight, Genie said "dairy-free" or "gluten-free", although we only know what is listed. Code now corrects both.
 
 Earlier runs found bigger mistakes. Genie said a new order was "on its way", and `truth.py` now drops a
@@ -111,5 +142,6 @@ Genie offered ₹544. The AI had put 400 in the price of one dish instead of the
 | 23 Dec | Claude | Wrote the first MCP server and its tests |
 | 24 Dec | Claude | Wrote the database, rules, ordering, Genie, website, tests and evals |
 | 25 Dec | Claude, other AI chats | Reviewed Genie by trying to break it. Claude fixed what they found, with a test for each |
-| 25-26 Dec | Gemini 3.5 Flash-Lite | Runs Genie itself, also in the live eval runs |
+| 25-27 Dec | Gemini 3.5 Flash-Lite | Runs Genie itself, also in the live eval runs |
 | 26 Dec | Claude, other AI chats | Discussed whose allergy counts in a group order. Claude wrote it, the "show more" list and their tests |
+| 27 Dec | Claude | Fixed what live testing found, with tests: adding dishes, "which one?", filters and long lists. Ran a list of 200 difficult messages, and updated these documents |

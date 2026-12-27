@@ -116,7 +116,9 @@ moves, because payments are simulated.
 - **Offers** when several dishes match: it shows them and leaves the cart alone until the user picks.
 - **Acts** when the choice is clear: the user picked, said "you choose", repeated an order, or only one
   dish matches. Nothing is ordered before the preview and the yes.
-- **Asks** one short question when it can't tell what to search for ("something nice").
+- **Asks** one short question when it can't tell what to search for ("something nice"), or when what they named fits
+  more than one restaurant, dish or size. `which.py` finds that out and reads the answer ("the second one", "large").
+  "Show me all dishes" shows five, says how many there are, and asks before it shows them all.
 
 `choice.py` enforces this in code. If the AI tries to add a dish the user hasn't picked, the call is
 refused, the cart stays as it was, and the matches are shown instead. After 6 rounds of tools, the AI
@@ -158,7 +160,7 @@ allergies rule it out, or a limit is too tight. Before this, Genie kept trying o
 6. **Variety:** new restaurants and dishes first, at most 2 dishes from one restaurant before the rest.
 
 Ranking only decides what comes first. The customer sees the best five and
-how many fit in total. "Show more" brings all the others, without the AI, and any can be picked by typing its number. The AI gets the best 15 at most, so a long list costs almost no extra tokens. Only when
+how many fit in total, or as many as they asked for. "Show more" brings the next 25, without the AI, and any can be picked by typing its number. The AI gets the best 15 at most, so a long list costs almost no extra tokens. Only when
 the customer says "you choose" does Genie pick one itself.
 
 The weights are our judgement, not measured values. Changing them all by up to 20% kept about 98% of
