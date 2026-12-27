@@ -258,7 +258,9 @@ function amountWithoutPresses({ dish_id: dishId, quantity }) {
   const last = byHand.get(dishId);
   return last?.to === quantity ? last.from : quantity; // not equal: the chat changed it since then
 }
-let saveTimer, saving = Promise.resolve();
+let saveTimer, saving = Promise.resolve(), waitingToSave = 0, newestCart = null;
+let wantsCard = false; // a dish was pressed, so its order card is shown when everything is saved
+const stillSaving = () => waitingToSave > 0 || unsaved.size > 0;
 
 function changeQuantity(dishId, by) {
   const line = cartNow.items.find((i) => i.dish_id === dishId);
@@ -275,31 +277,42 @@ function changeQuantity(dishId, by) {
   saveTimer = setTimeout(saveCart, 350);
 }
 
-// Saves what is left, one after the other. Checkout and the chat wait for it.
-function saveCart() {
-  clearTimeout(saveTimer);
+// What the customer pressed is on the screen at once. This saves it, one thing after the other, and only
+// the last answer is shown: an older one would undo the next press for a moment.
+function save(change) {
+  waitingToSave += 1;
   saving = saving.then(async () => {
-    if (!unsaved.size) return;
-    let cart;
     try {
-      while (unsaved.size) {
-        const [dishId, quantity] = unsaved.entries().next().value;
-        unsaved.delete(dishId);
-        cart = await json("/cart/items", "PUT", { dish_id: dishId, quantity });
-      }
+      newestCart = (await change()) ?? newestCart;
     } catch (e) {
-      unsaved.clear();
       bubble("genie", e.message);
-      cart = await json("/cart");
+      newestCart = await json("/cart").catch(() => null) ?? newestCart;
     }
-    showCart(cart);
-    await renewPreview();
+    waitingToSave -= 1;
+    if (stillSaving()) return;
+    if (newestCart) showCart(newestCart);
+    newestCart = null;
+    if (wantsCard && cartNow.items.length) await newCard();
+    else await renewPreview();
   }).catch((e) => bubble("genie", e.message));
   return saving;
 }
 
+// What + and − changed. The chat, Checkout and "Add" in a menu wait for this and for everything before it.
+function saveCart() {
+  clearTimeout(saveTimer);
+  if (!unsaved.size) return saving;
+  const changes = [...unsaved];
+  unsaved.clear();
+  return save(async () => {
+    let cart;
+    for (const [dishId, quantity] of changes) cart = await json("/cart/items", "PUT", { dish_id: dishId, quantity });
+    return cart;
+  });
+}
+
 function showCart(cart) {
-  if (unsaved.size) return; // the customer is still clicking, and saveCart shows the result
+  if (stillSaving()) return; // the last press shows the result
   cartNow = cart;
   for (const [id, { to }] of byHand) { // ordered, emptied, or changed in the chat
     if (cart.items.find((i) => i.dish_id === id)?.quantity !== to) byHand.delete(id);
@@ -350,9 +363,9 @@ function drawCart() {
 function markOptions() {
   const inCart = new Set(cartNow.items.map((i) => i.dish_id));
   document.querySelectorAll(".option").forEach((b) => {
-    b.disabled = waiting.has(b) || inCart.has(b.dataset.dish);
+    b.disabled = inCart.has(b.dataset.dish);
     const does = b.querySelector(".does");
-    does.textContent = waiting.has(b) ? "Adding…" : !inCart.size ? "" : inCart.has(b.dataset.dish) ? "In your cart"
+    does.textContent = !inCart.size ? "" : inCart.has(b.dataset.dish) ? "In your cart"
       : inCart.has(b.closest(".options").dataset.swaps) ? "Swaps the dish in your cart"
         : b.dataset.place === cartNow.restaurant_name ? "+ Adds to your order"
           : b === asking ? `Not added yet. Press again to empty your cart (${cartNow.restaurant_name}) and start with this dish`
@@ -363,10 +376,15 @@ function markOptions() {
 }
 const refreshCart = async () => showCart(await json("/cart"));
 
-async function emptyCart() {
-  await saveCart();
-  showCart(await json("/cart", "DELETE"));
-  await renewPreview();
+function emptyCart() {
+  clearTimeout(saveTimer);
+  unsaved.clear();
+  byHand.clear();
+  wantsCard = false;
+  cartNow = { ...cartNow, items: [], total: 0, restaurant_name: null };
+  drawCart();
+  renewPreview();
+  return save(() => json("/cart", "DELETE"));
 }
 
 // One list protects everyone, so the first click says what is lost.
@@ -417,9 +435,9 @@ async function renewPreview() {
   }
   try {
     const preview = await json(`/orders/preview?chat_id=${chatId}&renewed=true`, "POST");
-    if (livePreview === card) showPreview(preview, card);
+    if (livePreview === card && !stillSaving()) showPreview(preview, card);
   } catch (e) {
-    if (livePreview === card) showCannotOrder(e.message, card);
+    if (livePreview === card && !stillSaving()) showCannotOrder(e.message, card);
   }
 }
 
@@ -443,9 +461,7 @@ function putPreview(card, items, oldCard) {
 
 // Dishes from a search. A dish from the restaurant in the cart is added to it. One order comes from one
 // restaurant, so a dish from another one takes its place.
-const waiting = new Set();
-let picking = Promise.resolve();
-let asking = null; // the dish from another restaurant that was pressed once
+let asking = null, askedAt = 0; // the dish from another restaurant that was pressed once, and when
 const OVER_BUDGET = "Above your usual budget";
 const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
@@ -466,46 +482,56 @@ function showOptions({ options, based_on: basedOn, first, total, replaces }, cur
     button.dataset.place = dish.restaurant_name;
     return button;
   });
-  const pick = async (dish, button, agreed) => {
-    try {
-      await saveCart();
-      const { items, restaurant_name: place } = await json("/cart");
-      const old = items.find((i) => i.dish_id === currentId);
-      const adding = items.length > 0 && place === dish.restaurant_name && !(swapping && old);
-      // Without asking, we only take out the dish that they said to swap.
-      const replaceCart = agreed || (swapping && items.length === 1 && Boolean(old));
-      if (items.length && place !== dish.restaurant_name && !replaceCart) {
-        asking = button;
-        await refreshCart();
-        return;
-      }
-      asking = null;
-      let cart = await json("/cart/items", "PUT", {
-        dish_id: dish.dish_id, quantity: adding ? 1 : old ? amountWithoutPresses(old) : dish.quantity, replace_cart: replaceCart,
-      });
-      if (!adding && currentId && currentId !== dish.dish_id && cart.items.some((i) => i.dish_id === currentId)) {
-        cart = await json("/cart/items", "PUT", { dish_id: currentId, quantity: 0 });
-      }
-      currentId = dish.dish_id;
-      swapping = false;
-      delete card.dataset.swaps;
-      showCart(cart);
-      await reviewOrder();
-    } catch (e) {
-      bubble("genie", e.message);
-    }
-    await refreshCart().catch(() => {});
-    markOptions();
-  };
-  // Quick clicks wait for each other. While one dish was saved, the whole list used to ignore clicks.
-  buttons.forEach((b, i) => {
-    b.onclick = () => {
-      const agreed = asking === b; // the second press on the same dish
-      waiting.add(b);
+  const pick = (dish, button) => {
+    const { items, restaurant_name: place } = cartNow;
+    const old = items.find((i) => i.dish_id === currentId);
+    const same = place === dish.restaurant_name;
+    const adding = items.length > 0 && same && !(swapping && old);
+    // Without asking, we only take out the dish that they said to swap. A double-click isn't a second yes.
+    const agreed = asking === button && Date.now() - askedAt > 700;
+    const replaceCart = agreed || (swapping && items.length === 1 && Boolean(old));
+    if (items.length && !same && !replaceCart) {
+      if (asking !== button) askedAt = Date.now();
+      asking = button;
       markOptions();
-      picking = picking.then(() => { waiting.delete(b); return pick(options[i], b, agreed); });
+      return;
+    }
+    if (isFull() && adding) {
+      bubble("genie", `One order can hold at most ${MOST_IN_ORDER} dishes.`);
+      return;
+    }
+    const quantity = adding ? 1 : old ? amountWithoutPresses(old) : dish.quantity;
+    const goesOut = !adding && old ? old.dish_id : null;
+    const line = { dish_id: dish.dish_id, name: dish.name, price: dish.price, quantity, line_total: dish.price * quantity, blocked_because: [] };
+    const stay = same ? items.filter((i) => i.dish_id !== goesOut) : [];
+    cartNow = {
+      ...cartNow, items: [...stay, line], restaurant_name: dish.restaurant_name,
+      eta_minutes: Math.max(dish.eta_minutes, ...(stay.length ? [cartNow.eta_minutes] : [])),
     };
-  });
+    cartNow.total = cartNow.items.reduce((sum, i) => sum + i.line_total, 0);
+    asking = null;
+    currentId = dish.dish_id;
+    swapping = false;
+    delete card.dataset.swaps;
+    wantsCard = true;
+    drawCart();
+    lockPreview();
+    save(async () => {
+      let cart;
+      try {
+        cart = await json("/cart/items", "PUT", { dish_id: dish.dish_id, quantity, replace_cart: replaceCart });
+      } catch (e) {
+        if (e.code !== "DIFFERENT_RESTAURANT") throw e;
+        asking = button; // the cart was changed somewhere else, such as in a second tab
+        askedAt = Date.now();
+        wantsCard = false;
+        return json("/cart");
+      }
+      if (same && goesOut) cart = await json("/cart/items", "PUT", { dish_id: goesOut, quantity: 0 });
+      return cart;
+    });
+  };
+  buttons.forEach((b, i) => { b.onclick = () => pick(options[i], b); });
   const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : "Pick one";
   const card = add(el("div", { className: "card options" },
     el("h2", { textContent: title }),
@@ -517,12 +543,20 @@ function showOptions({ options, based_on: basedOn, first, total, replaces }, cur
 }
 
 async function reviewOrder() {
+  await saveCart();
+  await newCard();
+}
+
+async function newCard() {
   try {
-    await saveCart();
     const preview = await json(`/orders/preview?chat_id=${chatId}`, "POST");
     chatId = preview.chat_id;
+    if (stillSaving()) return; // something was pressed since then, and its answer brings the card
+    wantsCard = false;
     showPreview(preview);
   } catch (e) {
+    if (stillSaving()) return;
+    wantsCard = false;
     if (cartNow?.items.length) showCannotOrder(e.message);
     else bubble("genie", e.message);
   }
@@ -532,7 +566,7 @@ function showPreview(preview, oldCard) {
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
   confirm.onclick = async () => {
-    if (unsaved.size) return; // its button is locked too
+    if (stillSaving()) return; // its button is locked too
     confirm.disabled = true;
     try {
       const reply = await json("/orders", "POST", {
@@ -653,7 +687,7 @@ function dishRow(dish, place, showPlace = true) {
     button.disabled = true;
     try {
       await saveCart();
-      const inCart = (await json("/cart")).items.find((i) => i.dish_id === dish.dish_id);
+      const inCart = cartNow.items.find((i) => i.dish_id === dish.dish_id);
       const quantity = (inCart?.quantity ?? 0) + 1;
       if (inCart) changedByHand(dish.dish_id, inCart.quantity, quantity);
       showCart(await json("/cart/items", "PUT", { dish_id: dish.dish_id, quantity, replace_cart: replace }));
