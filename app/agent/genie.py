@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agent import arguments, choice, diet, forget, language, llm, others, people, phrases, prompt, truth, unsure, who
+from app.agent import arguments, choice, diet, forget, language, llm, others, people, phrases, prompt, truth, unsure, which, who
 from app.agent.consent import (
     asks_to_cancel_order,
     is_clear_yes,
@@ -39,6 +39,7 @@ MAX_STEPS = 7
 KEEP_MESSAGES = 30
 TOLD_TO_THE_AI = 20  # of a long list. The customer sees all of it
 SHOWS_FOOD = {"search_restaurants", "get_menu", "add_to_cart"}
+MOST_TO_ASK = 10  # sizes and restaurants, when one dish name fits more than one
 RECOMMENDED = 5  # the best ones first. "Show more" brings all the others
 OPTION_FIELDS = (
     "dish_id", "name", "price", "spice_level", "eta_minutes", "rating", "your_taste",
@@ -57,10 +58,9 @@ USER_MUST_CHOOSE = {
     "message": "Nothing was added, because the user has not picked a dish. The app is showing "
     "them the matches. Write one friendly sentence that asks them to pick, and stop.",
 }
-TWO_PLACES_HAVE_IT = {
+FITS_SEVERAL = {
     "error": "USER_MUST_CHOOSE",
-    "message": "Nothing was added, because more than one restaurant has this dish: {places}. If you haven't searched in this "
-    "turn, search for the dish now. Then ask which restaurant they want, in one sentence, and stop. The app shows the dishes.",
+    "message": "Nothing was added, because more than one dish fits what the user said. The app is asking them which one.",
 }
 NOT_ONE_PLACE = {
     "error": "NOT_ONE_RESTAURANT",
@@ -419,8 +419,10 @@ async def chat(
             steps = turn.show_more()
         elif ask := turn.sort_out_others():
             steps = turn.ask_about_others(ask)
-        elif not cancelling and (dish := turn.named_on_screen()):
-            steps = turn.add_named(dish, facts)
+        elif not cancelling and (dishes := turn.answered_dish() or turn.named_on_screen()):
+            steps = turn.add_or_ask(dishes, facts)
+        elif turn.answered_place():
+            steps = turn.think(facts)
         else:
             steps = turn.think(facts)
         async for event in steps:
@@ -486,6 +488,7 @@ class Turn:
         }
         self.picked = choice.by_number(self.user_text, self.list[: self.on_screen])
         self.everything: list[dict] = []
+        self.to_ask: list[list] = []  # dishes that all fit what they said
         self.places: list[dict] = []  # the answer to "which restaurants are there?"
         self.turns = True  # restaurants take turns in the list, unless it is sorted by price or time
         self.must_choose = False
@@ -714,16 +717,44 @@ class Turn:
         shown = [dict(zip(("dish_id", "name", "restaurant_name", "price"), dish, strict=True)) for dish in seen]
         self.keep_list([*shown, *options], len(self.list))
 
-    def named_on_screen(self) -> list | None:
-        """They typed the name of a dish in the list, which is the same as pressing it."""
-        dish = choice.by_name(self.user_text, self.list[: self.on_screen], self.others.get("place"))
+    def named_on_screen(self) -> list[list]:
+        """They typed the name of a dish in the list, which is the same as pressing it. More than one is left if
+        it comes in several sizes, or from several restaurants."""
+        same = which.same_dish(self.user_text, self.list)
         swapping = len(self.typed) > 1 and choice.dish_to_replace(self.typed[-2], self.cart)
-        if not dish or dish[0] in self.others["in_cart"] or swapping or self.cart and dish[2] != self.others.get("place"):
-            return None  # another restaurant: the AI asks before it replaces the cart
-        return dish
+        if not same or swapping or not which.only_names_a_dish(self.user_text, same):
+            return []
+        fits = which.narrow(self.user_text, same, self.others.get("place"))
+        if any(d[0] in self.others["in_cart"] for d in fits) or self.cart and fits[0][2] != self.others.get("place"):
+            return []  # another restaurant: the AI asks before it replaces the cart
+        return fits
 
-    async def add_named(self, dish: list, facts: str) -> AsyncIterator[dict]:
-        many = 1 if self.cart else choice.for_how_many(self.typed) or 1
+    def pending(self, key: str) -> dict | None:
+        """Our own question, if it was the last thing we said."""
+        before = self.messages[: self.user_index]
+        return before[-1].get(key) if before else None
+
+    def answered_dish(self) -> list[list]:
+        if not self.pending("which_dish") or any(d[0] in self.others["in_cart"] for d in self.list):
+            return []  # they pressed one already
+        return which.dish_answer(self.user_text, self.list)
+
+    def amount_said(self) -> int:
+        """"Order 10 paneer biryani" is still 10 after they said which one."""
+        said = [n for n in choice.amounts_in(self.user_text) if n <= cart_service.MAX_IN_CART]
+        if len(said) == 1 and which.by_position(self.user_text, 99) is None:
+            return max(1, said[0])
+        if question := self.pending("which_dish"):
+            return question["quantity"]
+        return 1 if self.cart else choice.for_how_many(self.typed) or 1
+
+    async def add_or_ask(self, fits: list[list], facts: str) -> AsyncIterator[dict]:
+        many = self.amount_said()
+        if which.several(fits):
+            async for event in self.ask_which_dish(fits, many):
+                yield event
+            return
+        dish = fits[0]
         event, worked, _ = await self.run_tool("add_to_cart", {"dish_id": dish[0], "quantity": many})
         if not worked:  # closed or blocked since then, or the order is full
             async for other in self.think(facts):
@@ -734,37 +765,66 @@ class Turn:
         async for other in self.show_preview(self.phrase("added", dish=dish[1], place=dish[2])):
             yield other
 
+    async def ask_which_dish(self, fits: list[list], many: int) -> AsyncIterator[dict]:
+        options = [o | {"quantity": many} for o in await run_in_threadpool(_dishes, self.user_id, [d[0] for d in fits])]
+        if not options:
+            yield self.say(self.phrase("no more"))
+            return
+        places = len({o["restaurant_name"] for o in options})
+        self.based_on = []
+        yield self.say(self.phrase(
+            "which dish" if places > 1 else "which size", dish=options[0]["name"].split(" (")[0],
+            count=len(options), places=places, place=options[0]["restaurant_name"],
+        ))
+        shown = min(len(options), MOST_TO_ASK)
+        yield self.best_of(options, shown) | {"replaces": None, "asked": True}
+        self.messages[-1]["content"] += "\n\n" + self.numbered(options[:shown], 1)
+        if len(options) > shown:
+            yield self.say("\n\n" + self.phrase("more", shown=shown, count=len(options)))
+        self.keep_list(options, shown)
+        self.messages[-1]["which_dish"] = {"quantity": many}
+
+    def fits_several(self, dish_id: str) -> list[list]:
+        """The AI wants to add a dish. All that the customer could have meant, if they didn't say which."""
+        text = self.user_text
+        if self.picked or dish_id in self.others["in_cart"] or which.WE_MAY_CHOOSE.search(text) or set(which.plain(text).split()) & set(which.ORDINALS):
+            return []
+        dishes = self.list
+        if self.found:
+            dishes = [[d["dish_id"], d["name"], p["name"], d["price"]] for p in self.found for d in p["dishes"] if d["allowed"]]
+        same = which.same_dish(text, dishes)
+        if dish_id not in {d[0] for d in same}:
+            return []
+        fits = which.narrow(text, same, self.others.get("place"))
+        return fits if which.several(fits) else []
+
+    def answered_place(self) -> bool:
+        """"Urban co" to "which one?": the first request goes on, now with the full name."""
+        question = self.pending("which_place")
+        name = which.place_answer(self.user_text, question["names"]) if question else None
+        if not name:
+            return False
+        self.user_text = f"{question['request']}, any of them" if name == "any" else f"{question['request']}. From {name}"
+        return True
+
     async def ask_which_place(self) -> dict | None:
         """"Order from the urban restaurant", and there are three. The AI took all of them, or just one."""
         places = await run_in_threadpool(_open_places, self.user_id)
         names = choice.which_places(self.user_text, [p["name"] for p in places])
         if not names or self.others.get("place") in names:  # they are already ordering from one of them
             return None
-        lines = "\n".join(f"• {p['name']}, {p['cuisine']}, ★ {p['rating']}" for p in places if p["name"] in names)
+        those = [p for p in places if p["name"] in names]
+        lines = "\n".join(f"{n}. {p['name']}, {p['cuisine']}, ★ {p['rating']}" for n, p in enumerate(those, 1))
         self.forget_list()
-        return self.say(f"{self.phrase('which of them', count=len(names))}\n\n{lines}")
+        question = self.say(f"{self.phrase('which of them', count=len(names))}\n\n{lines}")
+        self.messages[-1]["which_place"] = {"names": [p["name"] for p in those], "request": self.user_text}
+        return question
 
     def forget_list(self) -> None:
         """"The second one" is about these restaurants now, not about a dish from an older list."""
         for m in self.messages:
             m.pop("list", None)
             m.pop("on_screen", None)
-
-    def places_with(self, dish_id: str) -> list[str]:
-        """The restaurants that the dish they named could be from, if they didn't say which."""
-        if self.picked or choice.LEAVES_IT_TO_US.search(self.user_text) or choice.PICKS_ONE.search(self.user_text):
-            return []
-        text = self.user_text.lower()
-        dishes = [(d[0], d[1], d[2]) for d in self.list[: self.on_screen]]
-        if self.found:
-            dishes = [(d["dish_id"], d["name"], p["name"]) for p in self.found for d in p["dishes"] if d["allowed"]]
-        this = next((name for i, name, _ in dishes if i == dish_id), "")
-        if not this or choice.base_name(this) not in text:
-            return []
-        same = {place for _, name, place in dishes if choice.base_name(name) == choice.base_name(this)}
-        recent = " ".join(self.typed[-3:]).lower()
-        said = {p for p in same if re.sub(r" \d+$", "", p.lower()) in recent}
-        return sorted(same) if len(same) > 1 and len(said) != 1 and self.others.get("place") not in same else []
 
     def list_places(self, many: int) -> dict:
         """The AI only listed five, or stopped early. Without numbers: "1" picks a dish, not a restaurant."""
@@ -1294,11 +1354,10 @@ class Turn:
                     elif name == "add_to_cart" and (wrong := self.keep_to_what_they_said(args)):
                         worked, result = False, wrong
                     elif name == "add_to_cart" and args.get("quantity") != 0 and (
-                        several := self.places_with(str(args.get("dish_id", "")).strip().upper())
+                        several := self.fits_several(str(args.get("dish_id", "")).strip().upper())
                     ):
-                        self.must_choose = True
-                        worked, result = False, TWO_PLACES_HAVE_IT | {
-                            "message": TWO_PLACES_HAVE_IT["message"].format(places=", ".join(several[:6]))}
+                        self.to_ask = several
+                        worked, result = False, FITS_SEVERAL
                     elif name == "add_to_cart" and not self.may_add(args):
                         self.must_choose = self.found is not None
                         worked, result = False, USER_MUST_CHOOSE if self.found else SEARCH_FIRST
@@ -1353,6 +1412,10 @@ class Turn:
             if self.to_cancel:
                 yield self.cancel_question()
                 return
+            if self.to_ask:
+                async for event in self.ask_which_dish(self.to_ask, self.amount_said()):
+                    yield event
+                return
             if self.places and not preview and (many := choice.how_many_places(self.user_text)) is not None:
                 yield self.list_places(many or RECOMMENDED)
                 return
@@ -1385,7 +1448,9 @@ class Turn:
                 yield self.say("\n\n" + self.phrase("not added"))
             asked = choice.how_many_to_show(self.user_text)
             many = asked or RECOMMENDED
-            yield self.best_of(options, many) | {"replaces": replaces}
+            amount = self.amount_said() if choice.WANTS_FOOD_NOW.search(self.user_text) and not self.cart else 1
+            options = [o | {"quantity": amount} for o in options]  # "order 10 paneer biryani", then they press one
+            yield self.best_of(options, many) | {"replaces": replaces, "asked": amount > 1}
             # Saved with the chat, so "the second one" makes sense later.
             told = self.numbered(options[: min(many, TOLD_TO_THE_AI)], 1)
             self.messages[-1]["content"] = f"{self.messages[-1]['content'] or ''}\n\n{told}"

@@ -2,9 +2,10 @@
 
 import pytest
 
+from app.agent import which
 from app.agent.choice import which_places
 from tests.data import DISHES, RESTAURANTS
-from tests.test_full_list import lines_of, options_in
+from tests.test_full_list import options_in
 from tests.test_genie import genie  # noqa: F401
 
 NAMES = sorted(r["name"] for r in RESTAURANTS.values() if r["city"] == "Bengaluru" and r["is_open"])
@@ -14,10 +15,10 @@ SAME = sorted({d["name"].split(" (")[0] for d in DISHES if RESTAURANTS[d["restau
               & {d["name"].split(" (")[0] for d in DISHES if RESTAURANTS[d["restaurant_id"]]["name"] == STREET[1]})[0]
 
 
-@pytest.mark.parametrize("text", ["order dishes from urban restaurant", "from urban", "something from the urban restaurant please", "urban ka menu", "2 pani puri from urban"])
+@pytest.mark.parametrize("text", ["order dishes from urban restaurant", "from urban", "something from the urban restaurant please", "urban ka menu", "2 pani puri from urban", "2 pani puri urban"])
 def test_genie_asks_which_one(genie, new_user, text):  # noqa: F811
     turn = genie(new_user(city="Bengaluru"), text)  # there is no script: the AI isn't asked
-    assert [line.split(",")[0].removeprefix("• ") for line in lines_of(turn)] == URBAN and "3 open restaurants" in turn.text
+    assert [line.split(",")[0].split(". ")[1] for line in turn.text.splitlines() if line[1:3] == ". "] == URBAN and "3 open restaurants" in turn.text
 
 
 @pytest.mark.parametrize("text", [
@@ -37,22 +38,90 @@ def test_the_answer_goes_to_the_ai_and_a_new_order_from_the_cart_is_not_asked(ge
     genie(user, "one more dish from urban", [("search_restaurants", {"restaurant_name": "Urban Co 37"})], "Here!")
 
 
-def ask_for_the_same(genie, user, text, **where):  # noqa: F811
-    dish = next(d["id"] for d in DISHES if d["name"].startswith(SAME) and RESTAURANTS[d["restaurant_id"]]["name"] == STREET[1])
-    return genie(user, text, [("search_restaurants", {"query": SAME, **where})], [("add_to_cart", {"dish_id": dish})], [("preview_order", {})], "Here it is.")
-
-
-def test_a_dish_that_two_restaurants_have_is_not_chosen_for_them(genie, new_user):  # noqa: F811
+@pytest.mark.parametrize(("answer", "name"), [
+    ("co", "Urban Co 37"), ("urban junction", "Urban Junction 109"), ("the second one", "Urban Junction 109"), ("3", "Urban Point 115"), ("109", "Urban Junction 109"), ("last", "Urban Point 115"),
+])
+def test_the_first_request_goes_on_after_the_answer(genie, new_user, answer, name):  # noqa: F811
     user = new_user(city="Bengaluru")
-    genie(user, "show me street food", [("search_restaurants", {"query": SAME})], "Here!")
-    turn = ask_for_the_same(genie, user, f"order {SAME.lower()}")
-    assert user("view_cart")["items"] == [] and "preview" not in turn.types
-    assert len({o["restaurant_name"] for o in options_in(turn)}) > 1
+    genie(user, "order 2 dishes from urban")
+    turn = genie(user, answer, [("search_restaurants", {"restaurant_name": name})], "Here!")
+    assert f"order 2 dishes from urban. From {name}" in genie.requests[0 if len(genie.requests) == 2 else -2].messages[-1]["content"]
+    assert {o["restaurant_name"] for o in options_in(turn)} == {name}
 
 
-@pytest.mark.parametrize("text", [f"order {SAME.lower()} from urban junction", f"{SAME.lower()}, you choose"])
-def test_they_said_which_or_left_it_to_us(genie, new_user, text):  # noqa: F811
+def test_something_else_than_an_answer_is_a_new_wish(genie, new_user):  # noqa: F811
     user = new_user(city="Bengaluru")
-    genie(user, "show me street food", [("search_restaurants", {"query": SAME})], "Here!")
-    ask_for_the_same(genie, user, text)
-    assert len(user("view_cart")["items"]) == 1
+    genie(user, "order from urban")
+    turn = genie(user, "show me some dosa instead", [("search_restaurants", {"query": "dosa"})], "Here!")
+    assert "dosa" in options_in(turn)[0]["name"].lower()
+
+
+# ---------- The same for dishes: other sizes, and other restaurants ----------
+
+LOOK = [("search_restaurants", {"query": "masala dosa"})]
+
+
+def find_dish(place, size=""):
+    return next(d["id"] for d in DISHES if RESTAURANTS[d["restaurant_id"]]["name"] == place and d["name"] == f"Masala Dosa{size}")
+
+
+def order(genie, user, text, *after):  # noqa: F811
+    """The AI takes the first one it finds, as it did. When we ask instead, it isn't called again."""
+    return genie(user, text, LOOK, [("add_to_cart", {"dish_id": find_dish("Sweet Corner 85", " (Large)")})], *after)
+
+
+def cart(user):
+    return [(i["name"], i["quantity"]) for i in user("view_cart")["items"]]
+
+
+@pytest.mark.parametrize("text", ["order a masala dosa", "order 10 masala dosa for the office", "masala dosa from sweet corner"])
+def test_a_dish_that_fits_several_is_asked_about(genie, new_user, text):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    turn = order(genie, user, text)
+    assert cart(user) == [] and "preview" not in turn.types and "Which one" in turn.text
+    names = {o["name"].split(" (")[0] for o in options_in(turn)}
+    assert names == {"Masala Dosa"} and len(options_in(turn)) > 1  # and no Mysore Masala Dosa
+    assert len({o["restaurant_name"] for o in options_in(turn)}) == (1 if "sweet" in text else 2)
+
+
+@pytest.mark.parametrize("answer", ["2", "the second one", "number 2"])
+def test_the_amount_is_kept_after_the_answer(genie, new_user, answer):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    second = options_in(order(genie, user, "order 10 masala dosa for the office"))[1]
+    turn = genie(user, answer)  # there is no script: the AI isn't asked
+    assert "preview" in turn.types and cart(user) == [(second["name"], 10)]
+
+
+def test_an_answer_can_leave_several(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    order(genie, user, "order 3 masala dosa")
+    turn = genie(user, "from chaat hub")
+    assert cart(user) == [] and {o["restaurant_name"] for o in options_in(turn)} == {"Chaat Hub 1"}
+    genie(user, "1")
+    assert cart(user)[0][1] == 3
+
+
+def test_nothing_is_asked_if_we_may_choose(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    order(genie, user, "masala dosa, you choose", [("preview_order", {})], "Added.")
+    assert len(cart(user)) == 1
+
+
+def test_no_question_after_they_pressed_one(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    options = options_in(order(genie, user, "order a masala dosa"))
+    user("add_to_cart", dish_id=options[0]["dish_id"])
+    genie(user, "make it 2", [("add_to_cart", {"dish_id": options[0]["dish_id"], "quantity": 2})], [("preview_order", {})], "Two.")
+    assert cart(user) == [(options[0]["name"], 2)]
+
+
+def test_the_same_name_restaurant_and_price_twice_is_one_dish():
+    rows = [["A", "Dal Fry", "Grill Co 43", 200], ["B", "Dal Fry", "Grill Co 43", 200]]
+    assert not which.several(rows) and which.several([*rows, ["C", "Dal Fry", "Grill Co 43", 210]])
+
+
+def test_the_full_name_and_the_price_are_enough(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    one = options_in(order(genie, user, "order a masala dosa"))[0]
+    genie(user, f"{one['name']} from {one['restaurant_name']} {one['price']}")
+    assert cart(user) == [(one["name"], 1)]

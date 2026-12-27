@@ -114,26 +114,6 @@ AROUND_A_NAME = re.compile(
     r"|(?:\s+(?:please|pls|too|also|as well|bhi|(?:to|in) (?:the |my )?(?:cart|order)))+$")
 
 
-def by_name(text: str, shown: list[list], place: str | None) -> list | None:
-    """The one dish on the screen that this message names. Several places have the same dish: then it is the one
-    from the restaurant in the cart. If that leaves more than one, nobody knows, and the AI has to ask."""
-    def plain(words: str) -> str:
-        return " ".join(re.sub(r"[^\w']+", " ", words.lower().replace("’", "'")).split())
-
-    said = AROUND_A_NAME.sub("", AROUND_A_NAME.sub("", plain(text)))
-    for names in (
-        lambda d: (f"{plain(d[1])} from {plain(d[2])}", f"{plain(d[1])} {plain(d[2])}"),
-        lambda d: (plain(d[1]),),
-        lambda d: (plain(base_name(d[1])), f"{plain(base_name(d[1]))} from {plain(d[2])}"),
-    ):
-        fits = [d for d in shown if said in names(d)]
-        fits = [d for d in fits if d[2] == place] or fits
-        if fits:
-            # One restaurant can list the same name twice. The order shows the price before they say yes.
-            return fits[0] if len({(d[1], d[2]) for d in fits}) == 1 else None
-    return None
-
-
 # "Show more", "aur dikhao". Only as the whole message: "show me more spicy ones" is a new search.
 SHOW_MORE = re.compile(
     r"\W*(?:(?:ok|okay|yes|please|pls|can you|could you|i want to|let me|haan)\W+)*"
@@ -334,6 +314,9 @@ A_PLACE = re.compile(
 ANY_OF_THEM = re.compile(r"\b(?:any|all|both|every|each|either|koi|koi bhi|sab|dono|cheapest|nearest|fastest|best|top)\b", re.IGNORECASE)
 
 
+ORDINARY = set("biryani chaat coastal desi dosa dragon green grill royal spice sweet tiffin wok curry".split())
+
+
 def which_places(text: str, names: list[str]) -> list[str]:
     """The restaurants that this message could mean, if that is more than one."""
     if ANY_OF_THEM.search(text) or LEAVES_IT_TO_US.search(text):
@@ -348,6 +331,13 @@ def which_places(text: str, names: list[str]) -> list[str]:
             if fits:
                 full = [n for n in fits if n.lower() in text.lower()]
                 return fits if len(fits) > 1 and not full else []
+    # "2 pav bhaji urban". Not "spicy" or "royal", which are also ordinary words.
+    said = set(re.findall(r"[a-z]+|\d+", text.lower()))
+    for first in sorted({n.lower().split()[0] for n in names} & said - ORDINARY):
+        fits = [n for n in names if n.lower().split()[0] == first]
+        more = [n for n in fits if set(n.lower().split()) & said - {first}]
+        if len(more or fits) > 1:
+            return more or fits
     return []
 
 

@@ -152,6 +152,16 @@ SAY = {
         "Menu dekhne ke liye naam boliye.",
         "मेन्यू देखने के लिए नाम लिखिए।",
     ),
+    "which dish": (
+        "{places} restaurants have {dish}, {count} dishes in all. Which one, and from where?",
+        "{dish} {places} restaurants mein hai, kul {count}. Kaunsa wala, aur kahan se?",
+        "{dish} {places} रेस्टोरेंट में है, कुल {count}। कौन सा वाला, और कहाँ से?",
+    ),
+    "which size": (
+        "{place} has {count} kinds of {dish}. Which one?",
+        "{place} mein {dish} {count} tarah ka hai. Kaunsa wala?",
+        "{place} में {dish} {count} तरह का है। कौन सा वाला?",
+    ),
     "which of them": (
         "{count} open restaurants have that name. Which one do you mean?",
         "Is naam ke {count} restaurants khule hain. Kaunsa wala?",

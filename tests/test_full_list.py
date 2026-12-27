@@ -5,7 +5,8 @@ from collections import Counter
 
 import pytest
 
-from app.agent.choice import asks_for_more, by_name, by_number
+from app.agent.choice import asks_for_more, by_number
+from app.agent import which
 from app.agent.llm import to_chat
 from tests.data import DISHES, RESTAURANTS, find
 from tests.test_genie import genie  # noqa: F401
@@ -174,21 +175,19 @@ SCREEN = [["A", "Jeera Rice (Large)", "Tadka Cafe 73", 341], ["B", "Rogan Josh",
           ["D", "Aloo Paratha", "Tadka Cafe 73", 272], ["E", "Dal Fry", "Grill Co 43", 200], ["F", "Dal Fry (Large)", "Dosa Co 25", 210]]
 
 
-@pytest.mark.parametrize(("text", "place", "dish"), [
+@pytest.mark.parametrize(("text", "place", "dishes"), [
     ("Jeera Rice", "Tadka Cafe 73", "A"), ("jeera rice (large)", None, "A"), ("add the jeera rice too please", None, "A"), ("and rogan josh also", None, "B"),
-    ("rogan josh to my cart", None, "B"), ("aloo paratha combo", "Tadka Cafe 73", "C"), ("Aloo Paratha", "Tadka Cafe 73", "D"), ("aloo paratha", "Dosa Co 25", "D"),
-    ("dal fry from Dosa Co 25", "Grill Co 43", "F"), ("ek jeera rice", None, "A"),
-    ("no rogan josh", None, None), ("is jeera rice spicy?", None, None), ("2 jeera rice", None, None), ("rice", None, None), ("remove rogan josh", None, None),
-    ("rogan josh without onion", None, None), ("jeera rice and rogan josh", None, None), ("allergic to rogan josh", None, None), ("show me jeera rice", None, None),
+    ("rogan josh to my cart", None, "B"), ("Aloo Paratha", "Tadka Cafe 73", "D"), ("ek jeera rice", None, "A"), ("2 jeera rice", None, "A"), ("order 10 rogan josh", None, "B"),
+    # More than one fits: they are asked.
+    ("aloo paratha", None, "CD"), ("aloo paratha combo", None, "C"), ("aloo paratha from dosa co", None, "C"), ("dal fry", None, "EF"), ("dal fry 210", None, "F"), ("large dal fry", None, "F"),
+    # Not only a dish: the AI reads it.
+    ("no rogan josh", None, ""), ("is jeera rice spicy?", None, ""), ("rice", None, ""), ("remove rogan josh", None, ""), ("rogan josh without onion", None, ""),
+    ("jeera rice and rogan josh", None, ""), ("allergic to rogan josh", None, ""), ("show me jeera rice", None, ""),
 ])
-def test_a_message_that_is_only_a_dish_on_the_screen(text, place, dish):
-    found = by_name(text, SCREEN, place)
-    assert (found and found[0]) == dish
-
-
-def test_two_places_have_it_and_neither_is_in_the_cart():
-    twice = [["A", "Dal Fry", "Grill Co 43", 200], ["B", "Dal Fry", "Dosa Co 25", 210]]
-    assert by_name("dal fry", twice, None) is None and by_name("dal fry", twice, "Dosa Co 25")[0] == "B"
+def test_a_message_that_is_only_a_dish_on_the_screen(text, place, dishes):
+    same = which.same_dish(text, SCREEN)
+    fits = which.narrow(text, same, place) if same and which.only_names_a_dish(text, same) else []
+    assert "".join(d[0] for d in fits) == dishes
 
 
 def test_a_typed_name_is_added_next_to_the_first_dish(genie, new_user):  # noqa: F811

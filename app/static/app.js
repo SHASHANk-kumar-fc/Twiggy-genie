@@ -465,7 +465,7 @@ let asking = null, askedAt = 0; // the dish from another restaurant that was pre
 const OVER_BUDGET = "Above your usual budget";
 const ratings = (dish, restaurant) => `★ ${dish} dish, ★ ${restaurant} restaurant`;
 
-function showOptions({ options, based_on: basedOn, first, total, replaces }, currentId, firstIsInPreview) {
+function showOptions({ options, based_on: basedOn, first, total, replaces, asked }, currentId, firstIsInPreview) {
   let swapping = Boolean(replaces); // "swap the paneer for something else": only the next pick
   const buttons = options.map((dish, i) => {
     const facts = [
@@ -500,7 +500,7 @@ function showOptions({ options, based_on: basedOn, first, total, replaces }, cur
       bubble("genie", `One order can hold at most ${MOST_IN_ORDER} dishes.`);
       return;
     }
-    const quantity = adding ? 1 : old ? amountWithoutPresses(old) : dish.quantity;
+    const quantity = adding ? (asked ? dish.quantity : 1) : old ? amountWithoutPresses(old) : dish.quantity;
     const goesOut = !adding && old ? old.dish_id : null;
     const line = { dish_id: dish.dish_id, name: dish.name, price: dish.price, quantity, line_total: dish.price * quantity, blocked_because: [] };
     const stay = same ? items.filter((i) => i.dish_id !== goesOut) : [];
@@ -532,7 +532,7 @@ function showOptions({ options, based_on: basedOn, first, total, replaces }, cur
     });
   };
   buttons.forEach((b, i) => { b.onclick = () => pick(options[i], b); });
-  const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : "Pick one";
+  const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : asked && options[0].quantity > 1 ? `Pick one (${options[0].quantity} of it)` : "Pick one";
   const card = add(el("div", { className: "card options" },
     el("h2", { textContent: title }),
     basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
