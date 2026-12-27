@@ -75,6 +75,10 @@ SEARCH_FIRST = {
     "error": "SEARCH_FIRST",
     "message": "Nothing was added. The user has not seen this dish. Search for it first.",
 }
+SEARCH_NOW = (
+    "[From the app, not from the customer] You didn't call a tool, so the customer sees no dishes. Call search_restaurants "
+    "now for what they asked, with restaurant_name if they named a restaurant. Don't repeat your last sentence."
+)
 PICK_NOW = (
     "[From the app, not from the customer] The customer asked you to choose, so don't stop at the "
     "options. Add the best match with add_to_cart, then call preview_order. Say in one sentence what "
@@ -397,6 +401,8 @@ async def chat(
             steps = turn.start_cancelling(only)
         elif (asked := turn.asked_to_forget())[0]:
             steps = turn.ask_to_forget(*asked)
+        elif turn.list and (again := choice.asks_for_the_list_again(text))[0]:
+            steps = turn.show_again(again[1])
         elif turn.list and choice.asks_for_more(text):
             steps = turn.show_more()
         elif ask := turn.sort_out_others():
@@ -714,6 +720,21 @@ class Turn:
         self.cart_changed = True
         async for other in self.show_preview(self.phrase("added", dish=dish[1], place=dish[2])):
             yield other
+
+    async def show_again(self, many: int | None) -> AsyncIterator[dict]:
+        """The list from its first dish. The AI used to say "here they are" and showed nothing."""
+        options = await run_in_threadpool(_dishes, self.user_id, [dish[0] for dish in self.list])
+        if not options:
+            yield self.say(self.phrase("no more"))
+            return
+        many = many or max(self.on_screen, RECOMMENDED)
+        self.based_on = []
+        yield self.say(self.phrase("again"))
+        yield self.best_of(options, many) | {"replaces": None}
+        self.messages[-1]["content"] += "\n\n" + self.numbered(options[: min(many, TOLD_TO_THE_AI)], 1)
+        if len(options) > many:
+            yield self.say("\n\n" + self.phrase("more", shown=many, count=len(options)))
+        self.keep_list(options, many)
 
     async def show_preview(self, intro: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("preview_order", {})
@@ -1049,6 +1070,7 @@ class Turn:
         preview = None
         retried = False
         searches, pick_now, told_to_pick, refused = 0, False, False, False
+        search_now = told_to_search = False
         shown, correction = "", ""  # set after the AI made something up
         facts = f"{facts}{who.as_fact(self.known_before())}\nReply in {self.reply_in}."
         for n, (dish_id, name, place, price) in self.picked.items():
@@ -1066,7 +1088,10 @@ class Turn:
             elif pick_now:
                 request += [{"role": "assistant", "content": shown}] if shown else []
                 request.append({"role": "user", "content": PICK_NOW})
-            pick_now = False
+            elif search_now:
+                request += [{"role": "assistant", "content": shown}] if shown else []
+                request.append({"role": "user", "content": SEARCH_NOW})
+            pick_now = search_now = False
             known = "\n".join([facts, *(m["content"] or "" for m in self.messages)])
             waiting, said, invented, notes, cut = "", "", None, False, False
             results = "".join(
@@ -1079,6 +1104,10 @@ class Turn:
             on_cards = set() if preview or self.cart_changed and not self.must_choose else {
                 o["name"].lower() for o in dish_options(self.found or [], None, None, self.turns)
             }
+            used_tools = any(m["role"] == "tool" for m in self.messages[self.user_index :])
+            wants_list = not used_tools and choice.wants_a_list(self.user_text)
+            if wants_list and not preview and not self.cart_changed:
+                on_cards = {dish[1].lower() for dish in self.list}  # listed from memory: the cards come next
 
             async for piece in llm.stream(
                 prompt.SYSTEM, request, tools, self.usage, reply, must_answer=step == MAX_STEPS
@@ -1143,6 +1172,16 @@ class Turn:
                 and choice.asks_us_to_pick(self.user_text)
             ):
                 pick_now = told_to_pick = True
+                shown += "\n\n"
+                yield {"type": "text", "text": "\n\n"}
+                continue
+            # "Here are the options!", and it never searched: then the customer sees no dishes at all.
+            if (
+                not reply.tool_calls and not used_tools and not told_to_search and not preview and not refused
+                and not self.cart_changed and step < MAX_STEPS and truth.promises_dishes(reply.text or "")
+                and (wants_list or "?" not in (reply.text or ""))
+            ):
+                search_now = told_to_search = True
                 shown += "\n\n"
                 yield {"type": "text", "text": "\n\n"}
                 continue
@@ -1257,6 +1296,9 @@ class Turn:
             replaces = choice.dish_to_replace(self.user_text, self.cart)
             options = dish_options(self.found or [], None, None, self.turns)
             options = [o for o in options if o["dish_id"] != replaces]
+            if not options and told_to_search and not used_tools and self.list:
+                async for event in self.show_again(choice.how_many_to_show(self.user_text)):
+                    yield event
             if not options:
                 if line:
                     yield self.say(f"\n\n{line}")

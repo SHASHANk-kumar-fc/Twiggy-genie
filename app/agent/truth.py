@@ -133,6 +133,16 @@ def repeats_a_card(line: str, names: set[str]) -> bool:
     return bool(re.match(r"\s*(?:\*\*)?(?:\d{1,3}[.)]|[-*•])", line)) and any(name in line.lower() for name in names)
 
 
+OFFERS = re.compile(
+    r"\b(?:here (?:are|is)|here's|these are|take a look at|check out|choose from|pick from)\b[^.!?\n]*?"
+    r"(?:\b(?:options?|dish(?:es)?|choices|picks|suggestions?|recommendations?|menu|desserts?|sweets?|biryanis?|meals?|items|choose from)\b)", re.IGNORECASE)
+
+
+def promises_dishes(text: str) -> bool:
+    """"Here are the top options you can choose from!" Without a search there is nothing on the screen."""
+    return bool(OFFERS.search(text.replace("’", "'")) and not re.search(r"\b(?:your|recent|past|last) (?:recent |past |last )?orders?\b", text, re.IGNORECASE))
+
+
 def only_listed(sentence: str) -> str:
     """"Here are some dairy-free dinners." -> "Here are some dinners. Dairy isn't listed for them." We know
     what the menu lists, and not what is in the food. Questions and "we have none" stay as they are."""

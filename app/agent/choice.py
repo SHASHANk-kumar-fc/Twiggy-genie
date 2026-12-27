@@ -290,6 +290,26 @@ def asks_every_place(text: str, place: str, menu: bool = False) -> bool:
     return not any(difflib.get_close_matches(word, names, 1, 0.75) for word in said)
 
 
+# "Where are the options?", "show me all 25 dishes": the list we have already, from its first dish.
+LIST_AGAIN = re.compile(
+    r"\W*(?:(?:but|ok|okay|please|pls|and)\W+)*(?:where(?:'s| is| are)|(?:i )?(?:can't|cannot|can not|don't|do not) see|(?:show|give|list|see)(?: me| us)?)\W+"
+    r"(?:any\W+)?(?P<all>all\W+)?(?:the|those|these|my|your|of the|of them)?\W*(?P<many>\d{1,3}\W+)?(?:options?|dishes|choices|list|cards|items|them)"
+    r"(?:\W+(?:again|please|pls|now|here|you (?:said|mentioned|found)))*\W*", re.IGNORECASE)
+
+
+def asks_for_the_list_again(text: str) -> tuple[bool, int | None]:
+    """Whether they do, and how many. "Show me dishes" and "give me 25 dishes" are new wishes."""
+    found = LIST_AGAIN.fullmatch(text.replace("’", "'"))
+    points_back = found and (found["all"] or re.search(r"\b(?:where|see|the|those|these|them|again|my|your)\b", text, re.IGNORECASE))
+    if not points_back or re.search(r"\bsee (?:options?|dishes|items)\b", text) and not re.search(r"n't|not\b", text):
+        return False, None
+    return True, int(re.sub(r"\W", "", found["many"])) if found["many"] else 1000 if found["all"] else None
+
+
+def wants_a_list(text: str) -> bool:
+    return bool(WANTS_A_LIST.search(text) or how_many_to_show(text) or re.search(r"\b(?:dishes|menu|options?|choices)\b", text, re.IGNORECASE))
+
+
 def only_wants_to_know(text: str) -> bool:
     """"Why did you order only 2?" isn't a wish for 2."""
     return bool(ASKS.search(text)) and not re.search(r"\b(?:can|could|will|would|please|pls|make it|instead)\b", text, re.IGNORECASE)

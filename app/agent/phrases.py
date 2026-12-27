@@ -136,6 +136,11 @@ SAY = {
         "{count} mein se yeh best {shown} hain. Baaki dekhne ke liye **aur dikhao** boliye.",
         "{count} में से ये सबसे अच्छे {shown} हैं। बाकी देखने के लिए **और दिखाओ** लिखिए।",
     ),
+    "again": (
+        "Here is the list again.",
+        "Yeh rahi list phir se.",
+        "यह रही लिस्ट फिर से।",
+    ),
     "fewer": (
         "Only {count} fit, so these are all of them.",
         "Sirf {count} hi mile, yeh sab yahin hain.",

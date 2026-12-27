@@ -247,3 +247,39 @@ def test_the_cheapest_are_not_pushed_down_by_taking_turns(genie, new_user):  # n
     turn = genie(new_user(city="Bengaluru"), "cheapest north indian, show 25 dishes", [("search_restaurants", {"cuisine": "North Indian", "sort_by": "price"})], "Here!")
     prices = [o["price"] for o in options_in(turn)][10:]
     assert prices == sorted(prices)
+
+
+# ---------- "Here are the top options!", three times, and no dish on the screen: the AI never searched ----------
+
+EXPRESS = next(r["name"] for r in RESTAURANTS.values() if r["name"] == "Biryani Express 31")
+ITS_FOOD = [("search_restaurants", {"restaurant_name": EXPRESS})]
+
+
+def test_a_promise_without_a_search_is_followed_by_one(genie, new_user):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), "give me 35 best dishes from biryani express",
+                 "Biryani Express has 25 dishes available on its menu. Here are the top options you can choose from!", ITS_FOOD, "Enjoy!")
+    assert set(places(turn)) == {EXPRESS} and "fit, so these are all of them" in turn.text
+
+
+def test_a_list_from_memory_is_not_numbered_and_the_cards_come(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    seen = options_in(genie(user, "show me sweets", [("search_restaurants", {"cuisine": "Desserts"})], "Here!"))
+    listed = "\n".join(f"{n}. {o['name']} – ₹{o['price']}" for n, o in enumerate(reversed(seen), 1))
+    reply = f"Here are the top dishes:\n\n{listed}\n\nLet me know!"
+    turn = genie(user, "which dishes are under 200", reply, reply)  # it doesn't search the second time either
+    assert "1. " not in turn.text and [o["dish_id"] for o in options_in(turn)] == [o["dish_id"] for o in seen]
+
+
+@pytest.mark.parametrize(("text", "count"), [("where are the options?", 5), ("show me all 25 dishes", 25), ("I can't see the dishes", 5), ("show me the list again", 5)])
+def test_the_list_can_be_shown_again_without_the_ai(genie, new_user, text, count):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    first = options_in(genie(user, "show me food", [("search_restaurants", {})], "Here!"))
+    again = genie(user, text)  # there is no script
+    assert len(options_in(again)) == count and options_in(again)[:5] == first
+    picked = genie(user, f"{first[2]['name']} from {first[2]['restaurant_name']}")
+    assert "preview" in picked.types
+
+
+def test_a_question_back_is_left_alone(genie, new_user):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), "something nice", "Here are some ideas: North Indian, Chinese or a biryani. Which one would you like?")
+    assert "options" not in turn.types
