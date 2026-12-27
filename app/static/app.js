@@ -247,11 +247,23 @@ const MOST_IN_ORDER = 50;
 const isFull = () => cartNow.items.reduce((sum, i) => sum + i.quantity, 0) >= MOST_IN_ORDER;
 let cartNow = null;
 const unsaved = new Map();
+// What + and − did to a dish. If another dish is picked instead, it starts from the amount before that:
+// "5 dosas" said in the chat is about the food, but four presses on + were about this dish only.
+const byHand = new Map();
+function changedByHand(dishId, from, to) {
+  const last = byHand.get(dishId);
+  byHand.set(dishId, { from: last?.to === from ? last.from : from, to });
+}
+function amountWithoutPresses({ dish_id: dishId, quantity }) {
+  const last = byHand.get(dishId);
+  return last?.to === quantity ? last.from : quantity; // not equal: the chat changed it since then
+}
 let saveTimer, saving = Promise.resolve();
 
 function changeQuantity(dishId, by) {
   const line = cartNow.items.find((i) => i.dish_id === dishId);
   if (!line || (by > 0 && isFull())) return;
+  changedByHand(dishId, line.quantity, line.quantity + by);
   line.quantity = Math.max(0, line.quantity + by);
   line.line_total = line.quantity * line.price;
   cartNow.items = cartNow.items.filter((i) => i.quantity);
@@ -289,6 +301,9 @@ function saveCart() {
 function showCart(cart) {
   if (unsaved.size) return; // the customer is still clicking, and saveCart shows the result
   cartNow = cart;
+  for (const [id, { to }] of byHand) { // ordered, emptied, or changed in the chat
+    if (cart.items.find((i) => i.dish_id === id)?.quantity !== to) byHand.delete(id);
+  }
   drawCart();
 }
 
@@ -445,7 +460,7 @@ function showOptions({ options, based_on: basedOn, first, total }, currentId, fi
       // Without asking, we only take out the dish that is being swapped.
       const replaceCart = dropOldCart || (items.length === 1 && Boolean(old));
       let cart = await json("/cart/items", "PUT", {
-        dish_id: dish.dish_id, quantity: old?.quantity ?? dish.quantity, replace_cart: replaceCart,
+        dish_id: dish.dish_id, quantity: old ? amountWithoutPresses(old) : dish.quantity, replace_cart: replaceCart,
       });
       if (currentId && currentId !== dish.dish_id && cart.items.some((i) => i.dish_id === currentId)) {
         cart = await json("/cart/items", "PUT", { dish_id: currentId, quantity: 0 });
@@ -613,6 +628,7 @@ function dishRow(dish, place, showPlace = true) {
       await saveCart();
       const inCart = (await json("/cart")).items.find((i) => i.dish_id === dish.dish_id);
       const quantity = (inCart?.quantity ?? 0) + 1;
+      if (inCart) changedByHand(dish.dish_id, inCart.quantity, quantity);
       showCart(await json("/cart/items", "PUT", { dish_id: dish.dish_id, quantity, replace_cart: replace }));
       replace = false;
       button.textContent = `${quantity} in cart, add 1 more`;
