@@ -147,3 +147,42 @@ def test_a_full_cart_says_how_much_fits(fifty):  # noqa: F811
 ])
 def test_what_an_amount_means(text, sent, have, count):
     assert choice.amount_they_mean(text, sent, have) == count
+
+
+# ---------- Above the customer's own limit ----------
+
+def by_hand(client, me, amount, chat):  # noqa: F811
+    client.put("/api/cart/items", json={"dish_id": DOSA["id"], "quantity": amount}, headers=me.user.headers)
+    return client.post(f"/api/orders/preview?chat_id={chat}", headers=me.user.headers).json()
+
+
+def test_the_limit_stops_the_ai_but_only_asks_the_customer(client, genie, me):  # noqa: F811
+    search = [("search_restaurants", {"query": "dosa", "max_total": 300})]
+    chat = genie(me.user, "masala dosa, 300 ke andar, you choose", search, add(), [("preview_order", {})], "Yeh raha.").events[0]["chat_id"]
+    genie(me.user, "make it 2", add(quantity=2), "Limit se zyada hai.")
+    assert me.user.error("preview_order") == "OVER_LIMIT"  # the AI can't go above it
+    shown = by_hand(client, me, 5, chat)
+    assert shown["total"] == 1360 and "first limit was ₹300" in shown["needs_second_yes"][0]
+    assert "pehli limit ₹300" in genie(me.user, "haan").text and orders(client, me.user) == []
+    genie(me.user, "haan")
+    assert [o["total"] for o in orders(client, me.user)] == [1360]
+
+
+def test_the_button_asks_twice_too(client, genie, me):  # noqa: F811
+    chat = genie(me.user, "show me dosa under 300", [("search_restaurants", {"query": "dosa"})], "Here.").events[0]["chat_id"]
+    shown = by_hand(client, me, 3, chat)
+    body = {"confirmation_id": shown["confirmation_id"], "second_yes": False}
+    assert client.post("/api/orders", json=body, headers=me.user.headers).json()["result"] == "needs_second_yes"
+    assert client.post("/api/orders", json=body | {"second_yes": True}, headers=me.user.headers).json()["result"] == "placed"
+
+
+def test_no_code_words_in_what_the_customer_reads(genie, me):  # noqa: F811
+    genie(me.user, "show me dosa under 200", [("search_restaurants", {"query": "dosa"})], "Here.")
+    me.user("add_to_cart", dish_id=DOSA["id"])
+    text = genie(me.user, "confirm my order").text
+    assert "limit" in text and not any(word in text for word in ("max_total", "quantity 0", "_"))
+
+
+@pytest.mark.parametrize(("city", "cuisine", "says"), [("Mumbai", "Desserts", "Nobody in Mumbai sells it"), ("Chennai", "North Indian", "only closed now")])
+def test_not_sold_here_or_only_closed(new_user, city, cuisine, says):
+    assert says in new_user(city=city)("search_restaurants", cuisine=cuisine)["note"]

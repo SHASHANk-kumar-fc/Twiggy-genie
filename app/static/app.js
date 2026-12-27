@@ -392,13 +392,27 @@ async function renewPreview() {
   try {
     const preview = await json(`/orders/preview?chat_id=${chatId}&renewed=true`, "POST");
     if (livePreview === card) showPreview(preview, card);
-  } catch (e) { // such as a total above the limit
-    if (livePreview === card) {
-      livePreview = null;
-      card.remove();
-    }
-    bubble("genie", e.message);
+  } catch (e) {
+    if (livePreview === card) showCannotOrder(e.message, card);
   }
+}
+
+// The card stays, and says what is in the way. It gets its button back as soon as that is solved.
+function showCannotOrder(why, oldCard) {
+  putPreview(el("div", { className: "card preview" },
+    el("h2", { textContent: cartNow.restaurant_name }),
+    lines(cartNow.items, (item) => el("strong", { textContent: rupees(item.price * item.quantity) }), false),
+    total(cartNow.total),
+    el("p", { className: "error", textContent: why })), cartNow.items, oldCard);
+}
+
+function putPreview(card, items, oldCard) {
+  if (oldCard) livePreview = null; // it is replaced in the same place
+  else stopOldPreviews();
+  if (oldCard?.isConnected) oldCard.replaceWith(card);
+  else add(card);
+  livePreview = card;
+  card.dataset.cart = cartText(items);
 }
 
 // Dishes from a search. The first pick goes into the cart, a later one replaces it.
@@ -466,13 +480,12 @@ async function reviewOrder() {
     chatId = preview.chat_id;
     showPreview(preview);
   } catch (e) {
-    bubble("genie", e.message);
+    if (cartNow?.items.length) showCannotOrder(e.message);
+    else bubble("genie", e.message);
   }
 }
 
 function showPreview(preview, oldCard) {
-  if (oldCard) livePreview = null; // it is replaced below, in the same place
-  else stopOldPreviews();
   const confirm = el("button", { type: "button", className: "main", textContent: `Place order for ${rupees(preview.total)}` });
   let secondYes = false;
   confirm.onclick = async () => {
@@ -507,16 +520,13 @@ function showPreview(preview, oldCard) {
     preview.avoiding.length
       ? el("p", { className: "soft", textContent: `Avoiding: ${preview.avoiding.join(", ").replaceAll("_", " ")}.` })
       : null,
-    ...preview.warnings.map((text) => el("p", { className: "error", textContent: text })),
+    ...[...preview.warnings, ...preview.needs_second_yes].map((text) => el("p", { className: "error", textContent: text })),
     preview.cannot_check.length
       ? el("p", { className: "error", textContent: `We can't check these allergies: ${preview.cannot_check.join(", ")}. Ask the restaurant.` })
       : null,
     el("p", { className: "soft", textContent: preview.cancel_policy }),
     el("div", { className: "row" }, confirm));
-  if (oldCard?.isConnected) oldCard.replaceWith(card);
-  else add(card);
-  livePreview = card;
-  card.dataset.cart = cartText(preview.items);
+  putPreview(card, preview.items, oldCard);
 }
 
 const STATUS = {
@@ -770,12 +780,23 @@ function bubble(who, text) {
   return node;
 }
 
+const sweetsIn = {};
+async function sellsSweets() {
+  const { city } = me;
+  sweetsIn[city] ??= json("/restaurants?query=dessert&max_price=200&limit=1").then((r) => r.dishes_found > 0, () => false);
+  return sweetsIn[city];
+}
+
 function welcome() {
   $("#messages").replaceChildren();
   bubble("genie", "Hi! Tell me what you feel like eating. You can write in Hinglish too.");
-  const ideas = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha khana hai, 200 ke andar", "What was my last order?"];
-  add(el("div", { className: "examples" }, ...ideas.map((text) =>
-    el("button", { type: "button", className: "quiet", textContent: text, onclick: () => send(text) }))));
+  const examples = add(el("div", { className: "examples" }));
+  // Half of the cities sell no dessert, and an example should work.
+  sellsSweets().then((sweets) => {
+    const ideas = ["Something spicy under ₹300 in 30 minutes", sweets ? "Kuch meetha khana hai, 200 ke andar" : "Kuch halka khana hai, 200 ke andar", "What was my last order?"];
+    examples.replaceChildren(...ideas.map((text) =>
+      el("button", { type: "button", className: "quiet", textContent: text, onclick: () => send(text) })));
+  });
 }
 
 let busy = false;
@@ -843,8 +864,8 @@ async function send(text) {
   $("#chat-form .main").disabled = false;
   if (token) {
     await refreshCart().catch(() => {});
-    // The AI may have changed the cart without showing a new preview. Then the old one is out of date.
-    if (livePreview && livePreview.dataset.cart !== cartText(cartNow.items)) stopOldPreviews();
+    // The AI may have changed the cart without showing a new preview.
+    if (livePreview && livePreview.dataset.cart !== cartText(cartNow.items)) await renewPreview();
     $("#chat-input").focus();
   }
 }

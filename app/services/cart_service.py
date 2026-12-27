@@ -154,6 +154,14 @@ def set_item(
     return cart_out(cart, user)
 
 
+def over_the_limit_by_hand(cart: Cart, user: User) -> None:
+    """The limit is there to stop the AI. If the customers press + or pick a dish themselves, it only asks:
+    going above it then needs a second yes."""
+    if cart.max_total and cart_out(cart, user).total > cart.max_total:
+        cart.raised_from = min(cart.raised_from or cart.max_total, cart.max_total)
+        cart.max_total = None
+
+
 def set_chat_foods(cart: Cart, foods: set[str]) -> None:
     """What this chat avoids: other people's allergies and "no eggs today". Nothing comes from another
     chat, even with food in the cart: we can't know if the same people are eating."""

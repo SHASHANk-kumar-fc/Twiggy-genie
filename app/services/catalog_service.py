@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 
 from sqlalchemy import select
@@ -89,7 +89,8 @@ def search(
         dishes_here=(
             _dishes_here(db, user, limits, typed_wishes) if asked.unknown or not best.dishes else []
         ),
-        note=_note(db, user, limits, asked, found, bool(best.dishes)),
+        note=_note(db, user, limits, asked, found, bool(best.dishes), closed_only=lambda: bool(food_search.find(
+            db, user.city, query, cuisine, restaurant_name, food_type, dish_names, closed_too=True)[0])),
     )
 
 
@@ -110,18 +111,20 @@ UNKNOWN_WORDS = (
 
 
 def _note(
-    db: Session, user: User, limits: Limits, asked: Asked, found: list[Dish], any_left: bool
+    db: Session, user: User, limits: Limits, asked: Asked, found: list[Dish], any_left: bool, closed_only: Callable[[], bool],
 ) -> str:
     """Tells the AI what went wrong, so it can fix the search or answer the user."""
     notes = []
     if asked.unknown:
         notes.append(UNKNOWN_WORDS.format(", ".join(sorted(asked.unknown))))
     if not any_left and not asked.understood_nothing:
-        notes.append(_why_nothing(db, user, limits, asked, found))
+        notes.append(_why_nothing(db, user, limits, asked, found, closed_only))
     return " ".join(notes)
 
 
-def _why_nothing(db: Session, user: User, limits: Limits, asked: Asked, found: list[Dish]) -> str:
+def _why_nothing(
+    db: Session, user: User, limits: Limits, asked: Asked, found: list[Dish], closed_only: Callable[[], bool],
+) -> str:
     if asked.place and not asked.place_is_open:
         return (
             f"No open restaurant in {user.city} is called '{asked.place}'. Tell the user, and offer "
@@ -133,6 +136,7 @@ def _why_nothing(db: Session, user: User, limits: Limits, asked: Asked, found: l
         where = asked.place or f"No open restaurant in {user.city}"
         return (
             f"{where} {'does not have' if asked.place else 'has'} this: {food}. "
+            f"{'It is only closed now' if closed_only() else f'Nobody in {user.city} sells it, so do not say that it is only missing now'}. "
             f"Tell the user, and offer something else. Open here: {', '.join(open_here)}."
         )
     # Everything except the diet and allergies is dropped, to see how close we can get.

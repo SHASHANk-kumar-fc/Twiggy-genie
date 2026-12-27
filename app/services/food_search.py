@@ -243,7 +243,7 @@ def is_kind(dish: Dish, kind: str) -> bool:
 
 def find(
     db: Session, city: str, query: str = "", cuisine: str = "",
-    restaurant_name: str = "", food_type: str = "", dish_names: Iterable[str] = (),
+    restaurant_name: str = "", food_type: str = "", dish_names: Iterable[str] = (), closed_too: bool = False,
 ) -> tuple[list[Dish], Asked]:
     """Dishes from open restaurants in the city. Nothing filled in means all of them."""
     known = known_words(db)
@@ -263,7 +263,7 @@ def find(
         return [], asked
 
     dishes = db.scalars(
-        select(Dish).join(Dish.restaurant).where(Restaurant.city == city, Restaurant.is_open)
+        select(Dish).join(Dish.restaurant).where(Restaurant.city == city, closed_too or Restaurant.is_open)
     ).all()
     if asked.place:
         name = set(asked.place.lower().split())

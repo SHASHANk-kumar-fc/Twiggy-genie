@@ -57,13 +57,13 @@ def _check_cart(cart: Cart, user: User) -> None:
             raise TwiggyError(
                 "DISH_BLOCKED",
                 f"{item.name} {' and '.join(item.blocked_because)}. "
-                "Remove it from the cart (quantity 0) and choose another dish.",
+                "Remove it from the cart and choose another dish.",
             )
     if view.max_total and view.total > view.max_total:
         raise TwiggyError(
             "OVER_LIMIT",
             f"The total is ₹{view.total}, above the ₹{view.max_total} limit given in this chat. "
-            "Change the cart, or say a new limit in the chat (max_total).",
+            "Take something out, or say a new limit in the chat.",
         )
 
 

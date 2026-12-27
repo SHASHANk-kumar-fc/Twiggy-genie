@@ -82,7 +82,9 @@ def preview(db: Db, user: Me, chat_id: ShortText = "", renewed: bool = False) ->
     """`renewed`: the customer pressed + or - below a preview. A "yes" in the chat then still answers whatever
     Genie asked last, which may be something else."""
     genie.block_for_chat(db, user, chat_id)
-    shown = order_service.preview(db, user, cart_service.lock_cart(db, user))
+    cart = cart_service.lock_cart(db, user)
+    cart_service.over_the_limit_by_hand(cart, user)
+    shown = order_service.preview(db, user, cart)
     if chat_id == "new":  # ordered from the menu, before the first message
         chat = Chat(user_id=user.id, title="Order from the menu")
         db.add(chat)
