@@ -331,7 +331,7 @@ def rating_said(text: str) -> dict[str, float]:
 
 
 def says_all(text: str) -> bool:
-    text = re.sub(r"\b(?:for (?:us |them )?all|all of us|at all|after all|that's all|all (?:day|night|good|right|set))\b", " ", text.lower().replace("’", "'"))
+    text = re.sub(r"\b(?:for (?:us |them )?all|all of us|at all|after all|that's all|all (?:day|night|good|right|set)|allergic to (?:everything|all|every\w*)(?: on)?)\b", " ", text.lower().replace("’", "'"))
     return bool(SAYS_ALL.search(text)) and wants_a_list(text)
 
 

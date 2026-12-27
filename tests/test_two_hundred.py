@@ -6,7 +6,7 @@ from app.agent import diet, which
 from app.agent.arguments import allergies, minutes, order_limit
 from app.agent.choice import amounts_in, spice_said
 from app.services import rules
-from tests.data import DISHES
+from tests.data import DISHES, RESTAURANTS
 from tests.test_full_list import options_in
 from tests.test_genie import genie  # noqa: F401
 
@@ -114,3 +114,19 @@ def test_the_list_has_only_that_level(genie, new_user, text, args, fits):  # noq
 def test_the_ai_is_told_that_we_cannot_schedule(genie, new_user, text, later):  # noqa: F811
     genie(new_user(city="Pune"), text, "OK, what would you like?")
     assert ("can't schedule" in genie.requests[0].messages[-1]["content"]) == later
+
+
+def test_the_question_which_one_keeps_the_total_too(genie, new_user):  # noqa: F811
+    dish = next(d for d in DISHES if d["name"].startswith("Mutton Biryani") and d["price"] > 184 and RESTAURANTS[d["restaurant_id"]]["city"] == "Mumbai" and RESTAURANTS[d["restaurant_id"]]["is_open"])
+    script = [("search_restaurants", {"query": "mutton biryani"})], [("add_to_cart", {"dish_id": dish["id"], "quantity": 2})]
+    turn = genie(new_user(city="Mumbai"), "Two mutton biryanis, ₹368 total", *script)
+    assert options_in(turn) and all(o["price"] == 184 and o["quantity"] == 2 for o in options_in(turn))
+    turn = genie(new_user(city="Mumbai"), "Two mutton biryanis, ₹367 total", *script)
+    assert "at least ₹368" in turn.text and "options" not in turn.types
+
+
+def test_allergic_to_the_whole_list(genie, new_user):  # noqa: F811
+    user = new_user(city="Chennai")
+    turn = genie(user, "Allergic to everything on the allergen list, get me lunch", [("search_restaurants", {"not_wanted": ["everything on the allergen list"]})], "Here!")
+    assert set(user("view_cart")["extra_allergens"]) == rules.TRACKED and "Do you want to see all" not in turn.text
+    assert all(not DISH[o["dish_id"]]["allergens"] for o in options_in(turn))

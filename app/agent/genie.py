@@ -824,11 +824,22 @@ class Turn:
         async for other in self.show_preview(self.phrase("added", dish=dish[1], place=dish[2])):
             yield other
 
+    def within(self, options: list[dict], many: int, limit: int) -> tuple[list[dict], str]:
+        """The limit is for all of them together. What is left, and what to say if that is nothing."""
+        least = min(o["price"] for o in options) * many
+        too_dear = self.phrase("too dear together", many=many, least=least, limit=limit)
+        return [o for o in options if o["price"] * many <= limit], too_dear
+
     async def ask_which_dish(self, fits: list[list], many: int) -> AsyncIterator[dict]:
         options = [o | {"quantity": many} for o in await self.from_list(fits)]
         if not options:
             yield self.say(self.phrase("no more"))
             return
+        if many > 1 and (limit := self.about.get("limit")):
+            options, too_dear = self.within(options, many, limit)
+            if not options:
+                yield self.say(too_dear)
+                return
         places = len({o["restaurant_name"] for o in options})
         self.based_on = []
         yield self.say(self.phrase(
@@ -1561,13 +1572,12 @@ class Turn:
             # "Two desserts under 250 for both": two of a 200 one don't fit.
             limit, together = arguments.order_limit(self.user_text), 0 if choice.how_many_to_show(self.user_text) else self.amount_said()
             if options and limit and 1 < together <= cart_service.MAX_IN_CART:
-                least = min(o["price"] for o in options) * together
-                if least > limit:
-                    yield self.say(f"\n\n{self.phrase('too dear together', many=together, least=least, limit=limit)}")
+                options, too_dear = self.within(options, together, limit)
+                if not options:
+                    yield self.say(f"\n\n{too_dear}")
                     if line:
                         yield self.say(f"\n\n{line}")
                     return
-                options = [o for o in options if o["price"] * together <= limit]
             if not options and told_to_search and not used_tools and self.list:
                 async for event in self.show_again(choice.how_many_to_show(self.user_text)):
                     yield event
