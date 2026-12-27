@@ -1,6 +1,7 @@
 """The best five come first. "Show more" brings everything else that fits, and typing is enough to pick one."""
 
 import json
+from collections import Counter
 
 import pytest
 
@@ -211,3 +212,38 @@ def test_a_typed_name_never_gets_past_an_allergy(genie, new_user):  # noqa: F811
     genie(user, "I'm allergic to dairy", "OK.")
     genie(user, f"{dish['name']} from {dish['restaurant_name']}", "That one has dairy.")
     assert user("view_cart")["items"] == []
+
+
+# ---------- "North indian menu give me 25 dishes" with food from Tadka Cafe 73 in the cart: all 25 were from there ----------
+
+TADKA = next(r for r in RESTAURANTS.values() if r["name"] == "Tadka Cafe 73")
+NORTH = [("search_restaurants", {"cuisine": "North Indian"})]
+MENU = [("get_menu", {"restaurant_id": TADKA["id"]})]
+
+
+def places(turn):
+    return Counter(o["restaurant_name"] for o in options_in(turn))
+
+
+@pytest.mark.parametrize("calls", [
+    [NORTH, MENU], [MENU, NORTH], [NORTH], [[("search_restaurants", {"cuisine": "North Indian", "restaurant_name": "Tadka Cafe 73"})]],
+])
+def test_a_kind_of_food_is_from_every_restaurant(genie, new_user, calls):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    user("add_to_cart", dish_id=next(d["id"] for d in DISHES if d["restaurant_id"] == TADKA["id"] and not d["allergens"]))
+    turn = genie(user, "north indian menu give me 25 dishes", *calls, "Here you go!")
+    assert len(places(turn)) == 5 and set(places(turn).values()) == {5}
+
+
+@pytest.mark.parametrize("text", ["show me the menu of Tadka Cafe 73", "north indian dishes from tadka cafe", "tadka caffe menu, 25 dishes", "show me their north indian menu", "what else do they have", "north indian from the same place"])
+def test_one_restaurant_if_they_ask_for_it(genie, new_user, text):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), text, MENU, "Here you go!")
+    assert set(places(turn)) == {"Tadka Cafe 73"}
+    stars = [o["rating"] for o in options_in(turn)]
+    assert stars[0] == max(stars) >= 4.5
+
+
+def test_the_cheapest_are_not_pushed_down_by_taking_turns(genie, new_user):  # noqa: F811
+    turn = genie(new_user(city="Bengaluru"), "cheapest north indian, show 25 dishes", [("search_restaurants", {"cuisine": "North Indian", "sort_by": "price"})], "Here!")
+    prices = [o["price"] for o in options_in(turn)][10:]
+    assert prices == sorted(prices)

@@ -26,7 +26,7 @@ from app.agent.llm import Reply, Usage
 from app.agent.tools import ONLY_CODE_MAY_CALL, call_tool, search_all, tools_for_llm
 from app.core.db import transaction
 from app.core.errors import TwiggyError
-from app.models import Cart, Chat, Dish, User, now
+from app.models import Cart, Chat, Dish, Restaurant, User, now
 from app.services import cart_service, catalog_service, food_search, order_service, rules
 
 log = logging.getLogger("genie")
@@ -56,6 +56,10 @@ USER_MUST_CHOOSE = {
     "error": "USER_MUST_CHOOSE",
     "message": "Nothing was added, because the user has not picked a dish. The app is showing "
     "them the matches. Write one friendly sentence that asks them to pick, and stop.",
+}
+NOT_ONE_PLACE = {
+    "error": "NOT_ONE_RESTAURANT",
+    "message": "The user didn't ask for one restaurant. Call search_restaurants with the cuisine or dish, without restaurant_name.",
 }
 NOT_WHAT_THEY_ASKED = {
     "error": "USER_MUST_CHOOSE",
@@ -309,7 +313,13 @@ def _dishes(user_id: str, ids: list[str]) -> list[dict]:
         return options
 
 
-def dish_options(found: list[dict], preview: dict | None, max_total: int | None) -> list[dict]:
+def _place_name(restaurant_id: str) -> str:
+    with transaction() as db:
+        place = db.get(Restaurant, restaurant_id.strip().upper())
+        return place.name if place else ""
+
+
+def dish_options(found: list[dict], preview: dict | None, max_total: int | None, turns: bool = True) -> list[dict]:
     """The matches from a search, best and most varied first, without the dish in the preview."""
     if preview and len(preview["items"]) != 1:
         return []
@@ -325,12 +335,13 @@ def dish_options(found: list[dict], preview: dict | None, max_total: int | None)
         too_much = max_total and dish["price"] * chosen["quantity"] > max_total
         if dish["dish_id"] == chosen["dish_id"] or not dish["allowed"] or too_much:
             continue
-        # New places and dishes first, then more of the same, at most 2 from one restaurant.
+        # New places and dishes first, then the restaurants take turns: with a long list, the best rated one
+        # had 10 of 25. If the customer wants the cheapest or fastest, that order counts after the first 2.
         # Whatever is left, and everything above the usual budget, goes to the end.
         name = choice.base_name(dish["name"])
         repeats = (
             0 if not from_place[place["name"]] and name not in dishes_seen
-            else 1 if from_place[place["name"]] < 2 else 2
+            else max(1, from_place[place["name"]]) if turns or from_place[place["name"]] < 2 else 2
         )
         from_place[place["name"]] += 1
         dishes_seen.add(name)
@@ -457,6 +468,7 @@ class Turn:
         }
         self.picked = choice.by_number(self.user_text, self.list[: self.on_screen])
         self.everything: list[dict] = []
+        self.turns = True  # restaurants take turns in the list, unless it is sorted by price or time
         self.must_choose = False
         self.to_cancel: dict | None = None
         self.based_on: list[str] = []
@@ -1065,7 +1077,7 @@ class Turn:
                 return truth.made_up(sentence, known, dish_names) or truth.false_claim(sentence, results)
 
             on_cards = set() if preview or self.cart_changed and not self.must_choose else {
-                o["name"].lower() for o in dish_options(self.found or [], None, None)
+                o["name"].lower() for o in dish_options(self.found or [], None, None, self.turns)
             }
 
             async for piece in llm.stream(
@@ -1162,6 +1174,8 @@ class Turn:
                     for field in ("people", "not_wanted", "extra_allergens"):
                         args.pop(field, None)  # already noted, and blocked
                     args = arguments.correct(name, args, self.typed, **self.about)
+                    if name == "search_restaurants" and choice.asks_every_place(self.user_text, str(args.get("restaurant_name") or "")):
+                        args.pop("restaurant_name", None)
                     self.keep_diet(args)
                     if name in ONLY_CODE_MAY_CALL:
                         worked, result = False, NOT_FOR_AI
@@ -1175,6 +1189,10 @@ class Turn:
                     elif name == "add_to_cart" and not self.may_add(args):
                         self.must_choose = self.found is not None
                         worked, result = False, USER_MUST_CHOOSE if self.found else SEARCH_FIRST
+                    elif name == "get_menu" and not self.found and choice.asks_every_place(
+                        self.user_text, await run_in_threadpool(_place_name, str(args.get("restaurant_id", ""))), menu=True
+                    ):
+                        worked, result = False, NOT_ONE_PLACE
                     elif name == "preview_order" and self.must_choose:
                         worked, result = False, USER_MUST_CHOOSE
                     else:
@@ -1199,8 +1217,13 @@ class Turn:
                     # A search for restaurants is answered with restaurants, not dish cards.
                     by_place = args.get("sort_by") == "restaurant_rating"
                     self.found = [] if by_place else self.everything
-                elif worked and name == "get_menu":
-                    self.found = [result["restaurant"] | {"dishes": result["dishes"]}]
+                    self.turns = args.get("sort_by", "best") == "best"
+                elif worked and name == "get_menu" and not (
+                    self.found and choice.asks_every_place(self.user_text, result["restaurant"]["name"], menu=True)
+                ):
+                    # A menu has its own order, so the best rated dishes come first here.
+                    best = sorted(result["dishes"], key=lambda d: (-d["rating"], d["price"]))
+                    self.found = [result["restaurant"] | {"dishes": [d | {"rank": n} for n, d in enumerate(best, 1)]}]
                 if name == "preview_order":
                     preview = result if worked else None
                 elif name == "add_to_cart":
@@ -1223,7 +1246,7 @@ class Turn:
         line = await self.settle()
         if preview:
             yield self.show(preview)
-            options = dish_options(self.found or [], preview, self.max_total)
+            options = dish_options(self.found or [], preview, self.max_total, self.turns)
             if options:
                 yield self.best_of(options, RECOMMENDED - 1)
             yield self.say("\n\n" + f"{line}\n\n{self.before_the_yes(preview)}".strip())
@@ -1232,7 +1255,7 @@ class Turn:
             line = ""
         elif self.messages[-1]["role"] == "assistant" and (self.must_choose or not self.cart_changed):
             replaces = choice.dish_to_replace(self.user_text, self.cart)
-            options = dish_options(self.found or [], None, None)
+            options = dish_options(self.found or [], None, None, self.turns)
             options = [o for o in options if o["dish_id"] != replaces]
             if not options:
                 if line:

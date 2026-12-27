@@ -2,6 +2,7 @@
 
 The prompt also tells the AI to wait, but a prompt is only advice. This is the rule."""
 
+import difflib
 import re
 
 # The user hands the choice to Genie, or asks for something they had before.
@@ -268,6 +269,25 @@ def how_many_to_show(text: str) -> int | None:
     word = next(g for g in found.groups() if g).lower()
     many = int(word) if word.isdigit() else (WORTH | COUNT)[word]
     return many if many > 1 else None
+
+
+# "North indian menu, give me 25 dishes" is about every restaurant. "Their menu", "from the same place" and
+# "add a raita too" are about one, and so is a message with its name.
+KIND_OF_FOOD = re.compile(r"\b(?:(?:north|south)[ -]?indian|chinese|biryani|sea ?food|street ?food|chaat|healthy|desserts?|sweets?|mughlai|punjabi)\b", re.IGNORECASE)
+WANTS_A_LIST = re.compile(r"\b(?:show|list|give me|suggest|recommend|options?|dikhao|dikha do|batao)\b", re.IGNORECASE)
+ABOUT_ONE_PLACE = re.compile(
+    r"\b(?:here|there|their|theirs|they|them|its|same|this|that|these|those|cart|add|also|too|along|with|extra|another|more|else|bhi|aur|saath|wahan|yahan|vahan|unka|unke|isi|usi|iska|uska|wahi)\b"
+    r"|[\u0900-\u0dff]", re.IGNORECASE)
+
+
+def asks_every_place(text: str, place: str, menu: bool = False) -> bool:
+    """Did the AI narrow it to `place` by itself? It liked to choose the restaurant in the cart."""
+    wants = KIND_OF_FOOD.search(text) or how_many_to_show(text) or not menu and WANTS_A_LIST.search(text)
+    if not wants or ABOUT_ONE_PLACE.search(text):
+        return False
+    said = re.findall(r"[a-z]{3,}|\d+", KIND_OF_FOOD.sub(" ", text.lower()))
+    names = re.findall(r"[a-z]{3,}", place.lower())
+    return not any(difflib.get_close_matches(word, names, 1, 0.75) for word in said)
 
 
 def only_wants_to_know(text: str) -> bool:
