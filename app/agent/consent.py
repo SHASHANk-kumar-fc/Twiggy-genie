@@ -127,6 +127,22 @@ def place_to_cancel(text: str, places: set[str]) -> str | None:
     return left[0] if len(left) == 1 else None
 
 
+ALL_OF_THEM = {"all", "both", "every", "orders", "sab", "sabhi", "saare", "sare", "saari", "dono", "सब", "सभी", "सारे", "दोनों"}
+
+
+def asks_to_cancel_all(text: str) -> bool:
+    """"Cancel all", "cancel both orders", "sab cancel karo", and nothing else."""
+    words = _words(_hindi_cancel(text))
+    return "cancel" in words and bool(ALL_OF_THEM & set(words)) and "?" not in text and all(
+        w in CANCEL_WORDS | ALL_OF_THEM | {"of", "them", "these", "kar", "ke"} for w in words)
+
+
+def only_ok(text: str) -> bool:
+    """"OK" to "cancel it?" may be a yes, or just "I see". It costs the full price, so we ask once more."""
+    words = _words(text)
+    return bool(words) and set(words) <= WEAK | {"hai", "ji"} and "?" not in text
+
+
 def only_polite(text: str) -> bool:
     """"Ok thanks", "great": no wish of its own, so it changes nothing."""
     words = _words(text)

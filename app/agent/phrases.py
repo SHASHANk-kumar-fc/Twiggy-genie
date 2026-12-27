@@ -227,6 +227,16 @@ SAY = {
         "Bas itne hi hain. Kya badalna hai bataiye, main phir se dhoondhta hoon.",
         "बस इतने ही हैं। क्या बदलना है बताइए, मैं फिर से ढूँढता हूँ।",
     ),
+    "cancel all?": (
+        "Cancel these {count} orders?\n{lines}\n\nThere is no refund: you still pay the full ₹{total}. Say **yes** to cancel all of them.",
+        "Yeh {count} orders cancel karein?\n{lines}\n\nRefund nahi milega: poore ₹{total} dene honge. Sab cancel karne ke liye **haan** boliye.",
+        "ये {count} ऑर्डर कैंसल करें?\n{lines}\n\nरिफ़ंड नहीं मिलेगा: पूरे ₹{total} देने होंगे। सब कैंसल करने के लिए **हाँ** लिखिए।",
+    ),
+    "clear yes": (
+        "Cancelling can't be undone, so I need a clear yes.",
+        "Cancel hone ke baad wapas nahi hoga, isliye saaf haan chahiye.",
+        "कैंसल होने के बाद वापस नहीं होगा, इसलिए साफ़ हाँ चाहिए।",
+    ),
     "too late": (
         "Your order from {restaurant} ({food}) {status}, so it can't be cancelled any more.",
         "{restaurant} ka order ({food}) ab cancel nahi ho sakta: {status}.",

@@ -11,7 +11,7 @@ from tests.test_break_genie import orders
 from tests.test_genie import genie, order_one  # noqa: F401
 
 
-@pytest.mark.parametrize("text", ["confirm my order", "ok thanks", "ok", "confirm", "yes, place the order"])
+@pytest.mark.parametrize("text", ["confirm my order", "ok thanks", "yes, place the order"])
 def test_an_unclear_answer_keeps_the_order(genie, new_user, text):  # noqa: F811
     user = new_user()
     order_one(genie, user)

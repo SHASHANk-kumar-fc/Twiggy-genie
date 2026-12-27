@@ -11,6 +11,10 @@ HINGLISH = {
 }
 
 
+# Two words are enough if one of them is such an English one: "order biryani", "cancel all", "show more".
+ENGLISH = {"order", "show", "cancel", "all", "want", "add", "remove", "give", "find", "get", "need", "swap", "change", "more", "what", "where", "which", "how"}
+
+
 def of(messages: list[str]) -> str:
     """The newest message decides. One like "ok" or "2" says nothing, so then look further back."""
     for text in reversed(messages):
@@ -19,6 +23,6 @@ def of(messages: list[str]) -> str:
         found = re.findall(r"[a-z]+", text.lower())
         if HINGLISH & set(found):
             return "Hinglish"
-        if len(found) >= 3:
+        if len(found) >= 3 or len(found) == 2 and ENGLISH & set(found):
             return "English"
     return "English"

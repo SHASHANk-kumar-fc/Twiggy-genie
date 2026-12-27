@@ -14,12 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.agent import arguments, choice, diet, forget, language, llm, others, people, phrases, prompt, truth, unsure, which, who
 from app.agent.consent import (
+    asks_to_cancel_all,
     asks_to_cancel_order,
     is_clear_yes,
     is_explicit,
     is_sure_yes,
     is_yes_to_cancel,
     may_confirm_later,
+    only_ok,
     only_polite,
     place_to_cancel,
     refuses,
@@ -280,6 +282,12 @@ def _only_order_to_cancel(user_id: str) -> str | None:
         return ids[0] if len(ids) == 1 else None
 
 
+def _orders_on_the_way(user_id: str) -> list[dict]:
+    with transaction() as db:
+        orders = order_service.recent_orders(db, db.get(User, user_id))
+        return [order_service.order_out(o).model_dump() for o in orders if order_service.is_active(o)]
+
+
 def _order_named(user_id: str, text: str, cart_place: str | None) -> str | None:
     """The order that "cancel my order from Sweet Co" means. None if it isn't clear, or may be about the cart."""
     with transaction() as db:
@@ -418,6 +426,12 @@ async def chat(
         # question, so a yes to "cancel it?" can never place another order.
         if cancelling and awaiting_yes and is_yes_to_cancel(text):
             steps = turn.cancel(cancelling)
+        elif not cart and (cancelling or not awaiting_yes) and asks_to_cancel_all(text) and (
+            on_the_way := await run_in_threadpool(_orders_on_the_way, user_id)
+        ):
+            steps = turn.start_cancelling_all(on_the_way)
+        elif cancelling and awaiting_yes and only_ok(text):
+            steps = turn.ask_for_a_clear_yes(cancelling)
         elif cancelling and awaiting_yes and only_polite(text):
             steps = turn.keep_order()
         elif gone := turn.may_forget():
@@ -768,8 +782,45 @@ class Turn:
             "cancel?", restaurant=order["restaurant_name"], food=food, total=order["total"]
         ))
 
-    async def cancel(self, order_id: str) -> AsyncIterator[dict]:
-        """The user said a clear yes to our question about cancelling this order."""
+    async def start_cancelling_all(self, on_the_way: list[dict], first: str = "") -> AsyncIterator[dict]:
+        """One question for all of them, and it names those that it is too late for."""
+        def food(order: dict) -> str:
+            return ", ".join(f"{i['quantity']} x {i['name']}" for i in order["items"])
+
+        can = [o for o in on_the_way if o["can_cancel"]]
+        lines = [first, *(
+            self.phrase("too late", restaurant=o["restaurant_name"], food=food(o), status=self.phrase(o["status"]))
+            for o in on_the_way if not o["can_cancel"]
+        )]
+        if len(can) == 1:
+            self.to_cancel = can[0]
+        elif can:
+            self.awaiting_yes, self.shown = True, {"cancel": [o["order_id"] for o in can]}
+            lines.append(self.phrase(
+                "cancel all?", count=len(can), total=sum(o["total"] for o in can),
+                lines="\n".join(f"• {o['restaurant_name']} ({food(o)}), ₹{o['total']}" for o in can),
+            ))
+        if text := "\n\n".join(line for line in lines if line):
+            yield self.say(text)
+        if self.to_cancel:
+            yield self.cancel_question()
+
+    async def ask_for_a_clear_yes(self, asked: str | list[str]) -> AsyncIterator[dict]:
+        """They said "ok". The same question again, instead of "I kept your order"."""
+        ids = [asked] if isinstance(asked, str) else asked
+        orders = [o for o in await run_in_threadpool(_orders_on_the_way, self.user_id) if o["order_id"] in ids]
+        async for event in self.start_cancelling_all(orders, self.phrase("clear yes")) if orders else self.keep_order():
+            yield event
+
+    async def cancel(self, asked: str | list[str]) -> AsyncIterator[dict]:
+        """The user said a clear yes to our question about cancelling this order, or all of these."""
+        for n, order_id in enumerate([asked] if isinstance(asked, str) else asked):
+            if n:
+                yield self.say("\n\n")
+            async for event in self.cancel_one(order_id):
+                yield event
+
+    async def cancel_one(self, order_id: str) -> AsyncIterator[dict]:
         event, worked, result = await self.run_tool("cancel_order", {"order_id": order_id})
         yield event
         if worked:
