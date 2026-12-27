@@ -508,17 +508,21 @@ class Turn:
         amount to what the customer said, or returns why the call is refused."""
         dish_id, amount = str(args.get("dish_id", "")).strip().upper(), args.get("quantity", 1)
         have, text = self.others["in_cart"].get(dish_id, 0), self.user_text
-        if args.get("replace_cart") and self.others["in_cart"] and not choice.STARTS_NEW.search(text):
+        if args.get("replace_cart") and self.others["in_cart"] and not choice.may_replace_cart(text):
             del args["replace_cart"]  # then the tool tells it to ask first
         if not isinstance(amount, int):
             return None
         if amount == 0:
-            return None if not have or choice.REMOVES.search(text) else NOT_ASKED_TO_REMOVE
+            return None if not have or choice.may_take_out(text) else NOT_ASKED_TO_REMOVE
         if have:
-            if amount != have and not choice.CHANGES_AMOUNT.search(text):
-                args["quantity"] = have
-        elif amount > 1 and not choice.AN_AMOUNT.search(" ".join(self.typed[-3:])) and not people.someone_else_eats(text):
-            args["quantity"] = 1
+            args["quantity"] = choice.amount_they_mean(text, amount, have)
+        elif amount > 1:
+            said = choice.amounts_in(text)
+            recent = " ".join(self.typed[-3:])
+            if len(said) == 1 and 0 < said[0] <= cart_service.MAX_QUANTITY and not people.someone_else_eats(text):
+                args["quantity"] = said[0]
+            elif not said and not choice.AN_AMOUNT.search(recent) and not people.someone_else_eats(text):
+                args["quantity"] = 1
         return None
 
     def is_a_substitute(self, args: dict) -> bool:

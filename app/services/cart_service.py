@@ -139,9 +139,12 @@ def set_item(
         cart.replaced = None
         db.flush()
         line = None
-    if sum(i.quantity for i in cart.items if i is not line) + quantity > MAX_IN_CART:
+    others = sum(i.quantity for i in cart.items if i is not line)
+    if others + quantity > MAX_IN_CART:
         raise TwiggyError(
-            "CART_FULL", f"One order can hold at most {MAX_IN_CART} dishes. Lower the quantity.", 422
+            "CART_FULL",
+            f"One order can hold at most {MAX_IN_CART} dishes, so at most {max(0, MAX_IN_CART - others)} of this one fit. Tell the user, "
+            "and don't change the amount of any other dish to make room.", 422,
         )
     if line:
         line.quantity = quantity

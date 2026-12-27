@@ -2,7 +2,8 @@
 
 import pytest
 
-from tests.data import find
+from app.agent import choice
+from tests.data import DISHES, find
 from tests.test_break_genie import orders
 from tests.test_genie import genie  # noqa: F401
 from tests.test_who_is_who import me  # noqa: F401
@@ -98,3 +99,51 @@ def test_a_renewed_preview_does_not_catch_a_yes_to_something_else(client, genie,
     renew(client, me, chat)
     genie(me.user, "yes", "Here is some kheer.")
     assert orders(client, me.user) == []
+
+
+# ---------- The customer's own chat: 20 + 20, "add 10 more from another type", and the AI made 15 + 20 + 15 ----------
+
+BIRYANI = [d for d in DISHES if d["restaurant_id"] == find(city="Mumbai", name="Veg Dum Biryani")["restaurant_id"] and "Biryani" in d["name"]]
+
+
+@pytest.fixture
+def fifty(genie, new_user):  # noqa: F811
+    user = new_user(city="Mumbai", diet="veg")
+    ids = [d["id"] for d in BIRYANI if d["veg_type"] == "veg"][:3]
+    look = [("search_restaurants", {"query": "biryani"})]
+    genie(user, "show me veg biryani", look, "Here.")
+    genie(user, "order 20 from each type, you choose", look, *[[("add_to_cart", {"dish_id": i, "quantity": 20})] for i in ids[:2]], "Here.")
+    return user, ids, look
+
+
+def amounts(user):
+    return [i["quantity"] for i in sorted(user("view_cart")["items"], key=lambda i: i["dish_id"])]
+
+
+@pytest.mark.parametrize("text", ["no add 10 more quantities from another type of biryani", "add 10 more of another type, you choose", "no, I want 10 more from a different biryani, you choose"])
+@pytest.mark.parametrize("first", [0, 1])
+def test_ten_more_of_another_type_takes_nothing_from_the_others(genie, fifty, text, first):  # noqa: F811
+    user, ids, look = fifty
+    calls = [[("add_to_cart", {"dish_id": ids[0], "quantity": 15})], [("add_to_cart", {"dish_id": ids[2], "quantity": 15})]]
+    genie(user, f"{text}, you choose", look, *(calls if first else calls[::-1]), "Here.")
+    assert amounts(user) == [20, 20, 10]
+
+
+def test_a_question_changes_no_amount(genie, fifty):  # noqa: F811
+    user, ids, look = fifty
+    genie(user, "there are 5 types of birayni why did you order only 2?", [("add_to_cart", {"dish_id": ids[0], "quantity": 10})], "Because 50 is the limit.")
+    assert amounts(user) == [20, 20]
+
+
+def test_a_full_cart_says_how_much_fits(fifty):  # noqa: F811
+    user, ids, _ = fifty
+    assert user.error("add_to_cart", dish_id=ids[2], quantity=20) == "CART_FULL"
+
+
+@pytest.mark.parametrize(("text", "sent", "have", "count"), [
+    ("add 10 more", 30, 20, 30), ("make it 15", 15, 20, 15), ("5 more please", 25, 20, 25), ("add 5 more", 5, 20, 20), ("remove 5", 15, 20, 15), ("only 5", 5, 20, 5),
+    ("one more", 3, 2, 3), ("another one", 3, 2, 3), ("double it", 4, 2, 4), ("less please", 1, 2, 1), ("also a coke", 1, 2, 2), ("add raita", 5, 2, 2),
+    ("under 300 please", 1, 2, 2), ("add 3 more", 9, 2, 5), ("too many, 2 is enough", 2, 5, 2), ("एक और", 3, 2, 3),
+])
+def test_what_an_amount_means(text, sent, have, count):
+    assert choice.amount_they_mean(text, sent, have) == count

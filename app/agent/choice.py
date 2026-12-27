@@ -185,16 +185,66 @@ FOR_SO_MANY = re.compile(
 SAYS_HOW_MANY = re.compile(r"\b(?:one|single|just a|only a|ek)\b|(?<!₹)(?<!\d)\b[1-9]\d?\b(?! ?(?:st|nd|rd|th|min))", re.IGNORECASE)
 
 
+# "No, add 10 more from another type" takes nothing out, though it starts with a "no".
+NO_BUT_ADD = re.compile(r"^\W*(?:no|nope|nah|nahi)\b(?=[\s,.!]*(?:i (?:want|need|said|meant)|please|just|also|and|you|can|add|order|get|give|put|more|\d)\b)", re.IGNORECASE)
 REMOVES = re.compile(
-    r"\b(?:remove|delete|drop|take (?:it |that |this |the \w+ )?(?:out|off|away)|cancel|empty|clear|no|not|nope|without|instead|swap\w*|replac\w*|chang\w*|switch|only|just|rather|skip|forget|leave out"
-    r"|start over|something else|another|different|hata\w*|nikal\w*|nahi|nahin|mat|badal\w*)\b|n't\b|\bdont\b|हटा|निकाल|नहीं|मत|बदल", re.IGNORECASE)
+    r"\b(?:remove|delete|drop|take (?:it |that |this |the \w+ )?(?:out|off|away)|cancel|empty|clear|no|not|nope|without|instead|swap\w*|replac\w*|chang\w*|switch|only|rather|skip|forget|leave out"
+    r"|start over|hata\w*|nikal\w*|nahi|nahin|mat|badal\w*)\b|n't\b|\bdont\b|हटा|निकाल|नहीं|मत|बदल", re.IGNORECASE)
+LESS = re.compile(
+    r"\b(?:less|fewer|reduce|decrease|lower|cut|half|only|just|too many|too much|instead|swap\w*|replac\w*|remove|delete|drop|take (?:out|off|away)|kam|hata\w*|ghata\w*)\b|कम|घटा|हटा", re.IGNORECASE)
+MORE = re.compile(r"\b(?:more|another|extra|also|add|increase|aur|zyada|badha\w*)\b|और|ज़्यादा|बढ़ा", re.IGNORECASE)
 NUMBER = "|".join(COUNT) + (
     "|one|ek|chhe|che|saat|aath|nau|das|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|dozen|couple|pair|both|few")
 # Numbers in Hindi, and any script that we can't read. There the AI knows better than we do.
 OTHER_NUMBER = r"\d|एक|दो|तीन|चार|पाँच|पांच|छह|छः|छे|सात|आठ|नौ|दस|दर्जन|[\u0980-\u0dff]"
 CHANGES_AMOUNT = re.compile(rf"\b(?:{NUMBER}|more|another|extra|double|triple|less|fewer|increase|decrease|reduce|quantity|portions?|plates?|aur|ek aur|zyada|kam|same|again|usual)\b|और|कम|ज़्यादा|{OTHER_NUMBER}", re.IGNORECASE)
+OTHER_SCRIPT = re.compile(r"[\u0980-\u0dff]")  # numbers that we can't read
 AN_AMOUNT = re.compile(rf"\b(?:{NUMBER}|double|triple|same|again|usual|repeat|last (?:order|time)|everyone|us|we|people|guests|party|office)\b|{OTHER_NUMBER}", re.IGNORECASE)
-STARTS_NEW = re.compile(r"\b(?:replace|swap|instead|empty|clear|start over|new (?:order|cart)|only|yes|yeah|yep|ok|okay|sure|haan|remove|change|badal\w*|same|again|usual|repeat)\b|हाँ|हां|बदल", re.IGNORECASE)
+STARTS_NEW = re.compile(r"\b(?:replace|swap|instead|empty|clear|start over|new (?:order|cart)|only|remove|change|badal\w*|same|again|usual|repeat)\b|बदल", re.IGNORECASE)
+AGREES = re.compile(r"\W*(?:yes|yeah|yep|ok|okay|sure|haan|ha|ji|हाँ|हां)\b", re.IGNORECASE)
+NOT_AN_AMOUNT = re.compile(
+    r"(?:\b(?:under|below|within|above|over|budget|number|option|no\.)\s*(?:of\s*)?(?:₹|rs\.?)?\s*|₹\s*|\brs\.?\s*|#)\d[\d,]*|\d[\d,]*\s*(?:min\w*|hours?|hrs?|rupees|rs\b|bucks|%|st\b|nd\b|rd\b|th\b|km\b|types?\b|kinds?\b)",
+    re.IGNORECASE)
+WORTH = {"one": 1, "ek": 1, "eleven": 11, "twelve": 12, "dozen": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "couple": 2, "pair": 2,
+         "chhe": 6, "che": 6, "saat": 7, "aath": 8, "nau": 9, "das": 10, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10}
+
+
+def amounts_in(text: str) -> list[int]:
+    """The numbers that may be an amount of food: "10 more" -> 10. Not "under 300" or "30 minutes"."""
+    values = COUNT | WORTH
+    words = re.findall(r"\d+|[a-z]+|[\u0900-\u097f]+", NOT_AN_AMOUNT.sub(" ", text.lower()))
+    return [int(w) if w.isdigit() else values[w] for w in words if w.isdigit() or w in values]
+
+
+def only_wants_to_know(text: str) -> bool:
+    """"Why did you order only 2?" isn't a wish for 2."""
+    return bool(ASKS.search(text)) and not re.search(r"\b(?:can|could|will|would|please|pls|make it|instead)\b", text, re.IGNORECASE)
+
+
+def may_take_out(text: str) -> bool:
+    return not only_wants_to_know(text) and bool(REMOVES.search(NO_BUT_ADD.sub(" ", text)))
+
+
+def may_replace_cart(text: str) -> bool:
+    return bool(STARTS_NEW.search(text) or AGREES.match(text) and len(text.split()) <= 4)
+
+
+def amount_they_mean(text: str, wanted: int, have: int) -> int:
+    """`wanted` is the amount that the AI sends for a dish that is in the cart `have` times. "Add 10 more of
+    another type" once made it move 5 plates from one dish to the other."""
+    said = amounts_in(text)
+    if only_wants_to_know(text):
+        return have
+    if wanted < have:
+        return wanted if wanted in said and not MORE.search(text) or LESS.search(NO_BUT_ADD.sub(" ", text)) else have
+    if wanted == have or OTHER_SCRIPT.search(text):
+        return wanted
+    if said:
+        fits = {n for n in said} | {have + n for n in said} | {have * n for n in said}
+        if wanted in fits:
+            return wanted
+        return have + said[0] if len(said) == 1 and MORE.search(text) else have
+    return wanted if CHANGES_AMOUNT.search(text) else have
 
 
 def for_how_many(typed: list[str]) -> int:
