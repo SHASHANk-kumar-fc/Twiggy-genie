@@ -67,6 +67,9 @@ def _which(match: re.Match) -> str:
     return "jain" if "jain" in named else "eggetarian" if "egg" in named else "veg"
 
 
+REPORTED = re.compile(r"\b(?:says?|said|saying|thinks?|thought|told|tells?|claims?|believes?|jok\w+|pretend\w*|if|kehta|kehti|bola|boli)\b")
+
+
 def said(text: str) -> dict | None:
     """{"is": "veg", "always": True} for "I'm vegetarian", {"is": ""} for "chicken is fine", or None if the
     message says nothing about it. "My friend is vegetarian" isn't about the customer."""
@@ -91,7 +94,7 @@ def said(text: str) -> dict | None:
             found = found or {"is": _which(wish), "always": False}
         elif WANTS_MEAT.search(clause) and not arguments.NEGATIVE.search(clause) and not _gives_up(clause):
             meat = True
-    if ends:
+    if ends and not found and not REPORTED.search(text):  # not "my wife says, I eat meat", nor "not vegetarian, I'm vegan"
         return {"is": "", "always": True}
     if meat:  # "veg for my friend and chicken for me" is for both
         return {"is": "", "always": False}

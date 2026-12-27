@@ -2,6 +2,7 @@
 theirs count at once. "My friend" or "for two" may be somebody else this time, so then we ask."""
 
 import re
+from collections.abc import Iterable
 
 from app.agent import arguments, consent, people, who
 
@@ -130,9 +131,8 @@ def whose(text: str, typed: list[str] | None = None) -> dict[str, str]:
             owner = " ".join(w for w in word.groups() if w) if word else "?"
         elif a_name and not first and not kinds:
             owner = a_name[1]
-        elif not first and not kinds and re.search(r"\b(?:he|she|him|her)\b", part, re.IGNORECASE):
-            somebody = {w for t in [*(typed or []), text] for w in re.findall(r"[a-z\u0900-\u097f]+", NOT_PEOPLE.sub(" ", t.lower())) if w in KIND}
-            owner = somebody.pop() if len(somebody) == 1 else "?"
+        elif not first and not kinds and (pronoun := re.search(r"\b(?:he|she|him|her)\b", part, re.IGNORECASE)):
+            owner = meant_by(pronoun[0], [*(typed or []), text]) or "?"
         for food in foods:
             found.setdefault(food, set()).add(owner)
     sure = {food: next(iter(names)) for food, names in found.items() if len(names) == 1 and "?" not in names}
@@ -146,18 +146,42 @@ def whose(text: str, typed: list[str] | None = None) -> dict[str, str]:
 PRONOUNS = {"he", "she", "him", "her", "his", "hers", "they", "them", "their", "someone", "somebody", "person", "uske", "usko", "use", "unko", "woh", "wo"}
 
 
+WOMEN = {"wife", "daughter", "mother", "sister", "aunt"}
+MEN = {"husband", "son", "father", "brother", "uncle"}
+ONLY_HER = {"girlfriend", "grandmother", "grandma", "granny", "dadi", "nani", "दादी", "नानी"}
+ONLY_HIM = {"boyfriend", "grandfather", "grandpa", "dada", "nana", "दादा", "नाना"}
+
+
+def _can_be(name: str, pronoun: str) -> bool:
+    """"She" isn't the brother. "Friend" and "Ravi" may be either."""
+    words = set(name.lower().split())
+    kinds = {KIND[w] for w in words if w in KIND}
+    if pronoun in ("she", "her", "hers"):
+        return not (kinds & MEN or words & ONLY_HIM)
+    if pronoun in ("he", "him", "his"):
+        return not (kinds & WOMEN or words & ONLY_HER)
+    return True
+
+
+def meant_by(pronoun: str, typed: list[str], known: Iterable[str] = ()) -> str | None:
+    """The only one that "he" or "she" can be, of all the people named in this chat. None if it isn't clear."""
+    people_ = {n for n in known if n != who.ME and n.lower() not in PRONOUNS | who.IS_ALL}
+    in_names = {w for n in people_ for w in n.lower().split()}
+    for text in typed:
+        people_ |= {w for w in re.findall(r"[a-z\u0900-\u097f]+", NOT_PEOPLE.sub(" ", text.lower())) if w in KIND and w not in in_names}
+        if _someone_new(text):  # "Dinner for Priya": we don't know who that is
+            people_.add("?")
+    fits = [n for n in people_ if n == "?" or _can_be(n, pronoun.lower())]
+    return fits[0] if len(fits) == 1 and fits[0] != "?" else None
+
+
 def without_pronouns(heard: who.People, typed: list[str], known: who.People) -> who.People:
-    """"He can't have milk", and the AI sends "he" as a name. It is the friend, if nobody else was named.
-    Otherwise it is a guest, and we ask next time."""
-    if not any(name.lower() in PRONOUNS for name in heard):
-        return heard
-    people_ = {n for n in known if n != who.ME and n.lower() not in PRONOUNS | who.IS_ALL} or {
-        w for t in typed for w in re.findall(r"[a-z\u0900-\u097f]+", NOT_PEOPLE.sub(" ", t.lower())) if w in KIND
-    }
-    name = next(iter(people_)) if len(people_) == 1 else "guest"
+    """"He can't have milk", and the AI sends "he" as a name. If it isn't clear who that is, it is a guest,
+    and we ask next time."""
     result: who.People = {}
-    for n, foods in heard.items():
-        who.merge(result, {name if n.lower() in PRONOUNS else n: foods})
+    for name, foods in heard.items():
+        real = (meant_by(name, typed, known) or "guest") if name.lower() in PRONOUNS else name
+        who.merge(result, {real: foods})
     return result
 
 
@@ -219,7 +243,7 @@ KEEP = re.compile(
     r"|dhyan|yaad|zaroor|yes|yeah|yep|haan|sure)\b|हाँ|हां|ध्यान|ज़रूर|जरूर", re.IGNORECASE,
 )
 # "Don't forget them", "never ignore that", "don't leave them out": the "don't" is about forgetting.
-DONT_DROP = re.compile(r"\b(?:don't|dont|do not|never|not to|mat|didn't|can't|cannot) (?:\w+ )?(?:forget|ignore|skip|drop|remove|miss|leave|worry|bhool\w*)\b|\bbhool\w* mat\b|\bmat bhool\w*", re.IGNORECASE)
+DONT_DROP = re.compile(r"\b(?:don't|dont|do not|never|not to|mat|didn't|can't|cannot|no need to) (?:\w+ ){0,2}?(?:forget|ignore|skip|drop|remove|miss|leave|worry|bhool\w*)\b|\bbhool\w* mat\b|\bmat bhool\w*", re.IGNORECASE)
 NOT_NEEDED = re.compile(
     r"\b(?:no need|not (?:this time|needed|today|now|necessary|required|the same|for (?:them|him|her)|relevant|coming|eating|with (?:us|me))|zaroorat nahi|zarurat nahi|rehne do|mat karo)\b"
     r"|\b(?:different|another|new|other) (?:friend|person|people|guests?|group|one)\b|\bsomeone else\b|\b(?:ignore|skip|forget|drop|remove) (?:them|it|that|those|this|all|his|her|their)\b"
@@ -232,10 +256,14 @@ AFTER_NO = re.compile(
 )
 
 
+# "It's not a different friend" is the same one.
+SAME_ONE = re.compile(r"\b(?:not|isn't|aren't|never) (?:a |an |any |the |some )?(?:different|another|new|other)\b|\bno (?:different|other|new)\b|\bnot (?:fine|ok|okay|good)\b|\bnot someone else\b", re.IGNORECASE)
+
+
 def _refuses(plain: str) -> bool:
     """Only a plain "no" or a clear reason drops an allergy. "No! he'll die" keeps it, and so does
     everything that we don't understand."""
-    if DONT_DROP.search(plain):
+    if DONT_DROP.search(plain) or SAME_ONE.search(plain):
         return False
     if NOT_NEEDED.search(plain):
         return not re.search(r"\b(?:yes|yeah|haan|die|danger\w*|careful|serious\w*)\b", plain)

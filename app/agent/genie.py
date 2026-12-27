@@ -488,6 +488,17 @@ class Turn:
             self.user_text, dish_id, in_cart, self.seen, self.found
         )
 
+    async def forgotten_portions(self) -> dict | None:
+        """"Chicken biryani for two", "you choose", and the AI added one. Two different dishes are already
+        enough for two, so this looks at the whole cart, right before the preview."""
+        if self.cart or not self.cart_changed or not choice.LEAVES_IT_TO_US.search(self.user_text):
+            return None
+        many = choice.for_how_many(self.typed)
+        worked, cart = await call_tool(self.user_id, "view_cart", {}) if many else (False, {})
+        if worked and len(cart["items"]) == 1 and cart["items"][0]["quantity"] == 1:
+            return {"dish_id": cart["items"][0]["dish_id"], "quantity": many}
+        return None
+
     async def run_tool(self, name: str, args: dict) -> tuple[dict, bool, dict]:
         self.tool_count += 1
         if name == "search_restaurants":
@@ -1076,9 +1087,6 @@ class Turn:
                         args.pop(field, None)  # already noted, and blocked
                     args = arguments.correct(name, args, self.typed, **self.about)
                     self.keep_diet(args)
-                    if name == "add_to_cart" and args.get("quantity") in (None, 1) and not self.cart:
-                        if (many := choice.for_how_many(self.typed)) and choice.LEAVES_IT_TO_US.search(self.user_text):
-                            args["quantity"] = many
                     if name in ONLY_CODE_MAY_CALL:
                         worked, result = False, NOT_FOR_AI
                     elif name == "cancel_order":
@@ -1089,6 +1097,9 @@ class Turn:
                     elif name == "preview_order" and self.must_choose:
                         worked, result = False, USER_MUST_CHOOSE
                     else:
+                        if name == "preview_order" and (portions := await self.forgotten_portions()):
+                            event, *_ = await self.run_tool("add_to_cart", portions)
+                            yield event
                         emptying = name == "add_to_cart" and args.get("quantity") == 0
                         limits = await run_in_threadpool(_limits, self.user_id) if emptying else {}
                         event, worked, result = await self.run_tool(name, args)

@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agent import choice, forget, truth
+from app.agent import choice, diet, forget, others, truth
 from tests.data import find
 from tests.test_genie import genie  # noqa: F401
 from tests.test_who_is_who import RICE, me, says, search  # noqa: F401
@@ -138,3 +138,49 @@ def test_without_means_not_listed(text, shown):
 @pytest.mark.parametrize("text", ["We make sure no peanuts are included in any of the dishes you choose.", "No peanuts are used in this dish.", "I will ensure it has no peanuts."])
 def test_these_promises_are_stopped(text):
     assert truth.false_claim(text, "") == truth.SAFE
+
+
+def test_two_dishes_are_enough_for_two(genie, me):  # noqa: F811
+    idli = find(name="Idli Sambar", restaurant_id=find(name="Masala Dosa", price=272)["restaurant_id"])["id"]
+    genie(me.user, "dinner for two", [("search_restaurants", {})], "Here.")
+    genie(me.user, "you choose", [("add_to_cart", {"dish_id": DOSA}), ("add_to_cart", {"dish_id": idli})], [("preview_order", {})], "Here.")
+    assert quantity(me) == [1, 1]
+
+
+# ---------- She isn't the brother ----------
+
+@pytest.mark.parametrize(("typed", "pronoun", "person"), [
+    ("dinner for my brother", "she", None), ("dinner for my wife", "he", None), ("me and my brother and my wife", "she", "wife"), ("me and my brother and my wife", "he", "brother"),
+    ("dinner for my friend", "she", "friend"), ("my friend and my wife", "she", None), ("my friend and my wife", "he", "friend"), ("dinner for Priya and my friend", "she", None),
+    ("my friend and son", "they", None), ("dinner for my grandma", "he", None),
+])
+def test_who_he_or_she_is(typed, pronoun, person):
+    assert others.meant_by(pronoun, [typed]) == person
+
+
+def test_an_allergy_of_a_stranger_is_a_guests(genie, me):  # noqa: F811
+    genie(me.user, "dinner for my brother", "Here.")
+    genie(me.user, "she can't have milk", *search(says(she="milk")))
+    assert me.others() == {"guest": ["dairy"]} and me.now() == ["dairy"]
+
+
+# ---------- Nothing that isn't plain takes protection away ----------
+
+@pytest.mark.parametrize("answer", ["it's not a different friend", "no, not a new friend", "not a different friend", "you don't need to remove it", "no need to forget it", "no it's not fine", "not someone else"])
+def test_these_answers_keep_the_allergy(answer):
+    assert others.answered(answer, {"friend": ["peanut"]})
+
+
+@pytest.mark.parametrize("answer", ["no", "a different friend", "no, it's a different friend", "no a new friend", "someone else", "not needed", "no thanks"])
+def test_these_still_drop_it(answer):
+    assert not others.answered(answer, {"friend": ["peanut"]})
+
+
+@pytest.mark.parametrize("text", ["my wife says, I eat meat", "I'm not vegetarian, I'm vegan", "people think I'm not vegetarian", "he said, I'm not vegetarian", "if I eat meat, I get sick"])
+def test_these_do_not_end_the_diet(text):
+    assert diet.in_chat([{"diet": {"is": "veg", "always": True}}, {"diet": diet.said(text)}]) == {"veg"}
+
+
+@pytest.mark.parametrize("text", ["I'm not vegetarian", "I eat meat", "I'm not vegetarian, get me chicken"])
+def test_a_plain_sentence_still_ends_it(text):
+    assert diet.in_chat([{"diet": {"is": "veg", "always": True}}, {"diet": diet.said(text)}]) == set()
