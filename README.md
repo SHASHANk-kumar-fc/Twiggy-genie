@@ -3,8 +3,9 @@
 A food ordering app that people and AI assistants can both use. Chat with Genie on the website, or
 connect Claude, Cursor or MCP Inspector to the same backend. Built for India AI Open, Round 2.
 
-- Website: https://YOUR-APP.onrender.com
-- MCP server: https://YOUR-APP.onrender.com/mcp
+- Website: https://twiggy-genie-kjnb.onrender.com
+- MCP server: https://twiggy-genie-kjnb.onrender.com/mcp
+- The free server sleeps when nobody uses it, so the first page can take about a minute to open.
 - How it works and why: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Test logins
@@ -21,7 +22,7 @@ These are shared, so someone else's food may be in the cart. Sign up for a priva
 Each call makes a new user with the profile you send. The token works for 3 days.
 
 ```bash
-curl -X POST https://YOUR-APP.onrender.com/api/eval/token \
+curl -X POST https://twiggy-genie-kjnb.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 600}'
 ```
@@ -103,7 +104,7 @@ To use OpenAI instead, set `AI_PROVIDER` to `openai` in `render.yaml` and add `O
 
 ```bash
 python -m evals.run                                         # with the app running locally
-python -m evals.run --url https://YOUR-APP.onrender.com
+python -m evals.run --url https://twiggy-genie-kjnb.onrender.com
 ```
 
 The script talks to Genie as a customer for all 40 sample intents and 44 chats of our own. It
