@@ -187,7 +187,7 @@ def _load(user_id: str, chat_id: str) -> tuple:
         return (chat.messages if chat else []), bool(chat and chat.awaiting_yes), facts, shown, [
             (item.dish_id, item.name) for item in cart.items
         ], about, sorted({*(saved.removed or []), *_not_now(chat.messages if chat else [])}), {
-            "in_cart": {item.dish_id: item.quantity for item in cart.items}, "place": cart.restaurant_name,
+            "in_cart": {item.dish_id: item.quantity for item in cart.items}, "place": cart.restaurant_name, "words": food_search.known_words(db)["all"],
             "mine": {*user.allergens, *saved.allergens},
             "saved": {person["who"]: person["foods"] for person in user.others or []},
             "blocked": {*user.allergens, *saved.allergens, *(saved.avoid or [])},
@@ -326,7 +326,10 @@ def _open_places(user_id: str) -> list[dict]:
     with transaction() as db:
         user = db.get(User, user_id)
         places = db.scalars(select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open).order_by(Restaurant.name))
-        return [{"name": p.name, "cuisine": p.cuisine, "rating": p.rating} for p in places]
+        sold: dict[str, set[str]] = {}
+        for place, dish in db.execute(select(Dish.restaurant_id, Dish.name).join(Dish.restaurant).where(Restaurant.city == user.city, Restaurant.is_open)):
+            sold.setdefault(place, set()).add(choice.base_name(dish))
+        return [{"name": p.name, "cuisine": p.cuisine, "rating": p.rating, "dishes": sold.get(p.id, set())} for p in places]
 
 
 def _place_name(restaurant_id: str) -> str:
@@ -532,11 +535,11 @@ class Turn:
             return True
         if dish_id in in_cart and args.get("quantity") != 0 and choice.only_asks(self.user_text):
             return False  # "is it spicy?" must not turn one dosa into seven
-        named = choice.base_name(self.seen.get(dish_id, "?")) in self.user_text.lower()
+        named = choice.base_name(self.seen.get(dish_id, "?")) in self.spelled().lower()
         if self.picked and not named and dish_id not in in_cart:
             return args.get("quantity") == 0  # they said "number 57", and this is another dish
         return args.get("quantity") == 0 or choice.may_add(
-            self.user_text, dish_id, in_cart, self.seen, self.found
+            self.spelled(), dish_id, in_cart, self.seen, self.found
         )
 
     def keep_to_what_they_said(self, args: dict) -> dict | None:
@@ -720,11 +723,11 @@ class Turn:
     def named_on_screen(self) -> list[list]:
         """They typed the name of a dish in the list, which is the same as pressing it. More than one is left if
         it comes in several sizes, or from several restaurants."""
-        same = which.same_dish(self.user_text, self.list)
+        same = which.same_dish(self.spelled(), self.list)
         swapping = len(self.typed) > 1 and choice.dish_to_replace(self.typed[-2], self.cart)
-        if not same or swapping or not which.only_names_a_dish(self.user_text, same):
+        if not same or swapping or not which.only_names_a_dish(self.spelled(), same):
             return []
-        fits = which.narrow(self.user_text, same, self.others.get("place"))
+        fits = which.narrow(self.spelled(), same, self.others.get("place"))
         if any(d[0] in self.others["in_cart"] for d in fits) or self.cart and fits[0][2] != self.others.get("place"):
             return []  # another restaurant: the AI asks before it replaces the cart
         return fits
@@ -737,7 +740,7 @@ class Turn:
     def answered_dish(self) -> list[list]:
         if not self.pending("which_dish") or any(d[0] in self.others["in_cart"] for d in self.list):
             return []  # they pressed one already
-        return which.dish_answer(self.user_text, self.list)
+        return which.dish_answer(self.spelled(), self.list)
 
     def amount_said(self) -> int:
         """"Order 10 paneer biryani" is still 10 after they said which one."""
@@ -786,7 +789,7 @@ class Turn:
 
     def fits_several(self, dish_id: str) -> list[list]:
         """The AI wants to add a dish. All that the customer could have meant, if they didn't say which."""
-        text = self.user_text
+        text = self.spelled()
         if self.picked or dish_id in self.others["in_cart"] or which.WE_MAY_CHOOSE.search(text) or set(which.plain(text).split()) & set(which.ORDINALS):
             return []
         dishes = self.list
@@ -801,22 +804,37 @@ class Turn:
     def answered_place(self) -> bool:
         """"Urban co" to "which one?": the first request goes on, now with the full name."""
         question = self.pending("which_place")
-        name = which.place_answer(self.user_text, question["names"]) if question else None
+        name = which.place_answer(self.spelled(), question["names"]) if question else None
         if not name:
             return False
         self.user_text = f"{question['request']}, any of them" if name == "any" else f"{question['request']}. From {name}"
         return True
 
+    def spelled(self) -> str:
+        """What they typed, with the names of our dishes and restaurants spelled right."""
+        return which.fix_spelling(self.user_text, self.others.get("words") or set())
+
     async def ask_which_place(self) -> dict | None:
         """"Order from the urban restaurant", and there are three. The AI took all of them, or just one."""
         places = await run_in_threadpool(_open_places, self.user_id)
-        names = choice.which_places(self.user_text, [p["name"] for p in places])
-        if not names or self.others.get("place") in names:  # they are already ordering from one of them
+        text = self.spelled()
+        names = choice.which_places(text, [p["name"] for p in places])
+        if not names:
             return None
         those = [p for p in places if p["name"] in names]
+        # "Dabeli from urban": only those that sell it. With one left, there is nothing to ask.
+        dish = which.same_dish(text, [["", name, "", 0] for p in places for name in p["dishes"]])
+        if selling := [p for p in those if dish and dish[0][1] in p["dishes"]]:
+            those = selling
+        here = next((p["name"] for p in those if p["name"] == self.others.get("place")), None)
+        if here and re.search(r"\b(?:add|also|more|another|too|bhi|aur)\b", text, re.IGNORECASE):
+            those = [p for p in those if p["name"] == here]  # one more from where the cart is from
+        if len(those) == 1:
+            self.user_text = f"{self.user_text}. From {those[0]['name']}"
+            return None
         lines = "\n".join(f"{n}. {p['name']}, {p['cuisine']}, ★ {p['rating']}" for n, p in enumerate(those, 1))
         self.forget_list()
-        question = self.say(f"{self.phrase('which of them', count=len(names))}\n\n{lines}")
+        question = self.say(f"{self.phrase('which of them', count=len(those))}\n\n{lines}")
         self.messages[-1]["which_place"] = {"names": [p["name"] for p in those], "request": self.user_text}
         return question
 
@@ -1339,7 +1357,7 @@ class Turn:
                     args = arguments.correct(name, args, self.typed, **self.about)
                     if name == "search_restaurants" and args.get("sort_by") == "restaurant_rating":
                         args["limit"] = 20  # "just 5?" can only be answered if the AI knows the others
-                    if name == "search_restaurants" and choice.how_many_places(self.user_text) and not args.get("restaurant_name"):
+                    if name == "search_restaurants" and choice.how_many_places(self.spelled()) and not args.get("restaurant_name"):
                         args["sort_by"] = "restaurant_rating"
                     if name == "search_restaurants" and choice.asks_every_place(self.user_text, str(args.get("restaurant_name") or "")):
                         args.pop("restaurant_name", None)
@@ -1416,7 +1434,7 @@ class Turn:
                 async for event in self.ask_which_dish(self.to_ask, self.amount_said()):
                     yield event
                 return
-            if self.places and not preview and (many := choice.how_many_places(self.user_text)) is not None:
+            if self.places and not preview and (many := choice.how_many_places(self.spelled())) is not None:
                 yield self.list_places(many or RECOMMENDED)
                 return
         else:

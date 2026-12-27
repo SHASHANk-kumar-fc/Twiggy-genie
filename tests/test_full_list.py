@@ -306,3 +306,9 @@ def test_as_many_restaurants_as_they_asked_for(genie, new_user, text, args, coun
 def test_a_question_about_one_restaurant_is_for_the_ai(genie, new_user):  # noqa: F811
     turn = genie(new_user(city="Bengaluru"), "which restaurant is the best?", [("search_restaurants", {"sort_by": "restaurant_rating"})], "Chaat Hub 1 is rated 4.7.")
     assert turn.text == "Chaat Hub 1 is rated 4.7." and not lines_of(turn)
+
+
+def test_the_number_after_the_word_and_a_misspelled_restaurant(genie, new_user):  # noqa: F811
+    assert len(options_in(ask(genie, new_user, "show dishes 13 from menu"))) == 13
+    turn = genie(new_user(city="Bengaluru"), "show all resturants then", [("search_restaurants", {"sort_by": "restaurant_rating"})])
+    assert len(lines_of(turn)) == 18

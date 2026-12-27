@@ -15,7 +15,7 @@ SAME = sorted({d["name"].split(" (")[0] for d in DISHES if RESTAURANTS[d["restau
               & {d["name"].split(" (")[0] for d in DISHES if RESTAURANTS[d["restaurant_id"]]["name"] == STREET[1]})[0]
 
 
-@pytest.mark.parametrize("text", ["order dishes from urban restaurant", "from urban", "something from the urban restaurant please", "urban ka menu", "2 pani puri from urban", "2 pani puri urban"])
+@pytest.mark.parametrize("text", ["order dishes from urban restaurant", "from urban", "something from the urban restaurant please", "urban ka menu"])
 def test_genie_asks_which_one(genie, new_user, text):  # noqa: F811
     turn = genie(new_user(city="Bengaluru"), text)  # there is no script: the AI isn't asked
     assert [line.split(",")[0].split(". ")[1] for line in turn.text.splitlines() if line[1:3] == ". "] == URBAN and "3 open restaurants" in turn.text
@@ -125,3 +125,52 @@ def test_the_full_name_and_the_price_are_enough(genie, new_user):  # noqa: F811
     one = options_in(order(genie, user, "order a masala dosa"))[0]
     genie(user, f"{one['name']} from {one['restaurant_name']} {one['price']}")
     assert cart(user) == [(one["name"], 1)]
+
+
+# ---------- The customer's chat: food from Urban Point in the cart, then "order dalebi from urban" ----------
+
+def with_urban_point_in_the_cart(new_user):
+    user = new_user(city="Bengaluru")
+    user("add_to_cart", dish_id=next(d["id"] for d in DISHES if RESTAURANTS[d["restaurant_id"]]["name"] == "Urban Point 115"))
+    return user
+
+
+@pytest.mark.parametrize("text", ["order dalebi from urban", "order dabeli from urban", "2 dabeli from urban resturant", "2 pani puri urban"])
+def test_the_cart_does_not_answer_for_them(genie, new_user, text):  # noqa: F811
+    turn = genie(with_urban_point_in_the_cart(new_user), text)
+    assert "2 open restaurants" in turn.text and "Urban Co 37" in turn.text and "Urban Junction 109" in turn.text
+    assert "Urban Point" not in turn.text  # it doesn't sell dabeli
+
+
+def test_urban_alone_is_asked_about_too(genie, new_user):  # noqa: F811
+    assert "3 open restaurants" in genie(with_urban_point_in_the_cart(new_user), "show me dishes from urban").text
+
+
+def test_one_more_from_the_same_place_is_not_asked(genie, new_user):  # noqa: F811
+    user = with_urban_point_in_the_cart(new_user)
+    turn = genie(user, "add egg fried rice from urban too", "Which size?")
+    assert "open restaurants" not in turn.text and "too. From Urban Point 115" in genie.requests[-1].messages[-1]["content"]
+
+
+@pytest.mark.parametrize("text", ["which urban resturant has dalebi in mneu", "now switch to urban resturant with higher rating"])
+def test_a_question_about_them_is_for_the_ai(text):
+    assert which_places(which.fix_spelling(text, {"urban", "dabeli"}), NAMES) == []
+
+
+@pytest.mark.parametrize(("typed", "right"), [
+    ("dalebi from urban resturant", "dabeli from urban restaurant"), ("egg fired rice", "egg fried rice"), ("panner tikka", "paneer tikka"), ("masla dosa", "masala dosa"),
+    ("order something nice please", "order something nice please"), ("my friend is allergic", "my friend is allergic"), ("spicy food for three people", "spicy food for three people"),
+    ("show me the cheapest place", "show me the cheapest place"), ("great, thanks", "great, thanks"),
+])
+def test_spelling(typed, right):
+    known = {"dabeli", "urban", "fried", "paneer", "masala", "dosa", "tikka", "egg", "rice", "spice", "green", "corner", "point", "chicken", "kitchen", "special"}
+    assert which.fix_spelling(typed, known) == right
+
+
+@pytest.mark.parametrize("text", ["peanut is not my allergy", "peanuts are not my allergy"])
+def test_not_my_allergy_asks_and_then_removes_it(client, genie, new_user, text):  # noqa: F811
+    user = new_user(city="Bengaluru", allergens=["peanut"])
+    assert "yes" in genie(user, text).text.lower()
+    assert client.get("/api/me", headers=user.headers).json()["allergens"] == ["peanut"]
+    genie(user, "yes")
+    assert client.get("/api/me", headers=user.headers).json()["allergens"] == []

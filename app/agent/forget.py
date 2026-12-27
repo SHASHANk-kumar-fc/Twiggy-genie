@@ -8,14 +8,15 @@ from app.agent import arguments, others, who
 REMOVE = re.compile(r"\b(?:remove|delete|erase|clear|forget|drop|get rid of|hata ?do|hatao|hata dijiye|mita ?do|mitao)\b|हटा दो|हटाओ|हटा दीजिए|मिटा दो", re.IGNORECASE)
 CURED = re.compile(
     rf"\b(?:not|no longer|isn't|aren't) (?:{arguments.ALLERGIC})|\b(?:don't|doesn't|do not|does not|no longer) have (?:\w+ ){{0,3}}?(?:{arguments.ALLERGIC})"
-    rf"|(?:{arguments.ALLERGIC}) (?:is gone|is over|is cured|is wrong|was wrong|nahi hai|nahin hai|नहीं है)",
+    rf"|(?:{arguments.ALLERGIC}) (?:is gone|is over|is cured|is wrong|was wrong|nahi hai|nahin hai|नहीं है)"
+    r"|\bnot (?:my|an|a|our|his|her) (?:\w+ )?allerg\w*",  # "peanut is not my allergy"
     re.IGNORECASE,
 )
 # The whole message must be the request. "Remove peanuts from my order, I'm allergic" has words that aren't
 # here, so it deletes nothing: a guess may add protection, but never take it away.
 PLAIN = set((
     "please pls kindly ok okay hey hi genie can could you i want to would like now yes actually remove delete erase clear forget drop "
-    "get rid of hata do hatao dijiye mita mitao the a an my mine our his her their all any every both of for from and or to is was "
+    "get rid of hata do hatao dijiye mita mitao the a an my mine our his her their all any every both of for from and or to is are was "
     "allergy allergies allergic i'm im am we're not no longer isn't aren't don't doesn't have has more anymore gone over cured wrong "
     "profile account list saved ki ka ke se hai nahi nahin meri mera mere mujhe sab saari wali bhai it that this too also "
     "मेरी मेरा मुझे की का से है नहीं हटा दो हटाओ दीजिए मिटा सब सारी एलर्जी कृपया"

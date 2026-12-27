@@ -238,6 +238,7 @@ def says_an_amount(text: str) -> bool:
 A_COUNT = r"(\d{1,3}|" + "|".join(w for w, n in WORTH.items() if n >= 10 and w.isascii() and w != "das") + "|" + "|".join(w for w in COUNT if len(w) > 3) + ")"
 LIST_LENGTH = re.compile(
     rf"\b{A_COUNT}\s+(?:(?!(?:for|under|of|from|people|persons?|guests?|adults?|kids|friends?|stars?)\b)[a-z-]+\s+){{0,3}}?(?:dishes|options?|choices|items|suggestions?|recommendations?|ideas)\b"
+    r"|\b(?:dishes|options|items)\s+(\d{1,2})\b(?!\s*(?:people|guests|min|hour|rs\b|rupees|%))"  # "show dishes 13 from the menu"
     rf"|\b(?:top|best|show|list|suggest|recommend)(?: me| us)?(?: the| some| top| best)* {A_COUNT}\b(?!\s*(?:min|hour|rs\b|rupees|%|plates?\b|portions?\b|more\b|people\b|st\b|nd\b|rd\b|th\b))",
     re.IGNORECASE)
 WANTS_FOOD_NOW = re.compile(r"\b(?:order|add|buy|place|deliver|send|remove|cart|mangwa\w*|mangao|chahiye|you (?:choose|pick|decide))\b", re.IGNORECASE)
@@ -311,7 +312,7 @@ def how_many_places(text: str) -> int | None:
 # "order a dosa" is about the food, though there are restaurants called Dosa.
 A_PLACE = re.compile(
     r"\b(?:from|at)\s+(?:the\s+|a\s+)?([a-z]+(?:\s+[a-z]+)?(?:\s+\d{1,3})?)|\b([a-z]+(?:\s+[a-z]+)?)\s+(?:restaurants?|ke yahan|wale|ka menu|menu)\b", re.IGNORECASE)
-ANY_OF_THEM = re.compile(r"\b(?:any|all|both|every|each|either|koi|koi bhi|sab|dono|cheapest|nearest|fastest|best|top)\b", re.IGNORECASE)
+ANY_OF_THEM = re.compile(r"\b(?:any|all|both|every|each|either|koi|koi bhi|sab|dono|cheapest|nearest|fastest|best|top|higher|highest|better|lower|lowest|which|konsa|kaunsa|kaunse)\b", re.IGNORECASE)
 
 
 ORDINARY = set("biryani chaat coastal desi dosa dragon green grill royal spice sweet tiffin wok curry".split())

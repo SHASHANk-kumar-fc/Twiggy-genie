@@ -4,6 +4,7 @@ The question and what it was about are saved with the chat, so a short answer ("
 "urban co") is read by code. A dish is [id, name, restaurant, price], as in the list on the screen."""
 
 import re
+from difflib import get_close_matches
 
 from app.agent.choice import ANY_OF_THEM, AROUND_A_NAME, LEAVES_IT_TO_US, SWAPS, TURNS_DOWN, amounts_in, base_name
 
@@ -17,6 +18,27 @@ WE_MAY_CHOOSE = re.compile(rf"{LEAVES_IT_TO_US.pattern}|\b(?:any|either|koi|chea
 
 def plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w']+", " ", text.lower().replace("’", "'")).split())
+
+
+REAL_WORDS = {"friend", "friends", "price", "prices", "point", "special", "specials", "regularly", "large", "larger", "sweets", "chick", "plate", "plates", "plain", "street"}
+
+
+def fix_spelling(text: str, known: set[str]) -> str:
+    """"Dalebi from urban resturant" -> "dabeli from urban restaurant". Only for finding out which dish or
+    restaurant is meant. Allergies are read from the customer's own words."""
+    words = known | {"restaurant", "restaurants", "menu"}
+    long = [w for w in words if len(w) >= 5]
+
+    def fixed(found: re.Match) -> str:
+        word = found[0].lower()
+        if len(word) < 5 or word in REAL_WORDS or word in words or word.removesuffix("s") in words:
+            return found[0]
+        near = [w for w in long if w[0] == word[0]]
+        same_letters = [w for w in near if sorted(w) == sorted(word)]
+        close = same_letters or get_close_matches(word, near, 1, 0.82)
+        return close[0] if close and word + "s" != close[0] else found[0]
+
+    return re.sub(r"[A-Za-z]+", fixed, text)
 
 
 def same_dish(text: str, dishes: list[list]) -> list[list]:
