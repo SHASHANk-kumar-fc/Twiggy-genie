@@ -152,6 +152,26 @@ SAY = {
         "Menu dekhne ke liye naam boliye.",
         "मेन्यू देखने के लिए नाम लिखिए।",
     ),
+    "show all?": (
+        "There are {count} dishes from {places} restaurants that fit you. Do you want to see all {count}?",
+        "Aapke liye {places} restaurants mein {count} dishes hain. Kya sabhi {count} dekhni hain?",
+        "आपके लिए {places} रेस्टोरेंट में {count} डिश हैं। क्या सभी {count} देखनी हैं?",
+    ),
+    "or the last list": (
+        "For the rest of the last list, say **show more**.",
+        "Pichli list ki baaki dishes ke liye **aur dikhao** boliye.",
+        "पिछली लिस्ट की बाकी डिश के लिए **और दिखाओ** लिखिए।",
+    ),
+    "all of them": (
+        "Here are all {count} dishes.",
+        "Yeh rahi sabhi {count} dishes.",
+        "ये रहीं सभी {count} डिश।",
+    ),
+    "not all": (
+        "OK. Tell me what you feel like eating, and I'll find it.",
+        "Theek hai. Bataiye kya khane ka mann hai, main dhoondh deta hoon.",
+        "ठीक है। बताइए क्या खाने का मन है, मैं ढूँढ देता हूँ।",
+    ),
     "which dish": (
         "{places} restaurants have {dish}, {count} dishes in all. Which one, and from where?",
         "{dish} {places} restaurants mein hai, kul {count}. Kaunsa wala, aur kahan se?",

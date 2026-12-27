@@ -287,6 +287,24 @@ def asks_for_the_list_again(text: str) -> tuple[bool, int | None]:
     return True, int(re.sub(r"\W", "", found["many"])) if found["many"] else 1000 if found["all"] else None
 
 
+# "Show me all dishes" is the whole city. "All the dishes", "all of them" and "all 25 dishes" are the list on the screen.
+EVERY_DISH = re.compile(
+    r"\W*(?:(?:ok|okay|please|pls|can you|could you|now|then|and|i want to|genie)\W+)*(?:(?:show|give|list|see|get|display|dikhao|find)\W+)?(?:me\W+|us\W+)?"
+    r"(?:all|every|each|saare|sari|sabhi|sab)\W+(?:available\W+|possible\W+|your\W+)?(?:dish(?:es)?|foods?|food items|items)"
+    r"(?:\W+(?:you have|available|that you have|there are|in (?:the |my )?(?:city|app|menu)|near me|please|pls|now|then|again|dikhao|dikha do|batao))*\W*", re.IGNORECASE)
+SAYS_ALL = re.compile(r"\b(?:all|every|everything|full|whole|entire|saare|sari|sabhi|sab|poora|poori)\b", re.IGNORECASE)
+YES_SHOW = re.compile(r"\W*(?:yes|yeah|yep|yup|ya|sure|ok|okay|haan|han|ha|ji|please|go ahead|show|हाँ|हां)\b(?:\W+(?:show|me|them|it|all|of|the|dishes|please|pls|dikhao|dikha|do|ji|go|ahead|sure|yes|everything|\d+))*\W*", re.IGNORECASE)
+
+
+def asks_for_every_dish(text: str) -> bool:
+    return bool(EVERY_DISH.fullmatch(text))
+
+
+def says_all(text: str) -> bool:
+    text = re.sub(r"\b(?:for (?:us |them )?all|all of us|at all|after all|that's all|all (?:day|night|good|right|set))\b", " ", text.lower().replace("’", "'"))
+    return bool(SAYS_ALL.search(text)) and wants_a_list(text)
+
+
 def wants_a_list(text: str) -> bool:
     return bool(WANTS_A_LIST.search(text) or how_many_to_show(text) or re.search(r"\b(?:dishes|menu|options?|choices)\b", text, re.IGNORECASE))
 

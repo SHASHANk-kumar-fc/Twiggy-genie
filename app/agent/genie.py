@@ -39,6 +39,7 @@ MAX_STEPS = 7
 KEEP_MESSAGES = 30
 TOLD_TO_THE_AI = 20  # of a long list. The customer sees all of it
 SHOWS_FOOD = {"search_restaurants", "get_menu", "add_to_cart"}
+MOST_AT_ONCE = 25  # a longer list is only shown after a yes
 MOST_TO_ASK = 10  # sizes and restaurants, when one dish name fits more than one
 RECOMMENDED = 5  # the best ones first. "Show more" brings all the others
 OPTION_FIELDS = (
@@ -405,6 +406,10 @@ async def chat(
             steps = turn.after_saving(is_one, facts)
         elif question := turn.question_about_others():
             steps = turn.after_the_question(question, facts)
+        elif turn.pending("show_all") and not is_explicit(text) and (
+            refuses(text) and len(text.split()) <= 3 or choice.YES_SHOW.fullmatch(text) or choice.asks_for_every_dish(text)
+        ):
+            steps = turn.after_show_all(refuses(text))
         elif is_clear_yes(text) and not cancelling and (awaiting_yes or is_explicit(text)):
             if not awaiting_yes and not may_confirm_later(text, last_reply):
                 turn.shown = None  # so it shows the order again and asks, instead of placing it
@@ -416,6 +421,12 @@ async def chat(
             steps = turn.start_cancelling(only)
         elif (asked := turn.asked_to_forget())[0]:
             steps = turn.ask_to_forget(*asked)
+        elif choice.asks_for_every_dish(text) and not cancelling:
+            steps = turn.every_dish()
+        elif len(turn.list) > MOST_AT_ONCE and choice.says_all(text) and (
+            choice.asks_for_the_list_again(text) == (True, 1000) or choice.asks_for_more(text)
+        ):
+            steps = turn.ask_to_show_all()
         elif turn.list and (again := choice.asks_for_the_list_again(text))[0]:
             steps = turn.show_again(again[1])
         elif turn.list and choice.asks_for_more(text):
@@ -860,7 +871,45 @@ class Turn:
         self.forget_list()
         return self.say(f"{intro}\n\n{lines}\n\n{self.phrase('which place')}")
 
-    async def show_again(self, many: int | None) -> AsyncIterator[dict]:
+    async def every_dish(self, sure: bool = False) -> AsyncIterator[dict]:
+        """"Show me all dishes": five to start with, how many there are, and a question. Not 450 cards at once."""
+        event, worked, result = await self.run_tool("search_restaurants", {})
+        yield event
+        options = dish_options(self.everything, None, None) if worked else []
+        if not options:
+            yield self.say((result.get("note") if worked else result["message"]) or self.phrase("no more"))
+            return
+        self.based_on = result["based_on"]
+        if sure or len(options) <= MOST_AT_ONCE:
+            yield self.say(self.phrase("all of them", count=len(options)))
+            yield self.best_of(options, len(options)) | {"replaces": None}
+            self.messages[-1]["content"] += "\n\n" + self.numbered(options[:TOLD_TO_THE_AI], 1)
+            self.keep_list(options, len(options))
+            return
+        question = self.phrase("show all?", count=len(options), places=len({o["restaurant_name"] for o in options}))
+        if older := len(self.list) > self.on_screen:
+            question += "\n\n" + self.phrase("or the last list")
+        yield self.say(question)
+        if not older:
+            yield self.best_of(options, RECOMMENDED) | {"replaces": None}
+            self.messages[-1]["content"] += "\n\n" + self.numbered(options[:RECOMMENDED], 1)
+            self.keep_list(options, RECOMMENDED)
+        self.messages[-1]["show_all"] = "city"
+
+    async def ask_to_show_all(self) -> AsyncIterator[dict]:
+        """The same question for the list on the screen, if it is long."""
+        yield self.say(self.phrase("show all?", count=len(self.list), places=len({d[2] for d in self.list})))
+        self.messages[-1]["show_all"] = "list"
+
+    async def after_show_all(self, no: bool) -> AsyncIterator[dict]:
+        if no:
+            yield self.say(self.phrase("not all"))
+            return
+        steps = self.show_again(1000, "all of them") if self.pending("show_all") == "list" else self.every_dish(sure=True)
+        async for event in steps:
+            yield event
+
+    async def show_again(self, many: int | None, intro: str = "again") -> AsyncIterator[dict]:
         """The list from its first dish. The AI used to say "here they are" and showed nothing."""
         options = await run_in_threadpool(_dishes, self.user_id, [dish[0] for dish in self.list])
         if not options:
@@ -868,7 +917,7 @@ class Turn:
             return
         many = many or max(self.on_screen, RECOMMENDED)
         self.based_on = []
-        yield self.say(self.phrase("again"))
+        yield self.say(self.phrase(intro, count=len(options)))
         yield self.best_of(options, many) | {"replaces": None}
         self.messages[-1]["content"] += "\n\n" + self.numbered(options[: min(many, TOLD_TO_THE_AI)], 1)
         if len(options) > many:
@@ -1466,13 +1515,19 @@ class Turn:
                 yield self.say("\n\n" + self.phrase("not added"))
             asked = choice.how_many_to_show(self.user_text)
             many = asked or RECOMMENDED
+            all_of_it = not asked and choice.says_all(self.user_text) and len(options) > RECOMMENDED
+            if all_of_it and len(options) <= MOST_AT_ONCE:
+                many = len(options)  # "all north indian dishes"
             amount = self.amount_said() if choice.WANTS_FOOD_NOW.search(self.user_text) and not self.cart else 1
             options = [o | {"quantity": amount} for o in options]  # "order 10 paneer biryani", then they press one
             yield self.best_of(options, many) | {"replaces": replaces, "asked": amount > 1}
             # Saved with the chat, so "the second one" makes sense later.
             told = self.numbered(options[: min(many, TOLD_TO_THE_AI)], 1)
             self.messages[-1]["content"] = f"{self.messages[-1]['content'] or ''}\n\n{told}"
-            if len(options) > many:
+            if all_of_it and len(options) > many:
+                yield self.say("\n\n" + self.phrase("show all?", count=len(options), places=len({o["restaurant_name"] for o in options})))
+                self.messages[-1]["show_all"] = "list"
+            elif len(options) > many:
                 yield self.say("\n\n" + self.phrase("more", shown=many, count=len(options)))
             elif asked and len(options) < asked:
                 yield self.say("\n\n" + self.phrase("fewer", count=len(options)))

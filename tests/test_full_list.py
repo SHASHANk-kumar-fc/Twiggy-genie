@@ -25,8 +25,8 @@ def should_fit(test):
 @pytest.mark.parametrize(("text", "args", "test"), [
     ("something spicy", {"spice": "spicy"}, lambda d: d["spice_level"] >= 4),
     ("veg food under 200 each", {"veg_only": True, "max_price": 200}, lambda d: d["veg_type"] == "veg" and d["price"] <= 200),
-    ("show me everything", {}, lambda d: True),
-    ("I'm allergic to dairy, show me everything", {}, lambda d: "dairy" not in d["allergens"]),
+    ("show me food", {}, lambda d: True),
+    ("I'm allergic to dairy, show me food", {}, lambda d: "dairy" not in d["allergens"]),
 ])
 def test_everything_that_fits_is_shown_and_nothing_else(genie, new_user, text, args, test):  # noqa: F811
     user = new_user(city="Bengaluru")
@@ -43,7 +43,7 @@ def test_everything_that_fits_is_shown_and_nothing_else(genie, new_user, text, a
 
 def test_the_ai_and_other_apps_get_a_short_list(genie, new_user):  # noqa: F811
     user = new_user(city="Bengaluru")
-    genie(user, "show me everything", [("search_restaurants", {})], "Here you go!")
+    genie(user, "show me food", [("search_restaurants", {})], "Here you go!")
     result = json.loads(genie.requests[-1].messages[-1]["content"])
     assert len(result["restaurants"]) == 5 and all(len(r["dishes"]) <= 3 for r in result["restaurants"])
     assert result == user("search_restaurants")
@@ -312,3 +312,64 @@ def test_the_number_after_the_word_and_a_misspelled_restaurant(genie, new_user):
     assert len(options_in(ask(genie, new_user, "show dishes 13 from menu"))) == 13
     turn = genie(new_user(city="Bengaluru"), "show all resturants then", [("search_restaurants", {"sort_by": "restaurant_rating"})])
     assert len(lines_of(turn)) == 18
+
+
+# ---------- "Show me all dishes": five, the real number, and all of them only after a yes ----------
+
+def all_open(**more):
+    return len(should_fit(lambda d: all(a not in d["allergens"] for a in more.get("allergens", ()))))
+
+
+@pytest.mark.parametrize("yes", ["yes", "yes show me", "haan dikhao", "ok", "show all", "show me all dishes"])
+def test_all_dishes_are_shown_after_a_yes(genie, new_user, yes):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    turn = genie(user, "show me all dishes")  # none of this asks the AI
+    count = all_open()
+    assert len(options_in(turn)) == 5 and f"There are {count} dishes from 18 restaurants" in turn.text and turn.text.strip().endswith("?")
+    after = genie(user, yes)
+    assert len(options_in(after)) == count and f"{count} dishes" in after.text and "order" not in after.types
+
+
+def test_no_means_no_and_a_new_wish_goes_to_the_ai(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    genie(user, "show me all dishes")
+    assert "options" not in genie(user, "no thanks").types
+    genie(user, "show me all dishes")
+    turn = genie(user, "no, show me masala dosa", [("search_restaurants", {"query": "masala dosa"})], "Here!")
+    assert "Masala Dosa" in options_in(turn)[0]["name"]
+
+
+def test_an_allergy_counts_in_the_number(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru", allergens=["dairy"])
+    count = all_open(allergens=["dairy"])
+    assert count < all_open() and f"There are {count} dishes" in genie(user, "show me all dishes").text
+    assert len(options_in(genie(user, "yes"))) == count
+
+
+def test_all_dishes_after_another_list_is_the_whole_city(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    first = options_in(genie(user, "show me masala dosa", [("search_restaurants", {"query": "masala dosa"})], "Here!"))
+    turn = genie(user, "show me all dishes")
+    assert "options" not in turn.types and f"{all_open()} dishes" in turn.text and "show more" in turn.text
+    more = genie(user, "show more")
+    assert 0 < len(options_in(more)) < 20 and options_in(more)[0]["dish_id"] != first[0]["dish_id"]
+    genie(user, "show me all dishes")
+    assert len(options_in(genie(user, "yes"))) == all_open()
+
+
+def test_all_of_one_kind(genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    turn = genie(user, "show me all north indian dishes", [("search_restaurants", {"cuisine": "North Indian"})], "Here!")
+    assert len(options_in(turn)) == 5 and "There are 125 dishes from 5 restaurants" in turn.text
+    assert len(options_in(genie(user, "yes"))) == 125
+    small = ask(genie, new_user, "show me all masala dosa dishes", query="masala dosa")
+    assert 5 < len(options_in(small)) <= 25 and "Do you want" not in small.text
+
+
+def test_a_yes_to_the_list_never_places_an_order(client, genie, new_user):  # noqa: F811
+    user = new_user(city="Bengaluru")
+    user("add_to_cart", dish_id=next(d["id"] for d in DISHES if d["restaurant_id"] in OPEN))
+    client.post("/api/orders/preview", headers=user.headers)
+    genie(user, "show me all dishes")
+    assert "options" in genie(user, "yes").types
+    assert client.get("/api/orders", headers=user.headers).json() == []
