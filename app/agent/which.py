@@ -4,6 +4,7 @@ The question and what it was about are saved with the chat, so a short answer ("
 "urban co") is read by code. A dish is [id, name, restaurant, price], as in the list on the screen."""
 
 import re
+from collections.abc import Iterable
 from difflib import get_close_matches
 
 from app.agent.choice import ANY_OF_THEM, AROUND_A_NAME, LEAVES_IT_TO_US, SWAPS, TURNS_DOWN, amounts_in, base_name
@@ -39,6 +40,13 @@ def fix_spelling(text: str, known: set[str]) -> str:
         return close[0] if close and word + "s" != close[0] else found[0]
 
     return re.sub(r"[A-Za-z]+", fixed, text)
+
+
+def named_in(text: str, names: Iterable[str]) -> list[str]:
+    """The dishes in the text. "Mysore masala dosa" isn't also a masala dosa."""
+    said = f" {plain(text)} "
+    named = {n for n in {plain(base_name(name)) for name in names} if n and (f" {n} " in said or f" {n}s " in said)}
+    return sorted(n for n in named if not any(n != other and n in other for other in named))
 
 
 def same_dish(text: str, dishes: list[list]) -> list[list]:

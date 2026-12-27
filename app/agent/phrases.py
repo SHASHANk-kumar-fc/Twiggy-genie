@@ -207,6 +207,21 @@ SAY = {
         "Yeh rahe baaki sab.",
         "ये रहे बाकी सब।",
     ),
+    "next": (
+        "Here are the next {count}. **{left}** more fit, so say **show more** to go on.",
+        "Yeh rahe agle {count}. **{left}** aur hain, aage dekhne ke liye **show more** boliye.",
+        "ये रहे अगले {count}। **{left}** और हैं, आगे देखने के लिए **show more** बोलिए।",
+    ),
+    "also asked": (
+        "You also asked for **{dishes}**. Type the name to add it.",
+        "Aapne **{dishes}** bhi manga tha. Add karne ke liye naam likhiye.",
+        "आपने **{dishes}** भी माँगा था। जोड़ने के लिए नाम लिखिए।",
+    ),
+    "not in it": (
+        "**{dish}** is not in this order: it {why}.",
+        "**{dish}** is order mein nahi hai: it {why}.",
+        "**{dish}** इस ऑर्डर में नहीं है: it {why}.",
+    ),
     "no more": (
         "That was everything that fits. Tell me what to change, and I'll search again.",
         "Bas itne hi hain. Kya badalna hai bataiye, main phir se dhoondhta hoon.",
@@ -226,6 +241,11 @@ SAY = {
         "Your cart is empty. What would you like to eat?",
         "Aapka cart khaali hai. Aap kya khana chahenge?",
         "आपका कार्ट खाली है। आप क्या खाना चाहेंगे?",
+    ),
+    "used up": (
+        "I've used up today's AI messages, so I can't chat until tomorrow. Your cart is saved, and you can still order with **Browse** and the cart.",
+        "Aaj ke AI messages khatam ho gaye, isliye main kal tak chat nahi kar sakta. Aapka cart saved hai, aur aap **Browse** aur cart se order kar sakte hain.",
+        "आज के AI मैसेज ख़त्म हो गए, इसलिए मैं कल तक चैट नहीं कर सकता। आपका कार्ट सुरक्षित है, और आप **Browse** और कार्ट से ऑर्डर कर सकते हैं।",
     ),
     "busy": (
         "I'm getting too many requests right now. Please try again in a minute. Your cart is saved.",

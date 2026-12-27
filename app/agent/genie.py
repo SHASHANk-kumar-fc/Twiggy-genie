@@ -457,7 +457,7 @@ async def chat(
         busy = isinstance(e, openai.RateLimitError)
         problem = "ai_busy" if busy else "ai_error"
         yield turn.say(
-            turn.phrase("busy") if busy else
+            turn.phrase("used up" if re.search(r"per ?day", f"{e} {getattr(e, 'body', '')}", re.IGNORECASE) else "busy") if busy else
             "I couldn't reach the AI service. Your cart is saved, and you can still edit it "
             "and order with the buttons."
         )
@@ -663,7 +663,27 @@ class Turn:
     def before_the_yes(self, preview: dict) -> str:
         """What the customer should know, and then the only question that a yes can answer."""
         lines = [phrases.translate(w, self.lang) for w in preview["warnings"]]
+        if refused := self.refused_before():
+            lines.insert(0, self.phrase("not in it", dish=refused[0], why=refused[1]))
         return " ".join([*lines, self.phrase("place")])
+
+    def refused_before(self) -> tuple[str, str] | None:
+        """We couldn't add a dish, and now they say "ok, let's order it". The preview shows the older cart."""
+        if self.cart_changed or not re.search(r"\b(?:it|this|that|yeh|ise)\b", self.user_text, re.IGNORECASE):
+            return None
+        start = max((i for i, m in enumerate(self.messages[: self.user_index]) if m["role"] == "user"), default=0)
+        for m in reversed(self.messages[start : self.user_index]):
+            if m["role"] == "tool" and '"DISH_BLOCKED"' in m["content"]:
+                about = json.loads(m["content"])["message"].split(". It can't be added")[0]
+                name = next((n for n in sorted(self.seen.values(), key=len, reverse=True) if about.startswith(f"{n} ")), None)
+                return (name, about.removeprefix(name).strip()) if name else None
+            if m["role"] == "tool" and '"blocked_because":["' in m["content"]:  # a menu shows them too
+                dishes = json.loads(m["content"]).get("dishes", [])
+                asked = which.same_dish(self.messages[start]["content"] or "", [[d["dish_id"], d["name"], "", 0] for d in dishes])
+                blocked = [d["blocked_because"] for d in dishes if d["dish_id"] in {a[0] for a in asked}]
+                if blocked and all(blocked):
+                    return choice.base_name(asked[0][1]).title(), " and ".join(blocked[0])
+        return None
 
     async def place(self) -> AsyncIterator[dict]:
         """The user said a clear yes, so order what they were shown."""
@@ -767,14 +787,16 @@ class Turn:
         if not options:
             yield self.say(self.phrase("no more"))
             return
-        yield self.say(self.phrase("rest"))
+        now = options[:MOST_AT_ONCE]
+        left = len(options) - len(now)
+        yield self.say(self.phrase("next", count=len(now), left=left) if left else self.phrase("rest"))
         self.based_on = []
-        yield self.best_of(options, len(options)) | {
+        yield self.best_of(options, len(now)) | {
             "first": len(seen) + 1, "replaces": choice.dish_to_replace(" ".join(self.typed[-3:]), self.cart),
         }
-        self.messages[-1]["content"] += "\n\n" + self.numbered(options[:TOLD_TO_THE_AI], len(seen) + 1)
+        self.messages[-1]["content"] += "\n\n" + self.numbered(now[:TOLD_TO_THE_AI], len(seen) + 1)
         shown = [dict(zip(("dish_id", "name", "restaurant_name", "price"), dish, strict=True)) for dish in seen]
-        self.keep_list([*shown, *options], len(self.list))
+        self.keep_list([*shown, *options], len(shown) + len(now))
 
     def named_on_screen(self) -> list[list]:
         """They typed the name of a dish in the list, which is the same as pressing it. More than one is left if
@@ -823,6 +845,8 @@ class Turn:
         self.cart_changed = True
         async for other in self.show_preview(self.phrase("added", dish=dish[1], place=dish[2])):
             yield other
+        if also := (self.pending("which_dish") or {}).get("also"):
+            yield self.say("\n\n" + self.phrase("also asked", dishes=", ".join(also)))
 
     def within(self, options: list[dict], many: int, limit: int) -> tuple[list[dict], str]:
         """The limit is for all of them together. What is left, and what to say if that is nothing."""
@@ -852,7 +876,15 @@ class Turn:
         if len(options) > shown:
             yield self.say("\n\n" + self.phrase("more", shown=shown, count=len(options)))
         self.keep_list(options, shown)
-        self.messages[-1]["which_dish"] = {"quantity": many}
+        name = which.plain(choice.base_name(options[0]["name"]))
+        added = {which.plain(choice.base_name(self.seen.get(d, ""))) for d in self.others["in_cart"]}
+        also = [n for n in self.dishes_named() if n != name and n not in added]
+        self.messages[-1]["which_dish"] = {"quantity": many, "also": [n.title() for n in also]}
+
+    def dishes_named(self) -> list[str]:
+        """"A masala dosa and a lemon rice": every dish in the message, as far as our lists have it."""
+        names = [d["name"] for p in self.found or [] for d in p["dishes"]] + [d[1] for d in self.list] + [*self.seen.values()]
+        return which.named_in(self.spelled(), names)
 
     def fits_several(self, dish_id: str) -> list[list]:
         """The AI wants to add a dish. All that the customer could have meant, if they didn't say which."""
@@ -863,6 +895,9 @@ class Turn:
         if self.found:
             dishes = [[d["dish_id"], d["name"], p["name"], d["price"]] for p in self.found for d in p["dishes"] if d["allowed"]]
         same = which.same_dish(text, dishes)
+        this = next((which.plain(choice.base_name(d[1])) for d in dishes if d[0] == dish_id), "")
+        if not same and this in which.named_in(text, [d[1] for d in dishes]):  # "a masala dosa and a lemon rice"
+            same = [d for d in dishes if which.plain(choice.base_name(d[1])) == this]
         if dish_id not in {d[0] for d in same}:
             return []
         fits = which.narrow(text, same, self.others.get("place"))
@@ -1299,7 +1334,7 @@ class Turn:
             self.known = who.merge({}, self.agreed)
             newest["people"] = self.known
         no_animals = {"dairy", "egg"} if diet.VEGAN.search(self.user_text) else set()  # "veg" alone still has both
-        newest["wishes"] = sorted((arguments.avoided(self.user_text) | no_animals) - self.heard | (today or set()))
+        newest["wishes"] = sorted((arguments.avoided(self.user_text) | arguments.taken_out(self.user_text) | no_animals) - self.heard | (today or set()))
         limit, minutes = arguments.order_limit(self.user_text), arguments.minutes(self.user_text)
         if limit or minutes:
             await run_in_threadpool(_remember, self.user_id, limit, minutes)
@@ -1485,7 +1520,7 @@ class Turn:
                     elif name == "add_to_cart" and args.get("quantity") != 0 and (
                         several := self.fits_several(str(args.get("dish_id", "")).strip().upper())
                     ):
-                        self.to_ask = several
+                        self.to_ask = self.to_ask or several
                         worked, result = False, FITS_SEVERAL
                     elif name == "add_to_cart" and not self.may_add(args):
                         self.must_choose = self.found is not None

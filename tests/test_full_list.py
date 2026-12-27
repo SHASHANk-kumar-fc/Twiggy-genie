@@ -18,6 +18,16 @@ def options_in(turn):
     return next(e["options"] for e in turn.events if e["type"] == "options")
 
 
+def all_the_rest(genie, user, words="show more"):  # noqa: F811
+    """They come in pages of 25."""
+    found = []
+    while True:
+        turn = genie(user, words)
+        found += options_in(turn)
+        if "**show more**" not in turn.text:
+            return found
+
+
 def should_fit(test):
     return {d["id"] for d in DISHES if d["restaurant_id"] in OPEN and test(d)}
 
@@ -33,10 +43,8 @@ def test_everything_that_fits_is_shown_and_nothing_else(genie, new_user, text, a
     turn = genie(user, text, [("search_restaurants", args)], "Here you go!")
     best = [o["dish_id"] for o in options_in(turn)]
     assert len(best) == 5 and "show more" in turn.text
-    more = genie(user, "show more")  # there is no script: the AI isn't asked
-    event = next(e for e in more.events if e["type"] == "options")
-    shown = best + [o["dish_id"] for o in event["options"]]
-    assert event["first"] == 6 and f"of {len(shown)} that fit" in turn.text
+    shown = best + [o["dish_id"] for o in all_the_rest(genie, user)]  # there is no script: the AI isn't asked
+    assert f"of {len(shown)} that fit" in turn.text
     assert "everything that fits" in genie(user, "more please").text
     assert set(shown) == should_fit(test) and len(shown) == len(set(shown)) > 15
 
@@ -62,7 +70,7 @@ def test_when_we_choose_five_are_recommended(genie, new_user):  # noqa: F811
 def test_any_dish_can_be_picked_by_typing_its_number(genie, new_user, words):  # noqa: F811
     user = new_user(city="Bengaluru")
     genie(user, "show me everything", [("search_restaurants", {})], "Here!")
-    dish = options_in(genie(user, "show more"))[57 - 6]
+    dish = all_the_rest(genie, user)[57 - 6]
     genie(user, "are they open", "Yes.")  # the list is still on the screen
     turn = genie(user, words.format(57), [("add_to_cart", {"dish_id": dish["dish_id"]})], [("preview_order", {})], "Added.")
     assert "preview" in turn.types and user("view_cart")["items"][0]["dish_id"] == dish["dish_id"]
@@ -74,7 +82,7 @@ def test_a_number_allows_only_that_dish(genie, new_user):  # noqa: F811
     genie(user, "show me everything", [("search_restaurants", {})], "Here!")
     genie(user, "number 57", "Which one?")  # not on the screen yet
     assert "Number 57" not in str(genie.requests[-1].messages)
-    shown = [None] * 5 + options_in(genie(user, "aur dikhao"))
+    shown = [None] * 5 + all_the_rest(genie, user, "aur dikhao")
     genie(user, "number 57", [("add_to_cart", {"dish_id": shown[90]["dish_id"]})], "Hm.")
     genie(user, "don't add it, but what is number 57", [("add_to_cart", {"dish_id": shown[56]["dish_id"]})], "Hm.")
     genie(user, "number 57 is too costly", [("add_to_cart", {"dish_id": shown[56]["dish_id"]})], "Hm.")

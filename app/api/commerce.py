@@ -39,6 +39,7 @@ def search(
     max_eta_minutes: Annotated[int, Query(ge=0)] = 0,
     sort_by: Literal["best", "rating", "restaurant_rating", "price", "eta"] = "best",
     limit: Annotated[int, Query(ge=1, le=20)] = 10,
+    every_dish: bool = False,
 ) -> SearchResult:
     cart = cart_service.lock_cart(db, user)
     wishes = Wishes(
@@ -47,7 +48,7 @@ def search(
         max_eta_minutes=max_eta_minutes, sort_by=sort_by,
     )
     limits = rules.limits_for(user, cart)
-    return catalog_service.search(db, user, limits, query, cuisine, wishes, limit)
+    return catalog_service.search(db, user, limits, query, cuisine, wishes, limit, most_each=1000 if every_dish else 3)
 
 
 @router.get("/restaurants/{restaurant_id}/menu")

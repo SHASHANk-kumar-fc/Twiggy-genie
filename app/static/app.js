@@ -534,6 +534,7 @@ function showOptions({ options, based_on: basedOn, first, total, replaces, asked
   const title = firstIsInPreview ? `Other dishes that fit you (${options.length} of ${total})` : swapping ? "Pick one to swap in" : asked && options[0].quantity > 1 ? `Pick one (${options[0].quantity} of it)` : "Pick one";
   const card = add(el("div", { className: "card options" },
     el("h2", { textContent: title }),
+    options.length > 5 ? el("p", { className: "soft", textContent: `${options.length} dishes here, scroll down in this list to see them all.` }) : null,
     basedOn.length ? el("p", { className: "soft", textContent: `Based on: ${basedOn.join(", ")}` }) : null,
     el("div", { className: options.length > 5 ? "list long" : "list" }, ...buttons)));
   if (swapping) card.dataset.swaps = currentId;
@@ -705,6 +706,8 @@ function dishRow(dish, place, showPlace = true) {
   button.onclick = async () => {
     browseError("");
     button.disabled = true;
+    const label = button.textContent;
+    button.textContent = "Adding…"; // the server may be slow to answer
     try {
       await saveCart();
       const inCart = cartNow.items.find((i) => i.dish_id === dish.dish_id);
@@ -720,6 +723,7 @@ function dishRow(dish, place, showPlace = true) {
         button.textContent = "Replace my cart";
         browseError("Your cart has food from another restaurant. One order comes from one restaurant.");
       } else {
+        button.textContent = label;
         browseError(e.message);
       }
     }
@@ -753,13 +757,13 @@ async function showMenu(place, whole = false) {
         el("div", { className: "soft", textContent: `★ ${place.rating}, ${priceBand(place)}, ${place.cuisine}` }),
         kept ? el("div", { className: "soft", textContent: `${dishes.length} of ${all.length} dishes: ${kept}.` }) : null,
         kept ? el("button", { type: "button", className: "link", textContent: "Show the whole menu", onclick: () => showMenu(place, true).catch((e) => browseError(e.message)) }) : null),
-      el("button", { type: "button", className: "quiet", textContent: "Back", onclick: runBrowse })),
+      el("button", { type: "button", className: "quiet", textContent: "Back", onclick: () => runBrowse() })),
     ...dishes.map((dish) => dishRow(dish, place, false)));
   $("#browse-list").scrollTop = 0;
 }
 
 let browseCount = 0;
-async function runBrowse() {
+async function runBrowse(everyDish = false) {
   const mine = ++browseCount;
   const { show, ...filters } = Object.fromEntries(new FormData($("#browse-form")));
   filters.max_price ||= 0;
@@ -770,7 +774,7 @@ async function runBrowse() {
   showFilters();
   list.classList.add("old"); // still the answer to the filters before
   try {
-    const found = await json(`/restaurants?${new URLSearchParams({ ...filters, limit: 20 })}`);
+    const found = await json(`/restaurants?${new URLSearchParams({ ...filters, limit: 20, every_dish: everyDish })}`);
     if (mine !== browseCount) return; // a newer search has started
     const places = found.restaurants;
     let rows;
@@ -804,6 +808,10 @@ async function runBrowse() {
     ].filter(Boolean).join(", ");
     note.textContent = [only ? `${only[0].toUpperCase()}${only.slice(1)}.` : "", `${count}.`, found.based_on.length ? `Only what fits you: ${found.based_on.join(", ")}.` : ""].filter(Boolean).join(" ");
     list.replaceChildren(...rows);
+    if (show !== "restaurants" && rows.length < found.dishes_found) {
+      const all = el("button", { type: "button", className: "link", textContent: `Show all ${found.dishes_found} dishes`, onclick: () => runBrowse(true) });
+      list.append(el("li", {}, all));
+    }
     if (!rows.length) {
       const why = Object.entries(found.dishes_hidden).map(([reason, n]) => `${n}: ${reason}`).join("; ");
       $("#browse-list").append(el("li", {

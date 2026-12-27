@@ -169,6 +169,19 @@ def named(text: str) -> set[str]:
     return {name for word in re.findall(r"[^\W\d_]+(?:[\u0900-\u0963]+\w*)*", text) for name in _foods(word)[0]}
 
 
+TAKE_OUT = re.compile(
+    r"\W*(?:(?:please|pls|ok|can you|could you)\W+)*(?:remove|hold|take out|leave out|skip|drop)\W+(?:the |any |all )?([\w ]+?)"
+    r"(?: from (?:it|this|that|the (?:dish|food|order)|my (?:dish|food|order)))?(?:\W+(?:please|pls))?\W*")
+
+
+def taken_out(text: str) -> set[str]:
+    """"Remove peanuts", and nothing else, is a wish for this order. It used to be saved as an allergy."""
+    found = TAKE_OUT.fullmatch(_plain(text))
+    if not found or mentions_allergy(text):
+        return set()
+    return {food for item in JOINS.split(found[1]) for food in _foods(item)[0] if not _foods(item)[1]}
+
+
 def hurts(text: str) -> set[str]:
     """"I get sick from peanuts", "eggs are dangerous for me", "the doctor said no milk"."""
     return {food for m in HURTS.finditer(_plain(text)) for food in _in_list(next(g for g in m.groups() if g))}
